@@ -1,5 +1,6 @@
-mod catalog;
+﻿mod catalog;
 mod keys;
+mod profiles;
 mod qemu;
 mod seed;
 mod settings;
@@ -35,6 +36,14 @@ pub fn run() {
             children: Mutex::new(Default::default()),
             ws_ports: Mutex::new(Default::default()),
         })
+        // Closing the window pauses every running machine instead of killing
+        // it, so the next launch comes back to the same desktop in about a
+        // second rather than a cold boot.
+        .on_window_event(|_window, event| {
+            if let tauri::WindowEvent::CloseRequested { .. } = event {
+                vm::suspend_all();
+            }
+        })
         .setup(|app| {
             #[cfg(target_os = "windows")]
             {
@@ -56,6 +65,11 @@ pub fn run() {
             vm::vm_status,
             vm::provision_desktop,
             vm::sync_share,
+            vm::suspend_vm,
+            vm::resume_vm,
+            catalog::add_custom_distro,
+            catalog::remove_custom_distro,
+            profiles::get_profiles,
             vnc::vnc_ws_port,
             catalog::get_catalog,
             catalog::prepare_image,
@@ -68,3 +82,4 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running AnyOS");
 }
+

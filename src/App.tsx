@@ -5,6 +5,7 @@ import { Sidebar } from "./components/Sidebar";
 import { Library } from "./screens/Library";
 import { Catalog } from "./screens/Catalog";
 import { DistroScreen } from "./screens/Distro";
+import { Learn } from "./screens/Learn";
 import { Settings } from "./screens/Settings";
 import { CreateModal } from "./screens/CreateModal";
 import { Display } from "./screens/Display";
@@ -96,6 +97,7 @@ export default function App() {
               <NotFound />
             ))}
           {route.name === "settings" && <Settings />}
+          {route.name === "learn" && <Learn />}
         </main>
       </div>
 

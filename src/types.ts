@@ -36,6 +36,9 @@ export interface Vm {
   ssh_port: number;
   monitor_port: number;
   running: boolean;
+  suspended: boolean;
+  profile: string | null;
+  profile_done: boolean;
   ws_port: number | null;
 }
 
@@ -46,6 +49,13 @@ export interface QemuStatus {
   whpx: boolean;
   accelerators: string[];
   qemu_img: string | null;
+}
+
+export interface DistroProfile {
+  id: string;
+  name: string;
+  blurb: string;
+  packages: string[];
 }
 
 export interface Settings {
@@ -67,4 +77,5 @@ export interface CreateVmRequest {
   source_kind: string;
   iso_path: string | null;
   cloud_image: string | null;
+  profile: string | null;
 }

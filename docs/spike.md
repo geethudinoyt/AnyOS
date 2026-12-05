@@ -381,3 +381,49 @@ Real acceleration therefore needs a native presenter — a GL-capable QEMU windo
 (SDL/GTK with `gl=on`) reparented into the AnyOS window with Win32 `SetParent`.
 That is a project of its own, so v1 ships software rendering and offers more
 vCPUs in Settings for the workloads where it matters.
+
+## 8. HMP commands need the prompt, not the socket
+
+Suspend looked implemented and did nothing. The machine card said "Suspended",
+the flag was saved, and QEMU kept running:
+
+```
+$ echo "info status" | nc 127.0.0.1 5381
+VM status: running
+```
+
+The monitor socket is not a pipe. QEMU prints its banner and a `(qemu) ` prompt
+the moment you connect, so a reader that stops at the first prompt returns
+*before* the command is executed — and closing the socket right after `write`
+can drop the command entirely. Both mistakes are silent.
+
+The fix is to drain the socket until it goes quiet (120 ms of no data, capped at
+2.5 s) and to send every command through that path:
+
+```rust
+let _ = s.write_all(format!("{cmd}\n").as_bytes());
+loop { match s.read(&mut chunk) {
+    Ok(0) => break,
+    Ok(n) => last = Instant::now(),
+    Err(WouldBlock | TimedOut) if last.elapsed() > 120ms => break,
+    ...
+}}
+```
+
+With that, `stop` really pauses (`VM status: paused`), `cont` resumes, and
+`system_powerdown` reaches the guest on the first try.
+
+## 9. Student starter kits
+
+Each kit is an apt transaction plus a `START-HERE.md` written into the shared
+folder. The only real risk is a package name that does not exist in the target
+release, so every kit is validated with `apt-get install -s` before shipping —
+simulation resolves names without installing:
+
+```
+sudo apt-get install -s build-essential git curl vim tmux htop gdb \
+  python3-pip python3-venv sqlite3 nodejs npm cmake python3-numpy \
+  python3-serial minicom gcc-arm-none-eabi python3-pandas jupyter-notebook
+```
+
+No "Unable to locate package" for any of them on Ubuntu 24.04.

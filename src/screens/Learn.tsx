@@ -1,0 +1,279 @@
+import { useMemo, useState } from "react";
+import {
+  ArrowRight,
+  BookOpen,
+  Check,
+  Cpu,
+  ExternalLink,
+  GraduationCap,
+  Server,
+  Shield,
+  Terminal,
+  Boxes,
+  Compass,
+} from "lucide-react";
+import { useStore } from "../lib/store";
+import { navigate } from "../lib/router";
+import { DistroOrb } from "../components/DistroOrb";
+
+type Goal = {
+  id: string;
+  label: string;
+  icon: typeof Compass;
+  picks: { id: string; why: string }[];
+};
+
+/** "What are you here to do?" — a small, honest chooser, not a quiz. */
+const GOALS: Goal[] = [
+  {
+    id: "start",
+    label: "Learn Linux for the first time",
+    icon: GraduationCap,
+    picks: [
+      { id: "linux-mint-22", why: "Familiar layout, forgiving defaults, huge community." },
+      { id: "ubuntu-desktop-2404", why: "The distro almost every tutorial assumes." },
+      { id: "zorin-17", why: "Looks like Windows, so nothing feels foreign." },
+    ],
+  },
+  {
+    id: "code",
+    label: "Write software",
+    icon: Terminal,
+    picks: [
+      { id: "ubuntu-2404", why: "Every tool ships for it, and the LTS stays stable for years." },
+      { id: "fedora-42", why: "Newest compilers and runtimes, six months apart." },
+      { id: "arch", why: "You build the system, so you learn it deeply." },
+    ],
+  },
+  {
+    id: "server",
+    label: "Run servers and services",
+    icon: Server,
+    picks: [
+      { id: "debian-13", why: "The quiet, predictable base behind most of the internet." },
+      { id: "rocky-9", why: "RHEL-compatible with a ten-year lifecycle." },
+      { id: "alpine-321", why: "Tiny and fast; the default for containers." },
+    ],
+  },
+  {
+    id: "robotics",
+    label: "Robotics, drones and embedded",
+    icon: Cpu,
+    picks: [
+      { id: "ubuntu-2404", why: "ROS 2 targets Ubuntu LTS first." },
+      { id: "debian-13", why: "Stable toolchains for long-lived hardware projects." },
+      { id: "arch", why: "Newest kernels for fresh boards and sensors." },
+    ],
+  },
+  {
+    id: "security",
+    label: "Security and privacy",
+    icon: Shield,
+    picks: [
+      { id: "kali", why: "The pentest toolkit, preinstalled and maintained." },
+      { id: "tails", why: "Amnesic: forgets everything when you unplug it." },
+      { id: "debian-13", why: "A conservative base to harden yourself." },
+    ],
+  },
+  {
+    id: "keep",
+    label: "Keep an old or small machine useful",
+    icon: Boxes,
+    picks: [
+      { id: "alpine-321", why: "Boots in seconds and idles in megabytes." },
+      { id: "tinycore", why: "A whole desktop in about 25 MB." },
+      { id: "void", why: "No systemd, small and quick on modest hardware." },
+    ],
+  },
+];
+
+const GLOSSARY = [
+  {
+    term: "Distribution (distro)",
+    what: "A Linux kernel plus the tools, package manager and defaults that make it an operating system you can install.",
+  },
+  {
+    term: "Desktop environment",
+    what: "The windows, panels and menus you actually use — GNOME, KDE Plasma, Cinnamon, XFCE.",
+  },
+  {
+    term: "Package manager",
+    what: "How software is installed and updated: apt, dnf, pacman, apk, zypper, nix.",
+  },
+  {
+    term: "LTS",
+    what: "Long Term Support. A release that gets fixes for years, instead of months.",
+  },
+  {
+    term: "Rolling release",
+    what: "There are no versions: packages update continuously. Newer software, more frequent risk.",
+  },
+  {
+    term: "Init system",
+    what: "The first process the kernel starts, which then starts everything else. systemd is the common one; Alpine uses OpenRC, Void uses runit.",
+  },
+  {
+    term: "Kernel",
+    what: "The part of the OS that talks to hardware. Distros pick a version and patch it.",
+  },
+  {
+    term: "Virtual machine",
+    what: "A computer simulated inside your computer. AnyOS runs one with QEMU, accelerated by Windows' hypervisor.",
+  },
+];
+
+const COMMANDS = [
+  { cmd: "pwd", what: "Where am I?" },
+  { cmd: "ls -la", what: "List files, including hidden ones." },
+  { cmd: "cd folder", what: "Go into a folder. cd .. goes back." },
+  { cmd: "mkdir name", what: "Create a folder." },
+  { cmd: "cp a b", what: "Copy. mv a b moves or renames." },
+  { cmd: "nano file", what: "Edit a text file. Ctrl+O saves, Ctrl+X exits." },
+  { cmd: "sudo apt update", what: "Refresh the package list (Debian/Ubuntu)." },
+  { cmd: "sudo apt install git", what: "Install a package." },
+  { cmd: "df -h", what: "How full is the disk." },
+  { cmd: "htop", what: "See what is using the CPU and memory." },
+];
+
+const READING = [
+  {
+    title: "Linux Journey",
+    url: "https://linuxjourney.com/",
+    what: "Short, friendly lessons from 'what is a kernel' to networking.",
+  },
+  {
+    title: "MIT: The Missing Semester",
+    url: "https://missing.csail.mit.edu/",
+    what: "The shell, git and tooling every CS course assumes you know.",
+  },
+  {
+    title: "The Linux Command Line",
+    url: "https://linuxcommand.org/tlcl.php",
+    what: "A free book that takes you from zero to comfortable.",
+  },
+  {
+    title: "Arch Wiki",
+    url: "https://wiki.archlinux.org/",
+    what: "The best Linux documentation anywhere, useful on every distro.",
+  },
+  {
+    title: "Ubuntu tutorials",
+    url: "https://ubuntu.com/tutorials",
+    what: "Step-by-step guides for common tasks.",
+  },
+  {
+    title: "Explain Shell",
+    url: "https://explainshell.com/",
+    what: "Paste a command and see what each flag does.",
+  },
+];
+
+export function Learn() {
+  const catalog = useStore((s) => s.catalog);
+  const [goal, setGoal] = useState<string>("start");
+
+  const active = GOALS.find((g) => g.id === goal) ?? GOALS[0];
+  const picks = useMemo(
+    () =>
+      active.picks
+        .map((p) => ({ distro: catalog.find((d) => d.id === p.id), why: p.why }))
+        .filter((p): p is { distro: NonNullable<typeof p.distro>; why: string } => !!p.distro),
+    [active, catalog]
+  );
+
+  return (
+    <div className="page fade-in">
+      <div className="page-head">
+        <div>
+          <div className="page-title">Learn</div>
+          <div className="page-sub">
+            Pick a distro with a reason, then learn the parts that carry over to every one
+          </div>
+        </div>
+      </div>
+
+      <div className="section-label">
+        <Compass size={13} /> What are you here to do?
+      </div>
+      <div className="goal-grid">
+        {GOALS.map((g) => {
+          const Icon = g.icon;
+          return (
+            <button
+              key={g.id}
+              className={`goal-card ${goal === g.id ? "active" : ""}`}
+              onClick={() => setGoal(g.id)}
+            >
+              <Icon size={17} />
+              <span>{g.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="pick-list">
+        {picks.map(({ distro, why }, i) => (
+          <button
+            key={distro.id}
+            className="pick-card"
+            onClick={() => navigate({ name: "distro", id: distro.id })}
+          >
+            <span className="pick-rank">{i + 1}</span>
+            <DistroOrb name={distro.name} accent={distro.accent} distroId={distro.id} size={40} />
+            <div className="pick-text">
+              <div className="n">
+                {distro.name} <span>{distro.version}</span>
+              </div>
+              <div className="w">{why}</div>
+            </div>
+            <ArrowRight size={15} style={{ opacity: 0.45, flex: "none" }} />
+          </button>
+        ))}
+      </div>
+
+      <div className="section-label">
+        <Terminal size={13} /> Ten commands that cover most days
+      </div>
+      <div className="card command-card">
+        {COMMANDS.map((c) => (
+          <div className="command" key={c.cmd}>
+            <code>{c.cmd}</code>
+            <span>{c.what}</span>
+          </div>
+        ))}
+      </div>
+
+      <div className="section-label">
+        <BookOpen size={13} /> Words you will keep hearing
+      </div>
+      <div className="glossary">
+        {GLOSSARY.map((g) => (
+          <div className="glossary-item" key={g.term}>
+            <div className="t">{g.term}</div>
+            <div className="w">{g.what}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="section-label">
+        <GraduationCap size={13} /> Worth reading, in this order
+      </div>
+      <div className="reading-grid">
+        {READING.map((r) => (
+          <a className="reading-card" key={r.url} href={r.url} target="_blank" rel="noreferrer">
+            <div className="t">
+              {r.title} <ExternalLink size={11} style={{ opacity: 0.45 }} />
+            </div>
+            <div className="w">{r.what}</div>
+          </a>
+        ))}
+      </div>
+
+      <div className="learn-foot">
+        <Check size={14} />
+        Every machine you create can install a starter kit for the thing you are
+        learning — see the options when you press New virtual machine.
+      </div>
+    </div>
+  );
+}

@@ -1,5 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { CreateVmRequest, Distro, QemuStatus, Settings, Vm } from "../types";
+import type {
+  CreateVmRequest,
+  Distro,
+  DistroProfile,
+  QemuStatus,
+  Settings,
+  Vm,
+} from "../types";
 
 export const api = {
   qemuStatus: () => invoke<QemuStatus>("qemu_status"),
@@ -22,4 +29,11 @@ export const api = {
   provisionDesktop: (id: string) => invoke<void>("provision_desktop", { id }),
   syncShare: (id: string, direction: "pull" | "push") =>
     invoke<number>("sync_share", { id, direction }),
+  suspendVm: (id: string) => invoke<void>("suspend_vm", { id }),
+  resumeVm: (id: string) => invoke<void>("resume_vm", { id }),
+  profiles: () => invoke<DistroProfile[]>("get_profiles"),
+  addCustomDistro: (distro: Distro) =>
+    invoke<Distro>("add_custom_distro", { distro }),
+  removeCustomDistro: (id: string) =>
+    invoke<void>("remove_custom_distro", { id }),
 };

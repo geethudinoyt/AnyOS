@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
-import { Search, Download, Loader2, Check, ArrowUpRight } from "lucide-react";
+import { Search, Download, Loader2, Check, ArrowUpRight, Plus } from "lucide-react";
 import { useStore } from "../lib/store";
 import { navigate } from "../lib/router";
 import { mediaFor } from "../lib/media";
 import { DistroOrb } from "../components/DistroOrb";
+import { AddDistroModal } from "./AddDistro";
 import type { Distro } from "../types";
 
 export function Catalog({
@@ -18,6 +19,7 @@ export function Catalog({
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("All");
   const [busy, setBusy] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
 
   const categories = useMemo(
     () => ["All", ...Array.from(new Set(catalog.map((c) => c.category)))],
@@ -59,6 +61,9 @@ export function Catalog({
             {catalog.length} operating systems, one click each
           </div>
         </div>
+        <button className="btn" onClick={() => setAdding(true)}>
+          <Plus size={15} /> Add a distro
+        </button>
       </div>
 
       <div className="toolbar">
@@ -187,6 +192,13 @@ export function Catalog({
           );
         })}
       </div>
+
+      {adding && (
+        <AddDistroModal
+          onClose={() => setAdding(false)}
+          onAdded={(d) => navigate({ name: "distro", id: d.id })}
+        />
+      )}
     </div>
   );
 }

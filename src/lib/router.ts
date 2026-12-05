@@ -9,6 +9,7 @@ export type Route =
   | { name: "library" }
   | { name: "distros" }
   | { name: "distro"; id: string }
+  | { name: "learn" }
   | { name: "settings" };
 
 export function parseRoute(hash: string): Route {
@@ -20,6 +21,8 @@ export function parseRoute(hash: string): Route {
       return { name: "library" };
     case "distros":
       return second ? { name: "distro", id: decodeURIComponent(second) } : { name: "distros" };
+    case "learn":
+      return { name: "learn" };
     case "settings":
       return { name: "settings" };
     default:
@@ -35,6 +38,8 @@ export function routeHref(route: Route): string {
       return "#/distros";
     case "distro":
       return `#/distros/${encodeURIComponent(route.id)}`;
+    case "learn":
+      return "#/learn";
     case "settings":
       return "#/settings";
   }

@@ -5,6 +5,7 @@ import {
   Maximize2,
   Minimize2,
   Keyboard,
+  Pause,
   Power,
   Loader2,
   RefreshCw,
@@ -23,6 +24,7 @@ export function Display({ id }: { id: string }) {
   const closeDisplay = useStore((s) => s.closeDisplay);
   const stopVm = useStore((s) => s.stopVm);
   const toast = useStore((s) => s.toast);
+  const provision = useStore((s) => s.provision[id]);
   const [status, setStatus] = useState<Status>("connecting");
   const [full, setFull] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -159,6 +161,11 @@ export function Display({ id }: { id: string }) {
             <span className="dot" style={{ background: "var(--red)" }} /> Disconnected
           </span>
         )}
+        {provision?.status === "running" && (
+          <span className="status-pill working">
+            <Loader2 size={12} className="spin" /> Setting up
+          </span>
+        )}
         <div className="grow" />
         {session && <span className="display-hint">{session}</span>}
         <button className="btn sm ghost" onClick={paste} title="Clipboard">
@@ -175,6 +182,13 @@ export function Display({ id }: { id: string }) {
           {full ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
         </button>
         <button
+          className="btn sm ghost"
+          onClick={() => useStore.getState().suspendVm(id)}
+          title="Suspend — keeps the machine, frees the CPU"
+        >
+          <Pause size={14} />
+        </button>
+        <button
           className="btn sm danger"
           onClick={() => stopVm(id)}
           title="Power off"
@@ -187,6 +201,16 @@ export function Display({ id }: { id: string }) {
 
       <div className="canvas-wrap">
         <div ref={target} className="rfb-target" />
+        {provision?.status === "running" && (
+          <div className="display-toast">
+            <Loader2 size={15} className="spin" />
+            <div>
+              <b>Setting up the desktop</b>
+              <span>{provision.message || "Working inside the machine…"}</span>
+            </div>
+          </div>
+        )}
+
         {status === "lost" && attempt >= 4 && (
           <div className="display-overlay">
             <div className="display-overlay-card">

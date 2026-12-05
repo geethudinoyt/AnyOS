@@ -95,9 +95,13 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                     <div className="vm-name">{vm.name}</div>
                     <div className="vm-meta">{vm.distro_name}</div>
                   </div>
-                  <span className={`status-pill ${vm.running ? "running" : "stopped"}`}>
+                  <span
+                    className={`status-pill ${
+                      vm.suspended ? "suspended" : vm.running ? "running" : "stopped"
+                    }`}
+                  >
                     <span className="dot" />
-                    {vm.running ? "Running" : "Stopped"}
+                    {vm.suspended ? "Suspended" : vm.running ? "Running" : "Stopped"}
                   </span>
                 </div>
                 <div className="vm-specs">
@@ -154,7 +158,15 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                   </>
                 ) : (
                   <>
-                    {vm.running ? (
+                    {vm.suspended ? (
+                      <button
+                        className="btn sm primary"
+                        disabled={busy[vm.id]}
+                        onClick={() => startVm(vm.id)}
+                      >
+                        <Play size={14} /> Resume
+                      </button>
+                    ) : vm.running ? (
                       <button className="btn sm primary" onClick={() => openDisplay(vm.id)}>
                         <MonitorPlay size={14} /> Open
                       </button>

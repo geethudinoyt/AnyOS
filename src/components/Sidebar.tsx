@@ -1,4 +1,4 @@
-import { LayoutGrid, Compass, Settings, Plus, Cpu } from "lucide-react";
+import { LayoutGrid, Compass, GraduationCap, Settings, Plus, Cpu } from "lucide-react";
 import { useStore } from "../lib/store";
 import { navigate, useRoute, type Route } from "../lib/router";
 
@@ -10,6 +10,7 @@ export function Sidebar({ onNew }: { onNew: () => void }) {
   const items: { id: Route["name"]; label: string; icon: typeof LayoutGrid; route: Route }[] = [
     { id: "library", label: "Library", icon: LayoutGrid, route: { name: "library" } },
     { id: "distros", label: "Distros", icon: Compass, route: { name: "distros" } },
+    { id: "learn", label: "Learn", icon: GraduationCap, route: { name: "learn" } },
     { id: "settings", label: "Settings", icon: Settings, route: { name: "settings" } },
   ];
 

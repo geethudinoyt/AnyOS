@@ -1,7 +1,7 @@
 ﻿import { create } from "zustand";
 import { listen } from "@tauri-apps/api/event";
 import { api } from "./api";
-import type { Distro, QemuStatus, Settings, Vm } from "../types";
+import type { Distro, DistroProfile, QemuStatus, Settings, Vm } from "../types";
 
 export interface Toast {
   id: number;
@@ -17,6 +17,7 @@ interface DownloadState {
 interface Store {
   vms: Vm[];
   catalog: Distro[];
+  profiles: DistroProfile[];
   qemu: QemuStatus | null;
   settings: Settings | null;
   ready: boolean;
@@ -27,6 +28,7 @@ interface Store {
   provision: Record<string, { status: "running" | "done" | "failed"; message: string }>;
 
   init: () => Promise<void>;
+  refreshCatalog: () => Promise<void>;
   refreshVms: () => Promise<void>;
   saveSettings: (s: Settings) => Promise<void>;
   openDisplay: (id: string) => void;
@@ -35,6 +37,7 @@ interface Store {
   dismissToast: (id: number) => void;
   startVm: (id: string) => Promise<void>;
   stopVm: (id: string) => Promise<void>;
+  suspendVm: (id: string) => Promise<void>;
   deleteVm: (id: string) => Promise<void>;
   prepare: (d: Distro) => Promise<string>;
 }
@@ -44,6 +47,7 @@ let toastId = 1;
 export const useStore = create<Store>((set, get) => ({
   vms: [],
   catalog: [],
+  profiles: [],
   qemu: null,
   settings: null,
   ready: false,
@@ -54,13 +58,14 @@ export const useStore = create<Store>((set, get) => ({
   provision: {},
 
   init: async () => {
-    const [qemu, catalog, vms, settings] = await Promise.all([
+    const [qemu, catalog, vms, settings, profiles] = await Promise.all([
       api.qemuStatus().catch(() => null),
       api.catalog().catch(() => [] as Distro[]),
       api.listVms().catch(() => [] as Vm[]),
       api.getSettings().catch(() => null),
+      api.profiles().catch(() => [] as DistroProfile[]),
     ]);
-    set({ qemu, catalog, vms, settings, ready: true });
+    set({ qemu, catalog, vms, settings, profiles, ready: true });
 
     await listen<{ filename: string; downloaded: number; total: number }>(
       "anyos://download",
@@ -83,9 +88,25 @@ export const useStore = create<Store>((set, get) => ({
     );
   },
 
+  refreshCatalog: async () => {
+    const catalog = await api.catalog().catch(() => get().catalog);
+    set({ catalog });
+  },
+
   refreshVms: async () => {
     const vms = await api.listVms().catch(() => get().vms);
     set({ vms });
+  },
+
+  suspendVm: async (id) => {
+    try {
+      await api.suspendVm(id);
+      await get().refreshVms();
+      if (get().displayVm === id) set({ displayVm: null });
+      get().toast("Machine suspended — resume it any time", "success");
+    } catch (e) {
+      get().toast(String(e), "error");
+    }
   },
 
   saveSettings: async (next) => {
@@ -93,7 +114,17 @@ export const useStore = create<Store>((set, get) => ({
     set({ settings: saved });
   },
 
-  openDisplay: (id) => set({ displayVm: id }),
+  openDisplay: (id) => {
+    const vm = get().vms.find((v) => v.id === id);
+    // A suspended machine is still running, just paused: wake it as we open.
+    if (vm?.suspended) {
+      api
+        .resumeVm(id)
+        .then(() => get().refreshVms())
+        .catch(() => {});
+    }
+    set({ displayVm: id });
+  },
   closeDisplay: () => set({ displayVm: null }),
 
   toast: (msg, kind = "info") => {

@@ -35,13 +35,106 @@ fn monitor_alive(port: u16) -> bool {
     .is_ok()
 }
 
+/// Send one HMP command. The reply is read so QEMU has actually processed it
+/// before the socket closes — writing and closing immediately loses commands.
 fn hmp(port: u16, cmd: &str) -> bool {
-    if let Ok(mut s) = TcpStream::connect(("127.0.0.1", port)) {
-        let _ = s.write_all(format!("{cmd}\n").as_bytes());
-        let _ = s.flush();
-        return true;
+    !hmp_read(port, cmd).is_empty()
+}
+
+/// Run an HMP command and return whatever QEMU answers.
+///
+/// The monitor prints its banner and prompt the moment you connect, so reading
+/// until the first "(qemu) " would return before the command ran. This drains
+/// the socket until it goes quiet instead.
+fn hmp_read(port: u16, cmd: &str) -> String {
+    use std::io::Read;
+    let Ok(mut s) = TcpStream::connect(("127.0.0.1", port)) else {
+        return String::new();
+    };
+    let _ = s.set_read_timeout(Some(std::time::Duration::from_millis(120)));
+    let _ = s.write_all(format!("{cmd}\n").as_bytes());
+    let _ = s.flush();
+
+    let started = std::time::Instant::now();
+    let mut last_data = std::time::Instant::now();
+    let mut buf = Vec::new();
+    let mut chunk = [0u8; 2048];
+    loop {
+        match s.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => {
+                buf.extend_from_slice(&chunk[..n]);
+                last_data = std::time::Instant::now();
+            }
+            Err(e)
+                if e.kind() == std::io::ErrorKind::WouldBlock
+                    || e.kind() == std::io::ErrorKind::TimedOut =>
+            {
+                if last_data.elapsed() > std::time::Duration::from_millis(160)
+                    || started.elapsed() > std::time::Duration::from_millis(2500)
+                {
+                    break;
+                }
+            }
+            Err(_) => break,
+        }
     }
-    false
+    String::from_utf8_lossy(&buf).to_string()
+}
+
+/// Pause a machine's vCPUs and remember that it can be resumed.
+fn suspend_record(rec: &store::VmRecord) -> bool {
+    if rec.monitor_port == 0 || !monitor_alive(rec.monitor_port) {
+        return false;
+    }
+    if !hmp(rec.monitor_port, "stop") {
+        return false;
+    }
+    let mut updated = rec.clone();
+    updated.suspended = true;
+    let _ = store::save(&updated);
+    true
+}
+
+/// Wake a paused machine up.
+fn resume_record(rec: &store::VmRecord) -> bool {
+    if rec.monitor_port == 0 || !monitor_alive(rec.monitor_port) {
+        return false;
+    }
+    let _ = hmp(rec.monitor_port, "cont");
+    let mut updated = rec.clone();
+    updated.suspended = false;
+    let _ = store::save(&updated);
+    true
+}
+
+/// Pause every running machine. Called when the app closes so the next launch
+/// comes back to a running desktop instead of a cold boot.
+pub fn suspend_all() {
+    for rec in store::list() {
+        if rec.suspended {
+            continue;
+        }
+        if rec.monitor_port != 0 && monitor_alive(rec.monitor_port) {
+            suspend_record(&rec);
+        }
+    }
+}
+
+#[tauri::command]
+pub fn suspend_vm(id: String) -> Result<(), String> {
+    let rec = store::load(&id).map_err(|e| e.to_string())?;
+    suspend_record(&rec);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn resume_vm(id: String) -> Result<(), String> {
+    let rec = store::load(&id).map_err(|e| e.to_string())?;
+    if rec.suspended {
+        resume_record(&rec);
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -75,6 +168,9 @@ pub struct CreateVmRequest {
     pub source_kind: String,
     pub iso_path: Option<String>,
     pub cloud_image: Option<String>,
+    /// Starter kit to install after the first boot.
+    #[serde(default)]
+    pub profile: Option<String>,
 }
 
 fn host_timezone() -> Option<String> {
@@ -348,6 +444,9 @@ pub async fn create_vm(
         vnc_display: qemu::free_vnc_display(),
         ssh_port: qemu::free_port(),
         monitor_port: qemu::free_port(),
+        suspended: false,
+        profile: req.profile,
+        profile_done: false,
     };
     store::save(&rec).map_err(|e| e.to_string())?;
     Ok(view(rec, &state))
@@ -393,13 +492,29 @@ fn stop_orphan(monitor_port: u16) {
 }
 
 #[tauri::command]
-pub fn start_vm(state: State<'_, AppState>, id: String) -> Result<VmView, String> {
-    let rec = store::load(&id).map_err(|e| e.to_string())?;
+pub fn start_vm(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<VmView, String> {
+    let mut rec = store::load(&id).map_err(|e| e.to_string())?;
+    // A suspended flag is only meaningful while the process is alive.
+    if rec.suspended && !monitor_alive(rec.monitor_port) {
+        rec.suspended = false;
+        let _ = store::save(&rec);
+    }
     if state.children.lock().unwrap().contains_key(&id) {
+        // Resume also has to work for a machine this app is holding paused.
+        if rec.suspended {
+            resume_record(&rec);
+            rec.suspended = false;
+        }
         return Ok(view(rec, &state));
     }
     // A machine left running by a previous session is adopted, never duplicated.
     if rec.monitor_port != 0 && monitor_alive(rec.monitor_port) {
+        // Opening a machine that was suspended for us means waking it up.
+        resume_record(&rec);
         let vnc_port = 5900 + rec.vnc_display;
         if !state.ws_ports.lock().unwrap().contains_key(&id) {
             if let Ok(ws) = vnc::start_proxy(vnc_port) {
@@ -500,6 +615,17 @@ pub fn start_vm(state: State<'_, AppState>, id: String) -> Result<VmView, String
     let ssh_port = rec.ssh_port;
     let user = settings.guest_user.clone();
     std::thread::spawn(move || ensure_share(ssh_port, &user));
+
+    // A chosen starter kit is installed on the first boot that sees it.
+    if let Some(profile) = rec.profile.clone() {
+        if !rec.profile_done {
+            let app_handle = app.clone();
+            let vm_id = id.clone();
+            let port = rec.ssh_port;
+            let user = settings.guest_user.clone();
+            std::thread::spawn(move || run_profile(&app_handle, &vm_id, port, &user, &profile));
+        }
+    }
 
     // QEMU needs a moment to bind the VNC socket; never let the UI race it.
     let vnc_port = 5900 + rec.vnc_display;
@@ -690,6 +816,52 @@ pub fn sync_share(id: String, direction: String) -> Result<usize, String> {
     match direction.as_str() {
         "pull" => pull_share(&rec),
         _ => push_share(&rec),
+    }
+}
+
+/// Install a starter kit inside a freshly booted machine and drop its README in
+/// the shared folder. Runs in the background; progress goes to the UI over the
+/// same event channel as the desktop install.
+fn run_profile(app: &tauri::AppHandle, id: &str, port: u16, user: &str, profile: &str) {
+    emit_provision(app, id, "running", "Waiting for the machine…");
+
+    let mut reachable = false;
+    for _ in 0..60 {
+        if TcpStream::connect(("127.0.0.1", port)).is_ok() {
+            reachable = true;
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(2));
+    }
+    if !reachable {
+        emit_provision(app, id, "failed", "The machine did not come online.");
+        return;
+    }
+
+    let Some(script) = crate::profiles::script(profile, user) else {
+        return;
+    };
+    emit_provision(app, id, "running", "Installing your starter kit…");
+
+    let ok = ssh_script(port, user, &script, |line| {
+        if line.starts_with("Setting up") || line.starts_with("Preparing") {
+            emit_provision(app, id, "running", &line.chars().take(90).collect::<String>());
+        }
+    });
+
+    if ok {
+        if let Ok(mut rec) = store::load(id) {
+            rec.profile_done = true;
+            let _ = store::save(&rec);
+        }
+        emit_provision(
+            app,
+            id,
+            "done",
+            "Starter kit ready — open START-HERE.md in your AnyOS folder",
+        );
+    } else {
+        emit_provision(app, id, "failed", "The starter kit did not install.");
     }
 }
 

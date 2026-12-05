@@ -26,11 +26,13 @@ AnyOS is the missing piece: **pick a distro, click once, get a desktop.** No ins
 ## What it does
 
 - **19 distros** in a searchable catalog — Ubuntu, Debian, Fedora, Arch, Alpine, Mint, Kali and more
-- **ISO support** — bring any Linux ISO you like
+- **Add any distro** — paste an ISO link (CachyOS, Bazzite, Nobara, Qubes, next month's release) and it joins your catalog
 - **A page per distro** — screenshots, licence-attributed images, package manager, release model, highlights and links, scraped and bundled so it works offline
+- **Starter kits** — choose "Robotics and drones", "Web development", "Data and AI" or "CS basics" and the machine installs the toolchain and a START-HERE guide for you
+- **Learn** — a reason-based distro chooser, the ten commands that cover most days, a glossary and reading that carries across every distro
 - **One-click boot** — download, verify, create and start in a single flow
-- **Hardware acceleration** via WHPX (Windows Hypervisor Platform)
 - **One-click desktop** — turn a server image into a GNOME desktop from inside the running machine
+- **Suspend instead of shutting down** — close AnyOS and your machines come back in a second, not after a cold boot
 - **Shared folders** — every machine gets `~/AnyOS` and a matching folder on Windows, with send/collect and an automatic collect when the machine stops
 - **Settings that matter** — the account created inside new machines, default RAM/CPU/disk, and where files live
 - **1920×1080 guest display** through a QEMU EDID, not an upscaled 1280×800
@@ -39,9 +41,31 @@ AnyOS is the missing piece: **pick a distro, click once, get a desktop.** No ins
 
 ## Screens
 
-| Library | Distros | Settings |
+| Library | Distros | Learn |
 |---|---|---|
-| ![Library](docs/media/library.png) | ![Distros](docs/media/catalog.png) | ![Settings](docs/media/settings.png) |
+| ![Library](docs/media/library.png) | ![Distros](docs/media/catalog.png) | ![Learn](docs/media/learn.png) |
+
+## Built for students
+
+Most VM managers hand you a login prompt and wish you luck. AnyOS tries to
+answer the two questions that actually stop people: *which distro* and *what do
+I do now*.
+
+- **Learn** ranks distros against what you came to do — learn, code, run servers,
+  build robots, study security, revive old hardware — and says why.
+- **Starter kits** install a real toolchain inside the machine (compiler, git,
+  Python, CMake, ARM cross-compiler, Jupyter…), then drop a `START-HERE.md` in
+  your shared folder with the next three things to try and where to read more.
+- Everything you write lands in the shared folder, so it is on Windows even if
+  the machine is deleted.
+
+## How suspend works
+
+Closing AnyOS pauses every running machine (`stop` over the QEMU monitor) and
+leaves the process alive. The next launch adopts the same process and sends
+`cont`, so a desktop that took 40 seconds to boot is back in about one. The
+machine card shows **Suspended** with a **Resume** button, and the pause button
+in the display bar does the same thing without closing the app.
 
 ## How it works
 
@@ -149,6 +173,9 @@ Files are ordinary files on both sides — no image, no cache, no driver to brea
 | GNOME 46 desktop inside the app | ✅ autologin, 1920×1080, 1:1 pixels |
 | One-click desktop install | ✅ live progress over SSH |
 | Shared folders (both directions) | ✅ send, collect, auto-collect on stop |
+| Suspend / resume | ✅ `VM status: paused`, resume back to running |
+| Starter kits | ✅ every package resolves in Ubuntu 24.04 |
+| Custom distro by ISO URL | ✅ added, listed, own page, removable |
 | Keyboard modifiers (Ctrl/Alt/Shift/Super) | ✅ after disabling QEMU's extended key events |
 | Second app launch | ✅ focuses the existing window |
 | `-cpu host` under WHPX | ⚠️ faults — use `Skylake-Client-v4` |
@@ -179,6 +206,8 @@ Full measurements and the traps behind them: [`docs/spike.md`](docs/spike.md).
 - [x] Distro pages with bundled, licenced media
 - [x] Shared folders with send/collect and auto-collect on stop
 - [x] One-click desktop install, single-instance app, real settings
+- [x] Suspend on close with instant resume
+- [x] Starter kits, Learn page and custom distros by ISO URL
 - [ ] Native GL presenter (real 3D for CAD and Blender)
 - [ ] Instant resume (auto-snapshot + pause on close)
 - [ ] Background two-way folder sync (no button)

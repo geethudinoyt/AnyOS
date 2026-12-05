@@ -30,9 +30,94 @@ pub struct Distro {
 
 const CATALOG: &str = include_str!("../catalog.json");
 
+/// Distros the person added themselves. Kept beside the machine data so they
+/// survive updates and can be removed without touching the built-in list.
+fn custom_path() -> std::path::PathBuf {
+    store::data_dir().join("custom-distros.json")
+}
+
+fn load_custom() -> Vec<Distro> {
+    std::fs::read_to_string(custom_path())
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+fn save_custom(list: &[Distro]) -> Result<(), String> {
+    std::fs::create_dir_all(store::data_dir()).map_err(|e| e.to_string())?;
+    std::fs::write(
+        custom_path(),
+        serde_json::to_string_pretty(list).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub fn get_catalog() -> Vec<Distro> {
-    serde_json::from_str(CATALOG).unwrap_or_default()
+    let mut list: Vec<Distro> = serde_json::from_str(CATALOG).unwrap_or_default();
+    // Custom entries come first: they are the ones the person just added.
+    let mut custom = load_custom();
+    custom.extend(list.drain(..));
+    custom
+}
+
+/// Add any Linux ISO to the catalog. CachyOS, Bazzite, Nobara, Qubes or some
+/// distribution that did not exist last month all work the same way.
+#[tauri::command]
+pub fn add_custom_distro(mut distro: Distro) -> Result<Distro, String> {
+    distro.id = if distro.id.trim().is_empty() {
+        let slug: String = distro
+            .name
+            .to_lowercase()
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+            .collect();
+        format!("custom-{}", slug.trim_matches('-'))
+    } else {
+        distro.id.clone()
+    };
+    if distro.url.trim().is_empty() {
+        return Err("An ISO URL is required".into());
+    }
+    if distro.filename.trim().is_empty() {
+        distro.filename = distro
+            .url
+            .split('/')
+            .next_back()
+            .unwrap_or("image.iso")
+            .to_string();
+    }
+    distro.kind = "iso".into();
+    if distro.name.trim().is_empty() {
+        return Err("A name is required".into());
+    }
+    if distro.description.trim().is_empty() {
+        distro.description = format!("{} {} — added by you.", distro.name, distro.version);
+    }
+    if distro.homepage.trim().is_empty() {
+        distro.homepage = "https://www.google.com/search?q=Linux".into();
+    }
+    if distro.accent.trim().is_empty() || !distro.accent.starts_with('#') {
+        distro.accent = "#8a8a93".into();
+    }
+    distro.memory_mb = distro.memory_mb.max(1024);
+    distro.disk_gb = distro.disk_gb.max(8);
+
+    let mut custom = load_custom();
+    if let Some(existing) = custom.iter_mut().find(|d| d.id == distro.id) {
+        *existing = distro.clone();
+    } else {
+        custom.insert(0, distro.clone());
+    }
+    save_custom(&custom)?;
+    Ok(distro)
+}
+
+#[tauri::command]
+pub fn remove_custom_distro(id: String) -> Result<(), String> {
+    let mut custom = load_custom();
+    custom.retain(|d| d.id != id);
+    save_custom(&custom)
 }
 
 #[derive(Serialize, Clone)]

@@ -23,6 +23,11 @@ export function CreateModal({
   );
   const [disk, setDisk] = useState(settings?.default_disk_gb ?? distro.disk_gb);
   const [creating, setCreating] = useState(false);
+  // A desktop is what almost everyone wants from a Linux machine, so the
+  // "one click" path installs one instead of leaving a text console.
+  const [withDesktop, setWithDesktop] = useState(distro.kind === "cloud");
+  const profiles = useStore((s) => s.profiles);
+  const [profile, setProfile] = useState<string | null>(null);
 
   const toast = useStore((s) => s.toast);
   const refreshVms = useStore((s) => s.refreshVms);
@@ -43,10 +48,14 @@ export function CreateModal({
         source_kind: distro.kind,
         iso_path: isCloud ? null : imagePath,
         cloud_image: isCloud ? imagePath : null,
+        profile,
       });
       await refreshVms();
       onClose();
       await startVm(vm.id);
+      if (withDesktop && isCloud) {
+        api.provisionDesktop(vm.id).catch((e) => toast(String(e), "error"));
+      }
     } catch (e) {
       toast(String(e), "error");
       setCreating(false);
@@ -120,6 +129,51 @@ export function CreateModal({
             />
           </div>
 
+          {profiles.length > 0 && (
+            <div className="field">
+              <label>Start with a kit</label>
+              <div className="kit-grid">
+                <button
+                  type="button"
+                  className={`kit ${profile === null ? "active" : ""}`}
+                  onClick={() => setProfile(null)}
+                >
+                  <div className="k">Nothing yet</div>
+                  <div className="s">A clean machine.</div>
+                </button>
+                {profiles.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={`kit ${profile === p.id ? "active" : ""}`}
+                    onClick={() => setProfile(p.id)}
+                    title={p.packages.join(", ")}
+                  >
+                    <div className="k">{p.name}</div>
+                    <div className="s">{p.blurb}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {isCloud && (
+            <label className="check-row">
+              <input
+                type="checkbox"
+                checked={withDesktop}
+                onChange={(e) => setWithDesktop(e.target.checked)}
+              />
+              <div>
+                <div className="k">Set up a GNOME desktop</div>
+                <div className="s">
+                  Installs after the first boot, about 1.5 GB inside the machine. Leave
+                  it off for a server.
+                </div>
+              </div>
+            </label>
+          )}
+
           <div
             style={{
               display: "flex",
@@ -135,7 +189,9 @@ export function CreateModal({
           >
             {isCloud ? <TerminalSquare size={15} /> : <MonitorSmartphone size={15} />}
             {isCloud
-              ? `Boots to a console as ${settings?.guest_user ?? "anyos"}. Add a desktop from the machine menu.`
+              ? withDesktop
+                ? `Boots as ${settings?.guest_user ?? "anyos"}, then installs the desktop automatically.`
+                : `Boots to a console as ${settings?.guest_user ?? "anyos"}.`
               : "Boots the live desktop straight from the ISO."}
           </div>
         </div>

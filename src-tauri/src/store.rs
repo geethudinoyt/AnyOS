@@ -43,6 +43,14 @@ pub struct VmRecord {
     pub ssh_port: u16,
     #[serde(default)]
     pub monitor_port: u16,
+    /// The machine is paused (not shut down) and can be resumed instantly.
+    #[serde(default)]
+    pub suspended: bool,
+    /// Starter kit chosen at creation ("robotics", "web", …).
+    #[serde(default)]
+    pub profile: Option<String>,
+    #[serde(default)]
+    pub profile_done: bool,
 }
 
 pub fn save(rec: &VmRecord) -> anyhow::Result<()> {

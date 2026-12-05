@@ -9,11 +9,13 @@ import {
   Film,
   Globe,
   Loader2,
+  Trash2,
   X,
 } from "lucide-react";
 import { useStore } from "../lib/store";
+import { api } from "../lib/api";
 import { navigate } from "../lib/router";
-import { mediaFor, squareLogo, watchUrl, type Screenshot } from "../lib/media";
+import { mediaFor, squareLogo, watchUrl, docsUrl, communityUrl, type Screenshot } from "../lib/media";
 import { factsFor } from "../data/distro-facts";
 import { DistroOrb } from "../components/DistroOrb";
 import type { Distro } from "../types";
@@ -147,6 +149,24 @@ export function DistroScreen({
                 <BookOpen size={14} /> Wikipedia
               </button>
             )}
+            {distro.id.startsWith("custom-") && (
+              <button
+                className="btn ghost"
+                title="Remove this entry from your catalog"
+                onClick={async () => {
+                  try {
+                    await api.removeCustomDistro(distro.id);
+                    await useStore.getState().refreshCatalog();
+                    toast("Removed from your catalog", "success");
+                    navigate({ name: "distros" });
+                  } catch (e) {
+                    toast(String(e), "error");
+                  }
+                }}
+              >
+                <Trash2 size={14} /> Remove
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -162,11 +182,7 @@ export function DistroScreen({
           <div className="cap">{hero.title}</div>
         </div>
       ) : (
-        <div className="hero-shot" style={{ cursor: "default", display: "grid", placeItems: "center" }}>
-          <div style={{ color: "var(--text-3)", fontSize: 13 }}>
-            No screenshot available for this image yet.
-          </div>
-        </div>
+        <div className="detail-spacer" />
       )}
 
       <div className="detail-grid">
@@ -214,6 +230,38 @@ export function DistroScreen({
               </div>
             </div>
           )}
+
+          <div className="block">
+            <div className="block-head">
+              <div className="block-title">Learn it</div>
+            </div>
+            <div className="watch">
+              <a
+                href={docsUrl(distro.id, distro.name)}
+                onClick={(e) => {
+                  e.preventDefault();
+                  open(docsUrl(distro.id, distro.name));
+                }}
+              >
+                <BookOpen size={14} /> Documentation
+                <ArrowUpRight size={11} style={{ opacity: 0.45 }} />
+              </a>
+              <a
+                href={communityUrl(distro.name)}
+                onClick={(e) => {
+                  e.preventDefault();
+                  open(communityUrl(distro.name));
+                }}
+              >
+                <Globe size={14} /> Ask the community
+                <ArrowUpRight size={11} style={{ opacity: 0.45 }} />
+              </a>
+            </div>
+            <div style={{ fontSize: 11.5, color: "var(--text-3)", marginTop: 10 }}>
+              Opens your browser. The Learn page covers the parts that are the same on
+              every distro.
+            </div>
+          </div>
 
           <div className="block">
             <div className="block-head">
@@ -272,44 +320,30 @@ export function DistroScreen({
 
         <div>
           <div className="card fact-card">
-            <div className="fact">
-              <span className="k">Base</span>
-              <span className="v">{distro.family}</span>
-            </div>
-            <div className="fact">
-              <span className="k">Desktop</span>
-              <span className="v">{distro.desktop}</span>
-            </div>
-            <div className="fact">
-              <span className="k">Packages</span>
-              <span className="v">{facts.packageManager}</span>
-            </div>
-            <div className="fact">
-              <span className="k">Releases</span>
-              <span className="v">{facts.releaseModel}</span>
-            </div>
-            <div className="fact">
-              <span className="k">Architecture</span>
-              <span className="v">{facts.architecture}</span>
-            </div>
-            <div className="fact">
-              <span className="k">Init</span>
-              <span className="v">{facts.init}</span>
-            </div>
-            <div className="fact">
-              <span className="k">Install</span>
-              <span className="v">{facts.installer}</span>
-            </div>
-            <div className="fact">
-              <span className="k">Download</span>
-              <span className="v">{formatSize(distro.size_mb)}</span>
-            </div>
-            <div className="fact">
-              <span className="k">Machine</span>
-              <span className="v">
-                {Math.round(distro.memory_mb / 1024)} GB RAM · {distro.disk_gb} GB disk
-              </span>
-            </div>
+            {[
+              { k: "Base", v: distro.family },
+              { k: "Desktop", v: distro.desktop },
+              { k: "Packages", v: facts.packageManager },
+              { k: "Releases", v: facts.releaseModel },
+              { k: "Architecture", v: facts.architecture },
+              { k: "Init", v: facts.init },
+              { k: "Install", v: facts.installer },
+              {
+                k: "Download",
+                v: distro.size_mb > 0 ? formatSize(distro.size_mb) : "",
+              },
+              {
+                k: "Machine",
+                v: `${Math.round(distro.memory_mb / 1024)} GB RAM · ${distro.disk_gb} GB disk`,
+              },
+            ]
+              .filter((row) => row.v && row.v !== "—")
+              .map((row) => (
+                <div className="fact" key={row.k}>
+                  <span className="k">{row.k}</span>
+                  <span className="v">{row.v}</span>
+                </div>
+              ))}
           </div>
 
           <div className="card" style={{ marginTop: 14, padding: "18px" }}>
