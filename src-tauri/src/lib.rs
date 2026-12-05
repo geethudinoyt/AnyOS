@@ -6,6 +6,7 @@ mod qemu;
 mod seed;
 mod settings;
 mod store;
+mod terminal;
 mod vm;
 mod vnc;
 
@@ -15,6 +16,7 @@ use tauri::Manager;
 pub struct AppState {
     pub children: Mutex<std::collections::HashMap<String, std::process::Child>>,
     pub ws_ports: Mutex<std::collections::HashMap<String, u16>>,
+    pub terminals: terminal::Terminals,
 }
 
 pub fn run() {
@@ -36,6 +38,7 @@ pub fn run() {
         .manage(AppState {
             children: Mutex::new(Default::default()),
             ws_ports: Mutex::new(Default::default()),
+            terminals: Default::default(),
         })
         // Closing the window pauses every running machine instead of killing
         // it, so the next launch comes back to the same desktop in about a
@@ -72,6 +75,10 @@ pub fn run() {
             catalog::add_custom_distro,
             catalog::remove_custom_distro,
             profiles::get_profiles,
+            terminal::start_terminal,
+            terminal::write_terminal,
+            terminal::resize_terminal,
+            terminal::close_terminal,
             vnc::vnc_ws_port,
             catalog::get_catalog,
             catalog::prepare_image,
@@ -84,5 +91,6 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running AnyOS");
 }
+
 
 

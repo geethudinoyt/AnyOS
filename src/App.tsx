@@ -9,6 +9,7 @@ import { Learn } from "./screens/Learn";
 import { Settings } from "./screens/Settings";
 import { CreateModal } from "./screens/CreateModal";
 import { Display } from "./screens/Display";
+import { TerminalScreen } from "./screens/Terminal";
 import { useStore } from "./lib/store";
 import { navigate, useRoute } from "./lib/router";
 import type { Distro } from "./types";
@@ -19,6 +20,7 @@ export default function App() {
   const catalog = useStore((s) => s.catalog);
   const qemu = useStore((s) => s.qemu);
   const displayVm = useStore((s) => s.displayVm);
+  const terminalVm = useStore((s) => s.terminalVm);
   const toasts = useStore((s) => s.toasts);
   const dismissToast = useStore((s) => s.dismissToast);
   const [target, setTarget] = useState<{ distro: Distro; path: string } | null>(null);
@@ -114,6 +116,7 @@ export default function App() {
       )}
 
       {displayVm && <Display id={displayVm} />}
+      {terminalVm && <TerminalScreen id={terminalVm} />}
 
       <div className="toast-wrap">
         {toasts.map((t) => (

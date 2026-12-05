@@ -751,3 +751,31 @@ a { color: inherit; text-decoration: none; }
   width: 6px; height: 6px; border-radius: 50%;
   background: var(--green); box-shadow: 0 0 7px var(--green);
 }
+
+/* ----------------------------  Terminal  ---------------------------- */
+.terminal-screen {
+  position: fixed; inset: 0; z-index: 220;
+  background: #0b0b0c;
+  display: flex; flex-direction: column;
+}
+.terminal-bar {
+  height: 44px; display: flex; align-items: center; gap: 10px;
+  padding: 0 14px; flex: none;
+  background: rgba(10, 11, 16, 0.92);
+  border-bottom: 1px solid var(--border);
+  -webkit-app-region: drag;
+}
+.terminal-bar .name { font-size: 12.5px; font-weight: 550; color: var(--text-2); }
+.terminal-bar .grow { flex: 1; }
+.terminal-bar .btn { -webkit-app-region: no-drag; }
+.terminal-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 11px; font-weight: 550; padding: 3px 9px; border-radius: 20px;
+  background: var(--surface-2); color: var(--text-2);
+}
+.terminal-pill.live { color: var(--green); background: rgba(74, 222, 128, 0.1); }
+.terminal-pill.connecting { color: var(--text-2); }
+.terminal-pill.ended { color: var(--red); background: rgba(248, 113, 113, 0.1); }
+.terminal-host { flex: 1; min-height: 0; padding: 10px 12px 8px; background: #0b0b0c; }
+.terminal-host .xterm { height: 100%; }
+.terminal-host .xterm-viewport { background: transparent !important; }

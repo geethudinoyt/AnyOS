@@ -10,6 +10,7 @@ import {
   Loader2,
   RefreshCw,
   Clipboard,
+  TerminalSquare,
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useStore } from "../lib/store";
@@ -180,6 +181,13 @@ export function Display({ id }: { id: string }) {
         </button>
         <button className="btn sm ghost" onClick={toggleFull} title="Fullscreen">
           {full ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+        </button>
+        <button
+          className="btn sm ghost"
+          onClick={() => useStore.getState().openTerminal(id)}
+          title="Terminal"
+        >
+          <TerminalSquare size={14} />
         </button>
         <button
           className="btn sm ghost"

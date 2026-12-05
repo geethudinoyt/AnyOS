@@ -23,6 +23,7 @@ interface Store {
   settings: Settings | null;
   ready: boolean;
   displayVm: string | null;
+  terminalVm: string | null;
   downloads: Record<string, DownloadState>;
   toasts: Toast[];
   busy: Record<string, boolean>;
@@ -35,6 +36,8 @@ interface Store {
   saveSettings: (s: Settings) => Promise<void>;
   openDisplay: (id: string) => void;
   closeDisplay: () => void;
+  openTerminal: (id: string) => void;
+  closeTerminal: () => void;
   toast: (msg: string, kind?: Toast["kind"]) => void;
   dismissToast: (id: number) => void;
   startVm: (id: string) => Promise<void>;
@@ -55,6 +58,7 @@ export const useStore = create<Store>((set, get) => ({
   settings: null,
   ready: false,
   displayVm: null,
+  terminalVm: null,
   downloads: {},
   toasts: [],
   busy: {},
@@ -140,6 +144,8 @@ export const useStore = create<Store>((set, get) => ({
     set({ displayVm: id });
   },
   closeDisplay: () => set({ displayVm: null }),
+  openTerminal: (id) => set({ terminalVm: id }),
+  closeTerminal: () => set({ terminalVm: null }),
 
   toast: (msg, kind = "info") => {
     const id = toastId++;

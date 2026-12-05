@@ -9,6 +9,7 @@ import {
   HardDrive,
   MonitorPlay,
   MonitorSmartphone,
+  TerminalSquare,
   FolderOpen,
   Loader2,
   ArrowDownToLine,
@@ -27,6 +28,7 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
   const stopVm = useStore((s) => s.stopVm);
   const deleteVm = useStore((s) => s.deleteVm);
   const openDisplay = useStore((s) => s.openDisplay);
+  const openTerminal = useStore((s) => s.openTerminal);
   const busy = useStore((s) => s.busy);
   const provision = useStore((s) => s.provision);
   const health = useStore((s) => s.health);
@@ -235,6 +237,13 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
 
                     <div style={{ flex: 1 }} />
 
+                    <button
+                      className="btn sm ghost"
+                      title="Open a terminal in the machine"
+                      onClick={() => openTerminal(vm.id)}
+                    >
+                      <TerminalSquare size={13} />
+                    </button>
                     <button
                       className="btn sm ghost"
                       title="Collect files from the machine into this folder"

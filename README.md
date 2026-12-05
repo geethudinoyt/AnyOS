@@ -34,6 +34,7 @@ AnyOS is the missing piece: **pick a distro, click once, get a desktop.** No ins
 - **One-click desktop** — turn a server image into a GNOME desktop from inside the running machine
 - **Suspend instead of shutting down** — close AnyOS and your machines come back in a second, not after a cold boot
 - **Shared folders** — every machine gets `~/AnyOS` and a matching folder on Windows; a small guest agent keeps both sides in step automatically, with send/collect as a fallback
+- **A real terminal** — open a shell inside the machine with a proper PTY; vim, htop and less all behave
 - **Machine health** — CPU, memory and free disk straight from inside the guest, not guessed from the host
 - **Settings that matter** — the account created inside new machines, default RAM/CPU/disk, and where files live
 - **1920×1080 guest display** through a QEMU EDID, not an upscaled 1280×800
@@ -45,6 +46,10 @@ AnyOS is the missing piece: **pick a distro, click once, get a desktop.** No ins
 | Library | Distros | Learn |
 |---|---|---|
 | ![Library](docs/media/library.png) | ![Distros](docs/media/catalog.png) | ![Learn](docs/media/learn.png) |
+
+| Terminal |
+|---|
+| ![A shell inside the machine](docs/media/terminal.png) |
 
 ## Built for students
 
@@ -213,6 +218,7 @@ Files are ordinary files on both sides — no image, no cache, no driver to brea
 | One-click desktop install | ✅ live progress over SSH |
 | Shared folders (both directions) | ✅ live via the agent, send/collect as fallback |
 | Guest agent health | ✅ CPU/RAM/disk reported from inside the guest |
+| Terminal | ✅ real PTY; `uname`, `whoami` and full-screen apps work |
 | Per-machine console password | ✅ generated at creation, no shared default |
 | Suspend / resume | ✅ `VM status: paused`, resume back to running |
 | Starter kits | ✅ every package resolves in Ubuntu 24.04 |
