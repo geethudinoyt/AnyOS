@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""AnyOS guest agent.
+
+A tiny, dependency-free service that runs inside the Linux machine and gives
+AnyOS a typed channel instead of scraping SSH output.
+
+Security posture:
+  * binds the guest's NAT interface only (QEMU user-mode networking, no route
+    from your LAN), and every request needs the per-machine bearer token from
+    /etc/anyos/agent.env (root-owned, 0600);
+  * runs as the normal user, not root, and has no privileged endpoints;
+  * file access is confined to $HOME/AnyOS.
+
+Endpoints:
+  GET    /health          machine facts
+  GET    /sync            manifest of ~/AnyOS
+  GET    /file?p=<rel>    file bytes
+  PUT    /file?p=<rel>    write file (atomic)
+  DELETE /file?p=<rel>    remove file
+"""
+
+import json
+import os
+import shutil
+import socket
+import sys
+import time
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+HOME = os.path.expanduser("~")
+ROOT = os.path.join(HOME, "AnyOS")
+TOKEN = os.environ.get("ANYOS_TOKEN", "")
+PORT = int(os.environ.get("ANYOS_AGENT_PORT", "7788"))
+BIND = os.environ.get("ANYOS_AGENT_BIND", "0.0.0.0")
+VERSION = "1"
+MAX_BODY = 256 * 1024 * 1024
+
+os.makedirs(ROOT, exist_ok=True)
+
+
+def safe_path(rel):
+    """Resolve a relative path inside ~/AnyOS, refusing anything that escapes."""
+    rel = (rel or "").lstrip("/")
+    full = os.path.realpath(os.path.join(ROOT, rel))
+    root = os.path.realpath(ROOT)
+    if full != root and not full.startswith(root + os.sep):
+        raise ValueError("path escapes the shared folder")
+    return full
+
+
+def manifest():
+    entries = []
+    for base, _dirs, files in os.walk(ROOT):
+        for name in files:
+            full = os.path.join(base, name)
+            try:
+                st = os.stat(full)
+            except OSError:
+                continue
+            rel = os.path.relpath(full, ROOT).replace(os.sep, "/")
+            entries.append({"p": rel, "mtime": st.st_mtime, "size": st.st_size})
+    return entries
+
+
+def health():
+    du = shutil.disk_usage("/")
+    mem = {}
+    try:
+        with open("/proc/meminfo", "r", encoding="utf-8") as fh:
+            for line in fh:
+                parts = line.split()
+                if len(parts) >= 2 and parts[0].endswith(":"):
+                    mem[parts[0][:-1]] = int(parts[1]) * 1024
+    except OSError:
+        pass
+    load = os.getloadavg() if hasattr(os, "getloadavg") else (0.0, 0.0, 0.0)
+    pretty = ""
+    try:
+        with open("/etc/os-release", "r", encoding="utf-8") as fh:
+            for line in fh:
+                if line.startswith("PRETTY_NAME="):
+                    pretty = line.split("=", 1)[1].strip().strip('"')
+    except OSError:
+        pass
+    return {
+        "agent": VERSION,
+        "hostname": socket.gethostname(),
+        "os": pretty,
+        "kernel": os.uname().release,
+        "uptime": float(open("/proc/uptime", "r").read().split()[0])
+        if os.path.exists("/proc/uptime")
+        else 0,
+        "load1": load[0],
+        "cpus": os.cpu_count() or 1,
+        "mem_total": mem.get("MemTotal", 0),
+        "mem_avail": mem.get("MemAvailable", mem.get("MemFree", 0)),
+        "disk_total": du.total,
+        "disk_free": du.free,
+        "now": time.time(),
+    }
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "AnyOSAgent/" + VERSION
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *_args):
+        pass
+
+    def _json(self, code, payload):
+        body = json.dumps(payload).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _auth(self):
+        header = self.headers.get("Authorization", "")
+        if not TOKEN or header != "Bearer " + TOKEN:
+            self._json(401, {"error": "unauthorized"})
+            return False
+        return True
+
+    def _rel(self):
+        query = urllib.parse.urlparse(self.path).query
+        return urllib.parse.parse_qs(query).get("p", [""])[0]
+
+    def do_GET(self):
+        if not self._auth():
+            return
+        route = urllib.parse.urlparse(self.path).path
+        if route == "/health":
+            return self._json(200, health())
+        if route == "/sync":
+            return self._json(200, {"files": manifest()})
+        if route == "/file":
+            try:
+                full = safe_path(self._rel())
+            except ValueError as exc:
+                return self._json(400, {"error": str(exc)})
+            if not os.path.isfile(full):
+                return self._json(404, {"error": "not found"})
+            size = os.path.getsize(full)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(size))
+            self.end_headers()
+            with open(full, "rb") as fh:
+                shutil.copyfileobj(fh, self.wfile)
+            return
+        return self._json(404, {"error": "no such route"})
+
+    def do_PUT(self):
+        if not self._auth():
+            return
+        if urllib.parse.urlparse(self.path).path != "/file":
+            return self._json(404, {"error": "no such route"})
+        try:
+            full = safe_path(self._rel())
+        except ValueError as exc:
+            return self._json(400, {"error": str(exc)})
+        length = int(self.headers.get("Content-Length", "0"))
+        if length > MAX_BODY:
+            return self._json(413, {"error": "file too large"})
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        tmp = full + ".anyos-tmp"
+        with open(tmp, "wb") as fh:
+            remaining = length
+            while remaining > 0:
+                chunk = self.rfile.read(min(65536, remaining))
+                if not chunk:
+                    break
+                fh.write(chunk)
+                remaining -= len(chunk)
+        os.replace(tmp, full)
+        return self._json(200, {"ok": True, "size": length})
+
+    def do_DELETE(self):
+        if not self._auth():
+            return
+        if urllib.parse.urlparse(self.path).path != "/file":
+            return self._json(404, {"error": "no such route"})
+        try:
+            full = safe_path(self._rel())
+        except ValueError as exc:
+            return self._json(400, {"error": str(exc)})
+        try:
+            os.remove(full)
+        except FileNotFoundError:
+            pass
+        return self._json(200, {"ok": True})
+
+
+def main():
+    if not TOKEN:
+        print("ANYOS_TOKEN is not set", file=sys.stderr)
+        return 2
+    server = ThreadingHTTPServer((BIND, PORT), Handler)
+    server.daemon_threads = True
+    print("anyos-agent listening on %s:%d" % (BIND, PORT), flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

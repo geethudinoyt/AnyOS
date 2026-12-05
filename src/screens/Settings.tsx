@@ -82,13 +82,15 @@ export function Settings() {
               <div className="settings-label">
                 <div className="k">Password</div>
                 <div className="s">
-                  Used for the console and <code>sudo</code> when a key is not enough.
+                  Leave empty to generate a unique password per machine. Hover a machine's
+                  name in the library to see it.
                 </div>
               </div>
               <input
                 className="input settings-input"
                 type="text"
                 value={form.guest_password}
+                placeholder="Generated per machine"
                 spellCheck={false}
                 onChange={(e) => set("guest_password", e.target.value)}
               />
@@ -167,10 +169,10 @@ export function Settings() {
               <div className="settings-label">
                 <div className="k">Folder on this PC</div>
                 <div className="s">
-                  Every machine gets a folder here and a matching{" "}
-                  <code>~/AnyOS</code> inside the guest. Save your work there and use the
-                  two arrows on the machine card to send files in or collect them back.
-                  Stopping a machine collects its folder automatically.
+                  Every machine gets a folder here and a matching <code>~/AnyOS</code>{" "}
+                  inside the guest. When the agent is running, both sides stay in step
+                  automatically; the arrows on the machine card force a full send or
+                  collect. Stopping a machine collects its folder too.
                 </div>
               </div>
               <button className="btn sm" onClick={() => openPath(shareRoot).catch(() => {})}>

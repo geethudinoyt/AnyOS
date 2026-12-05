@@ -39,6 +39,8 @@ export interface Vm {
   suspended: boolean;
   profile: string | null;
   profile_done: boolean;
+  agent_port: number;
+  guest_password: string;
   ws_port: number | null;
 }
 
@@ -49,6 +51,19 @@ export interface QemuStatus {
   whpx: boolean;
   accelerators: string[];
   qemu_img: string | null;
+}
+
+export interface AgentHealth {
+  hostname: string;
+  os: string;
+  kernel: string;
+  uptime: number;
+  load1: number;
+  cpus: number;
+  mem_total: number;
+  mem_avail: number;
+  disk_total: number;
+  disk_free: number;
 }
 
 export interface DistroProfile {

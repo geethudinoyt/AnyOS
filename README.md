@@ -33,7 +33,8 @@ AnyOS is the missing piece: **pick a distro, click once, get a desktop.** No ins
 - **One-click boot** — download, verify, create and start in a single flow
 - **One-click desktop** — turn a server image into a GNOME desktop from inside the running machine
 - **Suspend instead of shutting down** — close AnyOS and your machines come back in a second, not after a cold boot
-- **Shared folders** — every machine gets `~/AnyOS` and a matching folder on Windows, with send/collect and an automatic collect when the machine stops
+- **Shared folders** — every machine gets `~/AnyOS` and a matching folder on Windows; a small guest agent keeps both sides in step automatically, with send/collect as a fallback
+- **Machine health** — CPU, memory and free disk straight from inside the guest, not guessed from the host
 - **Settings that matter** — the account created inside new machines, default RAM/CPU/disk, and where files live
 - **1920×1080 guest display** through a QEMU EDID, not an upscaled 1280×800
 - **Keyboard and clipboard that behave** — Ctrl, Alt, Shift and Super reach the guest, and cut text goes both ways
@@ -59,7 +60,45 @@ I do now*.
 - Everything you write lands in the shared folder, so it is on Windows even if
   the machine is deleted.
 
-## How suspend works
+## The guest agent
+
+Talking to a machine by shelling out to `ssh`/`scp` and parsing text only goes so
+far. AnyOS installs a small, dependency-free agent (Python 3, standard library)
+inside the guest on first boot:
+
+```
+AnyOS  --HTTP on a forwarded loopback port-->  agent (as the normal user)
+        JSON, bearer-token authenticated        /health  /sync  /file
+```
+
+- **Live shared folder**: the agent lists `~/AnyOS`; AnyOS mirrors it both ways
+  every three seconds, newest file wins, atomic writes.
+- **Real machine facts**: CPU load, memory, disk free and uptime come from the
+  guest itself and appear on the machine card.
+- **No privilege**: the agent runs as the user, has no command endpoint, and
+  cannot read outside `~/AnyOS`.
+- **Safe by construction**: it listens on the guest's QEMU NAT interface only
+  (there is no route from your LAN) and every request needs a 128-bit token that
+  is generated per machine and stored `0600` inside the guest.
+- **Degrades**: a machine without the agent still works through the manual
+  send/collect buttons.
+
+## Security posture
+
+- VNC and SSH bind to `127.0.0.1` only.
+- One Ed25519 key per install; no shared credentials between machines.
+- **A unique console password per machine**, generated at creation, visible by
+  hovering the machine name. No shipped default password.
+- The shared folder is a dedicated directory, not your home directory.
+- The agent is token-authenticated and unprivileged.
+- Downloads go to a cache and are checksum-verified when a hash is known.
+
+Not done yet, and worth being explicit about: the installer is **not code-signed**
+(Windows SmartScreen will warn), the updater is not wired, and a few catalog
+entries still have an empty `sha256`. Those are the next release-engineering
+tasks, not features.
+
+## Instant resume
 
 Closing AnyOS pauses every running machine (`stop` over the QEMU monitor) and
 leaves the process alive. The next launch adopts the same process and sends
@@ -172,7 +211,9 @@ Files are ordinary files on both sides — no image, no cache, no driver to brea
 | SSH into the guest | ✅ key-based, passwordless sudo |
 | GNOME 46 desktop inside the app | ✅ autologin, 1920×1080, 1:1 pixels |
 | One-click desktop install | ✅ live progress over SSH |
-| Shared folders (both directions) | ✅ send, collect, auto-collect on stop |
+| Shared folders (both directions) | ✅ live via the agent, send/collect as fallback |
+| Guest agent health | ✅ CPU/RAM/disk reported from inside the guest |
+| Per-machine console password | ✅ generated at creation, no shared default |
 | Suspend / resume | ✅ `VM status: paused`, resume back to running |
 | Starter kits | ✅ every package resolves in Ubuntu 24.04 |
 | Custom distro by ISO URL | ✅ added, listed, own page, removable |

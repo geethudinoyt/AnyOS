@@ -51,6 +51,14 @@ pub struct VmRecord {
     pub profile: Option<String>,
     #[serde(default)]
     pub profile_done: bool,
+    /// Loopback port forwarded to the guest agent.
+    #[serde(default)]
+    pub agent_port: u16,
+    #[serde(default)]
+    pub agent_token: String,
+    /// Console password for the account created inside the machine.
+    #[serde(default)]
+    pub guest_password: String,
 }
 
 pub fn save(rec: &VmRecord) -> anyhow::Result<()> {

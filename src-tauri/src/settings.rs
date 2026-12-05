@@ -1,4 +1,4 @@
-use serde::{Deserialize, Serialize};
+﻿use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 /// Everything the app remembers between launches that is not machine-specific.
@@ -19,7 +19,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             guest_user: "anyos".into(),
-            guest_password: "anyos".into(),
+            guest_password: String::new(),
             default_memory_mb: 4096,
             default_cpus: 4,
             default_disk_gb: 20,
@@ -101,9 +101,6 @@ pub fn save_settings(settings: Settings) -> Result<Settings, String> {
         clean.guest_user = "anyos".into();
     }
     clean.guest_password = clean.guest_password.trim().to_string();
-    if clean.guest_password.is_empty() {
-        clean.guest_password = "anyos".into();
-    }
     clean.default_memory_mb = clean.default_memory_mb.clamp(1024, 65536);
     clean.default_cpus = clean.default_cpus.clamp(1, 32);
     clean.default_disk_gb = clean.default_disk_gb.clamp(8, 512);
@@ -135,3 +132,4 @@ pub fn data_dir() -> Result<String, String> {
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir.display().to_string())
 }
+

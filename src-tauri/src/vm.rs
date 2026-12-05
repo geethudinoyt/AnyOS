@@ -1,4 +1,4 @@
-use crate::{keys, qemu, seed, settings, store, vnc, AppState};
+﻿use crate::{keys, qemu, seed, settings, store, vnc, AppState};
 use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::net::TcpStream;
@@ -25,9 +25,9 @@ fn view(rec: store::VmRecord, state: &AppState) -> VmView {
 }
 
 /// QEMU listens on its HMP monitor port for exactly as long as it lives, so a
-/// successful connect is a reliable liveness check — even for a machine that
+/// successful connect is a reliable liveness check â€” even for a machine that
 /// was started by a previous run of the app.
-fn monitor_alive(port: u16) -> bool {
+pub(crate) fn monitor_alive(port: u16) -> bool {
     std::net::TcpStream::connect_timeout(
         &std::net::SocketAddr::from(([127, 0, 0, 1], port)),
         std::time::Duration::from_millis(300),
@@ -36,7 +36,7 @@ fn monitor_alive(port: u16) -> bool {
 }
 
 /// Send one HMP command. The reply is read so QEMU has actually processed it
-/// before the socket closes — writing and closing immediately loses commands.
+/// before the socket closes â€” writing and closing immediately loses commands.
 fn hmp(port: u16, cmd: &str) -> bool {
     !hmp_read(port, cmd).is_empty()
 }
@@ -295,14 +295,21 @@ runcmd:
     s.replace("__USER__", user).replace("__PASS__", password)
 }
 
-fn default_user_data(ssh_key: Option<&str>) -> String {
+fn default_user_data(ssh_key: Option<&str>, password: &str) -> String {
     let settings = settings::Settings::load();
     user_data(
         ssh_key,
         host_timezone().as_deref(),
         &settings.guest_user,
-        &settings.guest_password,
+        password,
     )
+}
+
+/// A short, readable password for one machine. Unique per install so a leaked
+/// default cannot open somebody else's box.
+fn generate_password() -> String {
+    let id = uuid::Uuid::new_v4().simple().to_string();
+    id.chars().take(10).collect()
 }
 
 #[cfg(test)]
@@ -416,12 +423,21 @@ pub async fn create_vm(
     }
 
     let mut seed_path = None;
+    let settings = settings::Settings::load();
+    let guest_password = {
+        let configured = settings.guest_password.trim();
+        if configured.is_empty() {
+            generate_password()
+        } else {
+            configured.to_string()
+        }
+    };
     if cloud {
         let sp = dir.join("seed.img");
         let key = crate::keys::ensure_keypair();
         seed::write_seed(
             &sp,
-            &default_user_data(key.as_deref()),
+            &default_user_data(key.as_deref(), &guest_password),
             "instance-id: anyos\nlocal-hostname: anyos\n",
         )
         .map_err(|e| e.to_string())?;
@@ -447,6 +463,9 @@ pub async fn create_vm(
         suspended: false,
         profile: req.profile,
         profile_done: false,
+        agent_port: qemu::free_port(),
+        agent_token: uuid::Uuid::new_v4().simple().to_string(),
+        guest_password,
     };
     store::save(&rec).map_err(|e| e.to_string())?;
     Ok(view(rec, &state))
@@ -503,6 +522,21 @@ pub fn start_vm(
         rec.suspended = false;
         let _ = store::save(&rec);
     }
+
+    // Machines from before the agent (and the per-machine password) get their
+    // fields on the next start, whichever path that start takes.
+    if rec.agent_port == 0 {
+        rec.agent_port = qemu::free_port();
+    }
+    if rec.agent_token.is_empty() {
+        rec.agent_token = uuid::Uuid::new_v4().simple().to_string();
+    }
+    if rec.guest_password.is_empty() {
+        // Machines created before per-machine passwords used this default.
+        rec.guest_password = "anyos".into();
+    }
+    let _ = store::save(&rec);
+
     if state.children.lock().unwrap().contains_key(&id) {
         // Resume also has to work for a machine this app is holding paused.
         if rec.suspended {
@@ -553,7 +587,10 @@ pub fn start_vm(
         "-drive",
         &format!("file={},if=virtio,format=qcow2,cache=writeback", disk.display()),
         "-netdev",
-        &format!("user,id=n0,hostfwd=tcp::{}-:22", rec.ssh_port),
+        &format!(
+            "user,id=n0,hostfwd=tcp::{}-:22,hostfwd=tcp:127.0.0.1:{}-:7788",
+            rec.ssh_port, rec.agent_port
+        ),
         "-device",
         "virtio-net-pci,netdev=n0",
         "-device",
@@ -592,7 +629,7 @@ pub fn start_vm(
     if let Some(sp) = &rec.seed_path {
         if Path::new(sp).exists() {
             // The NoCloud seed is a FAT volume labelled CIDATA. It must be a
-            // real block device — an optical drive only accepts ISO9660, which
+            // real block device â€” an optical drive only accepts ISO9660, which
             // is why cloud-init reported DataSourceNone before.
             cmd.args([
                 "-drive",
@@ -611,10 +648,25 @@ pub fn start_vm(
     let child = cmd.spawn().map_err(|e| e.to_string())?;
     state.children.lock().unwrap().insert(id.clone(), child);
 
-    // Prepare the folder inside the guest once it can answer on SSH.
+    // Prepare the folder inside the guest, install the agent, then keep the
+    // folder in step with Windows for as long as the machine runs.
     let ssh_port = rec.ssh_port;
     let user = settings.guest_user.clone();
-    std::thread::spawn(move || ensure_share(ssh_port, &user));
+    let agent_port = rec.agent_port;
+    let agent_token = rec.agent_token.clone();
+    let monitor_port = rec.monitor_port;
+    let host_dir = share.clone();
+    std::thread::spawn(move || {
+        ensure_share(ssh_port, &user);
+        if crate::agent::install(ssh_port, &user, &agent_token) {
+            tauri::async_runtime::spawn(crate::agent::sync_loop(
+                agent_port,
+                agent_token,
+                host_dir,
+                monitor_port,
+            ));
+        }
+    });
 
     // A chosen starter kit is installed on the first boot that sees it.
     if let Some(profile) = rec.profile.clone() {
@@ -823,7 +875,7 @@ pub fn sync_share(id: String, direction: String) -> Result<usize, String> {
 /// the shared folder. Runs in the background; progress goes to the UI over the
 /// same event channel as the desktop install.
 fn run_profile(app: &tauri::AppHandle, id: &str, port: u16, user: &str, profile: &str) {
-    emit_provision(app, id, "running", "Waiting for the machine…");
+    emit_provision(app, id, "running", "Waiting for the machineâ€¦");
 
     let mut reachable = false;
     for _ in 0..60 {
@@ -841,7 +893,7 @@ fn run_profile(app: &tauri::AppHandle, id: &str, port: u16, user: &str, profile:
     let Some(script) = crate::profiles::script(profile, user) else {
         return;
     };
-    emit_provision(app, id, "running", "Installing your starter kit…");
+    emit_provision(app, id, "running", "Installing your starter kitâ€¦");
 
     // sshd can accept the port before it accepts the key (cloud-init restarts
     // it on first boot), so a single attempt is not enough.
@@ -856,7 +908,7 @@ fn run_profile(app: &tauri::AppHandle, id: &str, port: u16, user: &str, profile:
             break;
         }
         if attempt == 0 {
-            emit_provision(app, id, "running", "Waiting for the machine to settle…");
+            emit_provision(app, id, "running", "Waiting for the machine to settleâ€¦");
         }
         std::thread::sleep(std::time::Duration::from_secs(6));
     }
@@ -870,7 +922,7 @@ fn run_profile(app: &tauri::AppHandle, id: &str, port: u16, user: &str, profile:
             app,
             id,
             "done",
-            "Starter kit ready — open START-HERE.md in your AnyOS folder",
+            "Starter kit ready â€” open START-HERE.md in your AnyOS folder",
         );
     } else {
         emit_provision(app, id, "failed", "The starter kit did not install.");
@@ -897,7 +949,7 @@ fn emit_provision(app: &tauri::AppHandle, id: &str, status: &str, message: &str)
 }
 
 /// Run a script over the machine's SSH channel, reporting each output line.
-fn ssh_script(port: u16, user: &str, script: &str, mut on_line: impl FnMut(&str)) -> bool {
+pub(crate) fn ssh_script(port: u16, user: &str, script: &str, mut on_line: impl FnMut(&str)) -> bool {
     let key = keys::private_key_path();
     if !key.exists() {
         return false;
@@ -946,14 +998,14 @@ fn ssh_script(port: u16, user: &str, script: &str, mut on_line: impl FnMut(&str)
 pub fn provision_desktop(app: tauri::AppHandle, id: String) -> Result<(), String> {
     let rec = store::load(&id).map_err(|e| e.to_string())?;
     if rec.monitor_port == 0 || !monitor_alive(rec.monitor_port) {
-        return Err("Start the machine first — the desktop is installed from inside it.".into());
+        return Err("Start the machine first â€” the desktop is installed from inside it.".into());
     }
     let settings = settings::Settings::load();
     let port = rec.ssh_port;
     let user = settings.guest_user.clone();
 
     std::thread::spawn(move || {
-        emit_provision(&app, &id, "running", "Waiting for the machine…");
+        emit_provision(&app, &id, "running", "Waiting for the machineâ€¦");
 
         // The guest may still be booting when the button is pressed.
         let mut reachable = false;
@@ -997,9 +1049,9 @@ echo "ANYOS_DESKTOP_DONE"
             let message = if line.starts_with("Unpacking") || line.starts_with("Setting up") {
                 line.chars().take(90).collect::<String>()
             } else if line.contains("apt-get update") || line == "preparing" {
-                "Updating package lists…".into()
+                "Updating package listsâ€¦".into()
             } else if line == "installing" {
-                "Downloading the desktop…".into()
+                "Downloading the desktopâ€¦".into()
             } else {
                 return;
             };
@@ -1055,3 +1107,4 @@ pub async fn delete_vm(state: State<'_, AppState>, id: String) -> Result<(), Str
     }
     Ok(())
 }
+

@@ -29,6 +29,8 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
   const openDisplay = useStore((s) => s.openDisplay);
   const busy = useStore((s) => s.busy);
   const provision = useStore((s) => s.provision);
+  const health = useStore((s) => s.health);
+  const settings = useStore((s) => s.settings);
   const toast = useStore((s) => s.toast);
   // Deleting a machine throws away a disk, so it takes two clicks. An inline
   // confirmation keeps the gesture on the card instead of throwing up a dialog.
@@ -92,7 +94,14 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                 <div className="vm-top">
                   <DistroOrb name={vm.distro_name} accent={accent} distroId={vm.distro_id} />
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div className="vm-name">{vm.name}</div>
+                    <div
+                      className="vm-name"
+                      title={`Console login: ${
+                        settings?.guest_user ?? "anyos"
+                      } / ${vm.guest_password || "anyos"}`}
+                    >
+                      {vm.name}
+                    </div>
                     <div className="vm-meta">{vm.distro_name}</div>
                   </div>
                   <span
@@ -115,6 +124,24 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                     <HardDrive size={13} /> {vm.disk_gb} GB
                   </span>
                 </div>
+
+                {(() => {
+                  const h = health[vm.id];
+                  if (!h) return null;
+                  const used = Math.max(0, h.mem_total - h.mem_avail);
+                  const cpu = Math.min(100, Math.round((h.load1 / Math.max(1, h.cpus)) * 100));
+                  const free = h.disk_free / 1024 ** 3;
+                  return (
+                    <div className="vm-health" title={`${h.os} · uptime ${Math.floor(h.uptime / 3600)}h`}>
+                      <span className="live-dot" />
+                      <span>CPU {cpu}%</span>
+                      <span>
+                        RAM {(used / 1024 ** 3).toFixed(1)}/{(h.mem_total / 1024 ** 3).toFixed(1)} GB
+                      </span>
+                      <span>{free.toFixed(0)} GB free</span>
+                    </div>
+                  );
+                })()}
               </div>
               <div className="vm-actions">
                 {confirming === vm.id ? (
@@ -167,9 +194,14 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                         <Play size={14} /> Resume
                       </button>
                     ) : vm.running ? (
-                      <button className="btn sm primary" onClick={() => openDisplay(vm.id)}>
-                        <MonitorPlay size={14} /> Open
-                      </button>
+                      <>
+                        <button className="btn sm primary" onClick={() => openDisplay(vm.id)}>
+                          <MonitorPlay size={14} /> Open
+                        </button>
+                        <button className="btn sm ghost" onClick={() => stopVm(vm.id)}>
+                          <Square size={12} /> Stop
+                        </button>
+                      </>
                     ) : (
                       <button
                         className="btn sm primary"

@@ -1,7 +1,7 @@
 ﻿import { create } from "zustand";
 import { listen } from "@tauri-apps/api/event";
 import { api } from "./api";
-import type { Distro, DistroProfile, QemuStatus, Settings, Vm } from "../types";
+import type { AgentHealth, Distro, DistroProfile, QemuStatus, Settings, Vm } from "../types";
 
 export interface Toast {
   id: number;
@@ -18,6 +18,7 @@ interface Store {
   vms: Vm[];
   catalog: Distro[];
   profiles: DistroProfile[];
+  health: Record<string, AgentHealth | null>;
   qemu: QemuStatus | null;
   settings: Settings | null;
   ready: boolean;
@@ -29,6 +30,7 @@ interface Store {
 
   init: () => Promise<void>;
   refreshCatalog: () => Promise<void>;
+  refreshHealth: () => Promise<void>;
   refreshVms: () => Promise<void>;
   saveSettings: (s: Settings) => Promise<void>;
   openDisplay: (id: string) => void;
@@ -48,6 +50,7 @@ export const useStore = create<Store>((set, get) => ({
   vms: [],
   catalog: [],
   profiles: [],
+  health: {},
   qemu: null,
   settings: null,
   ready: false,
@@ -91,6 +94,17 @@ export const useStore = create<Store>((set, get) => ({
   refreshCatalog: async () => {
     const catalog = await api.catalog().catch(() => get().catalog);
     set({ catalog });
+  },
+
+  refreshHealth: async () => {
+    const running = get().vms.filter((v) => v.running);
+    const next: Record<string, AgentHealth | null> = {};
+    await Promise.all(
+      running.map(async (v) => {
+        next[v.id] = await api.agentHealth(v.id).catch(() => null);
+      })
+    );
+    set({ health: next });
   },
 
   refreshVms: async () => {

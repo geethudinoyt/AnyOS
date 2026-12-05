@@ -29,7 +29,11 @@ export default function App() {
   }, [init]);
 
   useEffect(() => {
-    const t = setInterval(() => useStore.getState().refreshVms(), 4000);
+    const tick = () => {
+      useStore.getState().refreshVms();
+      useStore.getState().refreshHealth();
+    };
+    const t = setInterval(tick, 4000);
     return () => clearInterval(t);
   }, []);
 

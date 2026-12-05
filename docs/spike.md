@@ -427,3 +427,26 @@ sudo apt-get install -s build-essential git curl vim tmux htop gdb \
 ```
 
 No "Unable to locate package" for any of them on Ubuntu 24.04.
+
+## 10. The guest agent: two traps worth remembering
+
+**A port forward does not reach the guest's loopback.** `hostfwd=tcp:127.0.0.1:PORT-:7788`
+forwards to the guest's *NAT address* (`10.0.2.15`), not to `127.0.0.1` inside
+the guest. An agent bound to loopback is therefore unreachable from the host even
+though the forwarded port is listening:
+
+```
+LISTEN 0 5 127.0.0.1:7788 0.0.0.0:*      # inside the guest
+$ curl 127.0.0.1:PORT/health             # host: empty reply
+```
+
+The agent binds the guest's NAT interface instead (QEMU user-mode networking has
+no route from the LAN) and authenticates every request with a per-machine token,
+so the exposure is "anything already running in this VM", which is no privilege
+the user does not already have.
+
+**`include_str!` is compile-time.** Editing `agent/anyos-agent.py` and restarting
+the app ships the *old* agent, because only `.rs` files trigger a rebuild and the
+Python is baked into the binary. Touch a Rust file (or bump a constant) when the
+agent changes; every boot reinstalls the embedded copy into the guest, so the
+upgrade path is automatic once the binary is right.

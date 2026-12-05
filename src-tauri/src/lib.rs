@@ -1,4 +1,5 @@
-﻿mod catalog;
+﻿mod agent;
+mod catalog;
 mod keys;
 mod profiles;
 mod qemu;
@@ -67,6 +68,7 @@ pub fn run() {
             vm::sync_share,
             vm::suspend_vm,
             vm::resume_vm,
+            agent::agent_health,
             catalog::add_custom_distro,
             catalog::remove_custom_distro,
             profiles::get_profiles,
@@ -82,4 +84,5 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running AnyOS");
 }
+
 
