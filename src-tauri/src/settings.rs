@@ -53,22 +53,32 @@ impl Settings {
         if !configured.is_empty() {
             return PathBuf::from(configured);
         }
-        dirs::document_dir()
-            .or_else(dirs::home_dir)
+        // Deliberately not Documents: on Windows that is often redirected into
+        // OneDrive, and a VM's working folder should never be uploaded.
+        dirs::home_dir()
             .unwrap_or_else(|| PathBuf::from("."))
             .join("AnyOS")
     }
 
     /// A stable, filesystem-safe folder name for a machine's share.
+    ///
+    /// No spaces: QEMU's -drive parser splits the value on whitespace, so a
+    /// path like "Ubuntu 24.04 LTS" would be truncated to "Ubuntu".
     pub fn share_dir_for(&self, vm_name: &str) -> PathBuf {
-        let mut safe: String = vm_name
-            .chars()
-            .map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' || c == '_' { c } else { '-' })
-            .collect();
-        safe = safe.trim().to_string();
-        if safe.is_empty() {
-            safe = "Machine".into();
+        let mut safe = String::new();
+        let mut last_dash = false;
+        for c in vm_name.chars() {
+            let keep = c.is_ascii_alphanumeric() || c == '_';
+            if keep {
+                safe.push(c);
+                last_dash = false;
+            } else if !last_dash {
+                safe.push('-');
+                last_dash = true;
+            }
         }
+        let safe = safe.trim_matches('-').to_string();
+        let safe = if safe.is_empty() { "Machine".to_string() } else { safe };
         self.share_root().join(safe)
     }
 }

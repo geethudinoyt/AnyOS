@@ -327,3 +327,57 @@ The hard part of AnyOS is not the UI — it is whether a Windows app can hand a
 user a Linux machine that boots in seconds, draws at full resolution, accepts
 input, and shuts down cleanly, with no admin prompt and no manual setup. It
 can.
+
+---
+
+## 6. Shared folders without a filesystem driver
+
+The obvious bridges are unavailable on a stock Windows QEMU build:
+
+- `-virtfs` reports **"virtfs support is disabled"** (no 9p).
+- virtiofs needs `virtiofsd`, which is Linux-only.
+- SMB sharing would need a local Windows account and admin rights.
+
+So the first attempt was QEMU's `vvfat`, which exposes a host directory as a FAT
+disk. It works for reads and for individual guest writes, which is seductive:
+
+```
+-drive file=fat:rw:C:\Users\you\AnyOS\machine,format=raw,if=virtio
+```
+
+Two problems killed it. QEMU's `-drive` parser splits the value on **spaces**, so
+a folder called `Ubuntu 24.04 LTS` becomes `...\AnyOS\Ubuntu` and QEMU exits with
+`Could not read directory`. And because the FAT listing is built once at device
+realisation, files added on the host while the machine runs never appear in the
+guest. Pushing them through SSH made the guest `cp` into the vvfat disk, which
+aborted the whole VM — a filesystem driver that can take the machine down with it
+is not shippable.
+
+The shipped design keeps the two side simple: a real `~/AnyOS` directory in the
+guest and a real folder on Windows, with `tar` over the existing SSH channel for
+send and collect, plus an automatic collect inside `stop_vm`. No image, no cache,
+no driver, and nothing that can abort a machine.
+
+## 7. 3D: measured, and why it is not in v1
+
+`-device virtio-vga-gl -display egl-headless` *does* start on this build, and the
+guest even reports `+virgl`:
+
+```
+[drm] features: +virgl +edid -resource_blob -host_visible
+```
+
+but every command fails on the host side:
+
+```
+virtio_gpu_virgl_process_cmd: ctrl 0x103, error 0x1203
+```
+
+and QEMU can no longer produce a `screendump` at all, so VNC has no pixels to
+show. The two backends are mutually exclusive in practice: virgl needs a GL
+display backend, and VNC is not one.
+
+Real acceleration therefore needs a native presenter — a GL-capable QEMU window
+(SDL/GTK with `gl=on`) reparented into the AnyOS window with Win32 `SetParent`.
+That is a project of its own, so v1 ships software rendering and offers more
+vCPUs in Settings for the workloads where it matters.

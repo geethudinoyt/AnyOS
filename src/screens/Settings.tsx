@@ -167,9 +167,10 @@ export function Settings() {
               <div className="settings-label">
                 <div className="k">Folder on this PC</div>
                 <div className="s">
-                  Every machine gets a folder here, mounted inside the guest as{" "}
-                  <code>/mnt/anyos</code> and <code>~/AnyOS</code>. Save there and the
-                  files are on Windows too.
+                  Every machine gets a folder here and a matching{" "}
+                  <code>~/AnyOS</code> inside the guest. Save your work there and use the
+                  two arrows on the machine card to send files in or collect them back.
+                  Stopping a machine collects its folder automatically.
                 </div>
               </div>
               <button className="btn sm" onClick={() => openPath(shareRoot).catch(() => {})}>

@@ -55,6 +55,7 @@ pub fn run() {
             vm::delete_vm,
             vm::vm_status,
             vm::provision_desktop,
+            vm::sync_share,
             vnc::vnc_ws_port,
             catalog::get_catalog,
             catalog::prepare_image,

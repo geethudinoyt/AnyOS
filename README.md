@@ -26,12 +26,13 @@ AnyOS is the missing piece: **pick a distro, click once, get a desktop.** No ins
 ## What it does
 
 - **19 distros** in a searchable catalog — Ubuntu, Debian, Fedora, Arch, Alpine, Mint, Kali and more
+- **ISO support** — bring any Linux ISO you like
+- **A page per distro** — screenshots, licence-attributed images, package manager, release model, highlights and links, scraped and bundled so it works offline
 - **One-click boot** — download, verify, create and start in a single flow
 - **Hardware acceleration** via WHPX (Windows Hypervisor Platform)
-- **Cloud images** that boot to a login prompt in about 26 seconds
-- **ISO support** — bring any Linux ISO you like
-- **A real desktop**, embedded in the app — no floating windows, no letterboxing
-- **Straight into the session** — cloud-init creates the user, installs the SSH key, and pre-configures GNOME autologin and no-blank, so a desktop image lands you in the desktop instead of a login prompt
+- **One-click desktop** — turn a server image into a GNOME desktop from inside the running machine
+- **Shared folders** — every machine gets `~/AnyOS` and a matching folder on Windows, with send/collect and an automatic collect when the machine stops
+- **Settings that matter** — the account created inside new machines, default RAM/CPU/disk, and where files live
 - **1920×1080 guest display** through a QEMU EDID, not an upscaled 1280×800
 - **Keyboard and clipboard that behave** — Ctrl, Alt, Shift and Super reach the guest, and cut text goes both ways
 - **No telemetry. Ever.**
@@ -60,6 +61,7 @@ AnyOS is the missing piece: **pick a distro, click once, get a desktop.** No ins
 - **QEMU** runs the guest, accelerated by **WHPX** (`-accel whpx`)
 - **VNC** carries the framebuffer; a Rust WebSocket↔TCP bridge feeds **noVNC** in the webview
 - **cloud-init** seeds (a tiny FAT disk labelled `CIDATA`) create the login user automatically
+- **SSH** is the second channel: it installs the desktop, mounts the shared folder and moves files
 - **qemu-img** manages growing `qcow2` disks
 
 ## Requirements
@@ -100,21 +102,40 @@ npm run tauri build
 ```
 anyos/
 ├─ src/                    React UI
-│  ├─ components/          Titlebar, sidebar, shared pieces
-│  ├─ screens/             Library, Catalog, Create, Display, Settings
+│  ├─ components/          Titlebar, sidebar, distro tiles
+│  ├─ data/                Curated facts + scraped media manifest
+│  ├─ lib/                 Store, API, router, media helpers
+│  ├─ screens/             Library, Catalog, Distro, Create, Display, Settings
 │  └─ styles/              Design tokens and global styles
 ├─ src-tauri/
 │  ├─ src/
 │  │  ├─ qemu.rs           Binary discovery, acceleration detection
-│  │  ├─ vm.rs             Lifecycle, QEMU arguments
+│  │  ├─ vm.rs             Lifecycle, QEMU arguments, desktop install, share sync
 │  │  ├─ store.rs          On-disk machine records
+│  │  ├─ settings.rs       Account, defaults, folders
 │  │  ├─ seed.rs           cloud-init FAT seed builder
 │  │  ├─ vnc.rs            WebSocket ↔ TCP VNC bridge
 │  │  └─ catalog.rs        Distro catalog + resumable downloads
 │  └─ catalog.json         The distro list
-├─ docs/                   Measurements and screenshots
+├─ public/distros/         Downloaded logos + screenshots (offline)
+├─ scripts/                Scraper, media optimiser, automation helpers
+├─ docs/                   Measurements, traps and screenshots
 └─ spike/                  Engine validation notes and scripts
 ```
+
+## How shared folders work
+
+Windows QEMU builds ship without 9p (`-virtfs` is disabled) and virtiofs needs a
+Linux daemon, so AnyOS does not pretend to have a filesystem driver:
+
+- Every machine gets a folder at `C:\Users\<you>\AnyOS\<machine>` and a real
+  `~/AnyOS` directory inside the guest.
+- **Collect** pulls the guest folder onto the PC, **Send** pushes the PC folder
+  into the machine, both over the machine's SSH channel.
+- Stopping a machine collects its folder automatically, so work saved in the
+  guest is on Windows even if you never press a button.
+
+Files are ordinary files on both sides — no image, no cache, no driver to break.
 
 ## Verified
 
@@ -126,9 +147,24 @@ anyos/
 | cloud-init NoCloud seed | ✅ user, key, hostname |
 | SSH into the guest | ✅ key-based, passwordless sudo |
 | GNOME 46 desktop inside the app | ✅ autologin, 1920×1080, 1:1 pixels |
+| One-click desktop install | ✅ live progress over SSH |
+| Shared folders (both directions) | ✅ send, collect, auto-collect on stop |
 | Keyboard modifiers (Ctrl/Alt/Shift/Super) | ✅ after disabling QEMU's extended key events |
+| Second app launch | ✅ focuses the existing window |
 | `-cpu host` under WHPX | ⚠️ faults — use `Skylake-Client-v4` |
-| 3D acceleration through VNC | ❌ VNC cannot carry virgl |
+| 3D acceleration through VNC | ❌ see below |
+| vvfat shared folder | ❌ aborts the VM on bulk writes |
+
+### Why 3D is still software-rendered
+
+`virtio-vga-gl` plus `-display egl-headless` does start on this build and the
+guest does report `+virgl`, but every GL command fails
+(`virtio_gpu_virgl_process_cmd: ctrl 0x103, error 0x1203`) and QEMU can no longer
+even `screendump` the framebuffer — so neither VNC nor the guest gets usable 3D.
+Blender and CAD run on `llvmpipe`, which is why the defaults offer more vCPUs.
+Real acceleration needs a native presenter (a GL-capable QEMU window embedded in
+the app), which is the next engine project — not something a VNC transport can
+fake.
 
 Full measurements and the traps behind them: [`docs/spike.md`](docs/spike.md).
 
@@ -140,11 +176,13 @@ Full measurements and the traps behind them: [`docs/spike.md`](docs/spike.md).
 - [x] Embedded VNC display at native resolution
 - [x] Two-way clipboard
 - [x] Guest desktop out of the box (autologin, no blanking, host timezone)
-- [ ] First-class desktop images (no terminal, desktop on first boot)
+- [x] Distro pages with bundled, licenced media
+- [x] Shared folders with send/collect and auto-collect on stop
+- [x] One-click desktop install, single-instance app, real settings
+- [ ] Native GL presenter (real 3D for CAD and Blender)
 - [ ] Instant resume (auto-snapshot + pause on close)
-- [ ] Shared folders
+- [ ] Background two-way folder sync (no button)
 - [ ] Custom Rust RFB decoder + WebGL renderer
-- [ ] GPU acceleration past VNC (virgl/venus, or a native presenter)
 - [ ] Managed catalog for organisations
 - [ ] Signed installer and auto-update
 

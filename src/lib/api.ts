@@ -20,4 +20,6 @@ export const api = {
   vmShareDir: (id: string) => invoke<string>("vm_share_dir", { id }),
   dataDir: () => invoke<string>("data_dir"),
   provisionDesktop: (id: string) => invoke<void>("provision_desktop", { id }),
+  syncShare: (id: string, direction: "pull" | "push") =>
+    invoke<number>("sync_share", { id, direction }),
 };

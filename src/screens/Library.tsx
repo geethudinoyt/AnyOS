@@ -11,6 +11,8 @@ import {
   MonitorSmartphone,
   FolderOpen,
   Loader2,
+  ArrowDownToLine,
+  ArrowUpFromLine,
   Compass,
 } from "lucide-react";
 import { useStore } from "../lib/store";
@@ -171,6 +173,10 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                         <Loader2 size={12} className="spin" />
                         {provision[vm.id].message || "Installing…"}
                       </span>
+                    ) : vm.running && provision[vm.id]?.status === "done" ? (
+                      <span className="provision-chip done" title="A desktop is installed">
+                        <MonitorSmartphone size={12} /> Desktop ready
+                      </span>
                     ) : (
                       vm.running && (
                         <button
@@ -185,6 +191,44 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
 
                     <div style={{ flex: 1 }} />
 
+                    <button
+                      className="btn sm ghost"
+                      title="Collect files from the machine into this folder"
+                      onClick={async () => {
+                        try {
+                          const n = await api.syncShare(vm.id, "pull");
+                          toast(
+                            n > 0
+                              ? `${n} item${n === 1 ? "" : "s"} saved from the machine`
+                              : "The machine's AnyOS folder is empty",
+                            "success",
+                          );
+                        } catch (e) {
+                          toast(String(e), "error");
+                        }
+                      }}
+                    >
+                      <ArrowDownToLine size={13} />
+                    </button>
+                    <button
+                      className="btn sm ghost"
+                      title="Send files from this folder into the machine"
+                      onClick={async () => {
+                        try {
+                          const n = await api.syncShare(vm.id, "push");
+                          toast(
+                            n > 0
+                              ? `${n} item${n === 1 ? "" : "s"} sent into the machine`
+                              : "The shared folder is empty",
+                            "success",
+                          );
+                        } catch (e) {
+                          toast(String(e), "error");
+                        }
+                      }}
+                    >
+                      <ArrowUpFromLine size={13} />
+                    </button>
                     <button
                       className="btn sm ghost"
                       title="Open shared folder on this PC"

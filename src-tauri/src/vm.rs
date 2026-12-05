@@ -486,25 +486,17 @@ pub fn start_vm(state: State<'_, AppState>, id: String) -> Result<VmView, String
         }
     }
 
-    // Shared folder. QEMU's vvfat driver exposes a host directory as a FAT
-    // disk, which is the only read-write bridge available here: this Windows
-    // build has 9p/virtfs disabled, and virtiofs needs a Linux daemon.
+    // Shared folder. Note: no vvfat drive here. QEMU's vvfat driver caches the
+    // host directory at boot and can abort the whole VM on bulk writes, so the
+    // folder is a real directory on both sides and files move over SSH.
     let settings = settings::Settings::load();
     let share = settings.share_dir_for(&rec.name);
-    if std::fs::create_dir_all(&share).is_ok() {
-        // Attached after the seed so the device order stays disk=vda,
-        // seed=vdb, share=vdc on every boot.
-        cmd.args([
-            "-drive",
-            &format!("file=fat:rw:{},format=raw,if=virtio", share.display()),
-        ]);
-    }
+    let _ = std::fs::create_dir_all(&share);
 
     let child = cmd.spawn().map_err(|e| e.to_string())?;
     state.children.lock().unwrap().insert(id.clone(), child);
 
-    // Mount the share inside the guest once it can answer on SSH. Best effort:
-    // machines created before shared folders existed still get one.
+    // Prepare the folder inside the guest once it can answer on SSH.
     let ssh_port = rec.ssh_port;
     let user = settings.guest_user.clone();
     std::thread::spawn(move || ensure_share(ssh_port, &user));
@@ -524,37 +516,70 @@ pub fn start_vm(state: State<'_, AppState>, id: String) -> Result<VmView, String
     Ok(view(rec, &state))
 }
 
-/// Mount the shared folder inside a freshly booted guest.
-///
-/// QEMU attaches it as /dev/vdc (after the boot disk and the cloud-init seed),
-/// so the device name is stable. Older machines did not get the fstab entry at
-/// provision time; this adds it on the first boot after installing AnyOS.
+/// Make sure the guest has a shared folder. It is a plain directory, so guest
+/// applications behave normally and nothing depends on a filesystem driver.
 fn ensure_share(ssh_port: u16, user: &str) {
     let key = keys::private_key_path();
     if !key.exists() {
         return;
     }
 
-    let script = format!(
-        r#"set -e
-sudo -n mkdir -p /mnt/anyos
-if ! mountpoint -q /mnt/anyos 2>/dev/null; then
-  for dev in /dev/vdc1 /dev/vdc; do
-    sudo -n mount -t vfat "$dev" /mnt/anyos 2>/dev/null && break
-  done
-fi
-grep -qs '/mnt/anyos' /etc/fstab || printf '%s\n' '/dev/vdc1 /mnt/anyos vfat defaults,nofail,noatime,uid=1000,gid=1000,umask=0022,x-systemd.device-timeout=10 0 0' | sudo -n tee -a /etc/fstab >/dev/null
-[ -e "/home/{user}/AnyOS" ] || ln -s /mnt/anyos "/home/{user}/AnyOS"
-"#
-    );
+    let script = r#"set -e
+# Clean up the old mount-based share so ~/AnyOS is a real folder again.
+if mountpoint -q /mnt/anyos 2>/dev/null; then sudo -n umount /mnt/anyos || true; fi
+if [ -L "$HOME/AnyOS" ]; then rm -f "$HOME/AnyOS"; fi
+mkdir -p "$HOME/AnyOS"
+xdg-user-dirs-update 2>/dev/null || true
+echo ANYOS_SHARE_OK
+"#;
 
     for _ in 0..40 {
-        let mut cmd = qemu::hidden_command(&std::path::PathBuf::from("ssh"));
-        cmd.args([
+        if ssh_script(ssh_port, user, script, |_| {}) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(3));
+    }
+}
+
+/// Copy the host folder into the machine's ~/AnyOS.
+fn push_share(rec: &store::VmRecord) -> Result<usize, String> {
+    let settings = settings::Settings::load();
+    let dir = settings.share_dir_for(&rec.name);
+    if !dir.exists() {
+        return Ok(0);
+    }
+    let count = std::fs::read_dir(&dir)
+        .map(|it| it.flatten().count())
+        .unwrap_or(0);
+    if count == 0 {
+        return Ok(0);
+    }
+
+    let tar = std::env::temp_dir().join(format!("anyos-push-{}.tar", rec.id));
+    let _ = std::fs::remove_file(&tar);
+
+    let made = qemu::hidden_command(&std::path::PathBuf::from("tar"))
+        .args([
+            "-C",
+            &dir.display().to_string(),
+            "-cf",
+            &tar.display().to_string(),
+            ".",
+        ])
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    if !made {
+        return Err("Could not archive the shared folder".into());
+    }
+
+    let key = keys::private_key_path();
+    let copied = qemu::hidden_command(&std::path::PathBuf::from("scp"))
+        .args([
             "-i",
             &key.display().to_string(),
-            "-p",
-            &ssh_port.to_string(),
+            "-P",
+            &rec.ssh_port.to_string(),
             "-o",
             "IdentitiesOnly=yes",
             "-o",
@@ -563,27 +588,108 @@ grep -qs '/mnt/anyos' /etc/fstab || printf '%s\n' '/dev/vdc1 /mnt/anyos vfat def
             "UserKnownHostsFile=NUL",
             "-o",
             "BatchMode=yes",
-            "-o",
-            "ConnectTimeout=5",
-            &format!("{user}@127.0.0.1"),
-            "sh",
-            "-s",
-        ]);
-        cmd.stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null());
+            &tar.display().to_string(),
+            &format!("{}@127.0.0.1:/tmp/anyos-push.tar", settings.guest_user),
+        ])
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    let _ = std::fs::remove_file(&tar);
+    if !copied {
+        return Err("Could not reach the machine to send files".into());
+    }
 
-        if let Ok(mut child) = cmd.spawn() {
-            if let Some(mut stdin) = child.stdin.take() {
-                let _ = stdin.write_all(script.as_bytes());
-            }
-            if let Ok(status) = child.wait() {
-                if status.success() {
-                    return;
-                }
-            }
+    let script = r#"set -e
+mkdir -p "$HOME/AnyOS"
+tar -xf /tmp/anyos-push.tar -C "$HOME/AnyOS"
+rm -f /tmp/anyos-push.tar
+echo ANYOS_PUSH_OK
+"#;
+    if ssh_script(rec.ssh_port, &settings.guest_user, script, |_| {}) {
+        Ok(count)
+    } else {
+        Err("The machine did not accept the files".into())
+    }
+}
+
+/// Copy ~/AnyOS from the machine into the host folder.
+fn pull_share(rec: &store::VmRecord) -> Result<usize, String> {
+    let settings = settings::Settings::load();
+    let dir = settings.share_dir_for(&rec.name);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+
+    let remote = r#"set -e
+mkdir -p "$HOME/AnyOS"
+tar -C "$HOME/AnyOS" -cf /tmp/anyos-pull.tar .
+echo ANYOS_PULL_OK
+"#;
+    let mut names = 0usize;
+    let ok = ssh_script(rec.ssh_port, &settings.guest_user, remote, |line| {
+        if line.starts_with("ANYOS_PULL_OK") {
+            names = 1;
         }
-        std::thread::sleep(std::time::Duration::from_secs(3));
+    });
+    if !ok || names == 0 {
+        return Err("Could not reach the machine to collect files".into());
+    }
+
+    let key = keys::private_key_path();
+    let tar = std::env::temp_dir().join(format!("anyos-pull-{}.tar", rec.id));
+    let _ = std::fs::remove_file(&tar);
+    let copied = qemu::hidden_command(&std::path::PathBuf::from("scp"))
+        .args([
+            "-i",
+            &key.display().to_string(),
+            "-P",
+            &rec.ssh_port.to_string(),
+            "-o",
+            "IdentitiesOnly=yes",
+            "-o",
+            "StrictHostKeyChecking=no",
+            "-o",
+            "UserKnownHostsFile=NUL",
+            "-o",
+            "BatchMode=yes",
+            &format!("{}@127.0.0.1:/tmp/anyos-pull.tar", settings.guest_user),
+            &tar.display().to_string(),
+        ])
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    if !copied {
+        return Err("Could not download the folder".into());
+    }
+
+    let extracted = qemu::hidden_command(&std::path::PathBuf::from("tar"))
+        .args([
+            "-C",
+            &dir.display().to_string(),
+            "-xf",
+            &tar.display().to_string(),
+        ])
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    let _ = std::fs::remove_file(&tar);
+    if !extracted {
+        return Err("Could not unpack the folder".into());
+    }
+
+    let _ = ssh_script(
+        rec.ssh_port,
+        &settings.guest_user,
+        "rm -f /tmp/anyos-pull.tar",
+        |_| {},
+    );
+    Ok(std::fs::read_dir(&dir).map(|it| it.flatten().count()).unwrap_or(0))
+}
+
+#[tauri::command]
+pub fn sync_share(id: String, direction: String) -> Result<usize, String> {
+    let rec = store::load(&id).map_err(|e| e.to_string())?;
+    match direction.as_str() {
+        "pull" => pull_share(&rec),
+        _ => push_share(&rec),
     }
 }
 
@@ -742,6 +848,13 @@ async fn stop_vm_inner(state: &AppState, id: &str) {
     let monitor_port = rec.as_ref().map(|r| r.monitor_port).unwrap_or(0);
     let child = state.children.lock().unwrap().remove(id);
     state.ws_ports.lock().unwrap().remove(id);
+
+    // Collect the machine's working folder before it goes away, so nothing
+    // saved in the guest is lost when the window closes.
+    if let Some(r) = rec.clone() {
+        let _ = tauri::async_runtime::spawn_blocking(move || pull_share(&r)).await;
+    }
+
     let _ = tauri::async_runtime::spawn_blocking(move || match child {
         Some(mut c) => graceful_stop(&mut c, monitor_port),
         None => stop_orphan(monitor_port),
