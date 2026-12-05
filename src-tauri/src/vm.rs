@@ -555,6 +555,16 @@ pub fn start_vm(
                 state.ws_ports.lock().unwrap().insert(id.clone(), ws);
             }
         }
+        // An adopted machine keeps its agent; keep the folder syncing too.
+        if rec.agent_port != 0 && !rec.agent_token.is_empty() {
+            let host_dir = settings::Settings::load().share_dir_for(&rec.name);
+            tauri::async_runtime::spawn(crate::agent::sync_loop(
+                rec.agent_port,
+                rec.agent_token.clone(),
+                host_dir,
+                rec.monitor_port,
+            ));
+        }
         return Ok(view(rec, &state));
     }
 
