@@ -1,0 +1,69 @@
+mod catalog;
+mod keys;
+mod qemu;
+mod seed;
+mod settings;
+mod store;
+mod vm;
+mod vnc;
+
+use std::sync::Mutex;
+use tauri::Manager;
+
+pub struct AppState {
+    pub children: Mutex<std::collections::HashMap<String, std::process::Child>>,
+    pub ws_ports: Mutex<std::collections::HashMap<String, u16>>,
+}
+
+pub fn run() {
+    let builder = tauri::Builder::default();
+
+    // One app, one window: a second launch focuses the first instead of
+    // fighting over the same WebView2 profile (which crashes).
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+        }
+    }));
+
+    builder
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .manage(AppState {
+            children: Mutex::new(Default::default()),
+            ws_ports: Mutex::new(Default::default()),
+        })
+        .setup(|app| {
+            #[cfg(target_os = "windows")]
+            {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window_vibrancy::apply_mica(&window, Some(true));
+                }
+            }
+            let _ = store::ensure_dirs();
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            qemu::qemu_status,
+            vm::list_vms,
+            vm::get_vm,
+            vm::create_vm,
+            vm::start_vm,
+            vm::stop_vm,
+            vm::delete_vm,
+            vm::vm_status,
+            vm::provision_desktop,
+            vnc::vnc_ws_port,
+            catalog::get_catalog,
+            catalog::prepare_image,
+            settings::get_settings,
+            settings::save_settings,
+            settings::share_root,
+            settings::vm_share_dir,
+            settings::data_dir,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running AnyOS");
+}

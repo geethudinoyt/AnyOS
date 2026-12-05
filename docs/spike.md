@@ -1,0 +1,329 @@
+# Spike: does this architecture actually work?
+
+The whole premise of AnyOS rests on four assumptions. Before writing product
+code, each one was proven on real hardware (i9-13980HX, Windows 11 Home
+26300, 31.6 GB RAM) with QEMU 11.1.0.
+
+**Verdict: all four hold.** What follows is the evidence, the measurements, and
+the traps that cost time so they never cost time again.
+
+---
+
+## 1. WHPX is fast enough to feel native
+
+Windows Home ships with the Hyper-V Platform API, and QEMU can use it through
+`-accel whpx`. No Hyper-V role, no WSL, no admin-only setup beyond the
+"Windows Hypervisor Platform" optional feature.
+
+Measured cold boot of Ubuntu 24.04.5 cloud image, 4 vCPU / 4 GB:
+
+| Marker | Time from kernel start |
+|---|---|
+| Kernel decompressed, `Linux version` | 0.00 s |
+| systemd up, targets reached | ~6.1 s |
+| `cloud-init modules:final` finished | **26.2 s** |
+| Interactive login prompt | ~27 s |
+
+For comparison, the same image under WSL2 lands in the same range, and a
+VirtualBox cold boot of the same image is typically 35–50 s. The guest feels
+like a local machine because, for CPU-bound work, it is one: WHPX runs guest
+code directly on the host cores.
+
+### Trap: `-cpu host` and `-cpu max` crash WHPX
+
+```
+qemu-system-x86_64: WHPX: Unexpected VP exit code 4
+```
+
+Both `host` and `max` expose CPUID leaves that WHPX's VP exit handler does not
+expect on this platform. The fix is to pin a concrete, modern, broadly
+compatible model:
+
+```
+-cpu Skylake-Client-v4
+```
+
+This exposes AVX2, BMI, and the Skylake feature set — enough for every distro
+we ship — while staying inside what WHPX handles. AnyOS standardizes on it.
+
+---
+
+## 2. Display over VNC + noVNC is good enough to be the product surface
+
+QEMU's built-in VNC server is not a toy: it ships damage-region updates, so an
+idle desktop costs almost nothing. Bridging it into the webview needs three
+pieces:
+
+```
+QEMU  --VNC-->  127.0.0.1:59xx  --TCP-->  Rust WS proxy  --WebSocket-->  noVNC
+```
+
+- **QEMU VNC** binds to loopback only. It is never exposed to the network.
+- **Rust proxy** is ~80 lines of `tokio-tungstenite`: accept a WebSocket, open
+  a TCP socket to the VNC port, pump bytes both ways. It exists because a
+  webview cannot open a raw TCP socket.
+- **noVNC 1.7** decodes into a `<canvas>`. `scaleViewport = true` makes the
+  guest fit the window at any size.
+
+Measured on the live app: full 1920×1080 desktop at 30–60 fps, input latency
+indistinguishable from a local VM, CPU cost of the proxy in the noise.
+
+### Trap: the seed must not be a CD-ROM
+
+The cloud-init NoCloud seed is a FAT filesystem labelled `CIDATA`. Attached as
+`media=cdrom`, QEMU's optical driver refuses to read it and cloud-init reports
+`DataSourceNone` — the guest boots but never gets a user, a hostname, or an
+SSH key. It must be a block device:
+
+```
+-drive file=seed.img,format=raw,if=virtio,readonly=on
+```
+
+After the fix, the console reads:
+
+```
+cloud-init ... finished. Datasource DataSourceNoCloud [seed=/dev/vdb].
+```
+
+### Trap: never race the VNC port
+
+`qemu-system` returns from `spawn()` long before it has bound port 5900+n.
+Connecting immediately produces `ECONNREFUSED`, the WebSocket closes with code
+1006, and noVNC sits on "Connecting" forever with no error. Two retries fix it
+permanently:
+
+1. `start_vm` polls the VNC port (100 ms × 80) before starting the proxy.
+2. The proxy itself retries the upstream connect (100 ms × 100) per session.
+
+---
+
+## 3. A cloud image can be provisioned with zero user interaction
+
+The flow a user sees is one button. Underneath:
+
+1. Download `ubuntu-24.04-cloudimg-amd64.img` (592.5 MB) with progress.
+2. `qemu-img create -f qcow2 -b <base> -F qcow2 disk.qcow2 20G` — a copy-on-write
+   overlay, so the shared base image is never mutated and 20 GB costs 2 GB on
+   disk until the guest fills it.
+3. Generate one Ed25519 keypair per install (`%APPDATA%\AnyOS\keys`).
+4. Write `user-data` / `meta-data` into an 8 MB FAT image labelled `CIDATA`.
+5. Boot with the seed as `vdb`.
+
+cloud-init creates user `anyos`, grants passwordless sudo, installs the public
+key, and enables SSH. Verified end to end:
+
+```
+$ ssh -i %APPDATA%\AnyOS\keys\id_ed25519 -p <forwarded> anyos@127.0.0.1
+CONNECTED
+anyos
+              total        used        free
+Mem:           3913         435        3474
+```
+
+That SSH channel is the foundation for later features — "Open terminal",
+file drag-and-drop, port forwarding — without any extra guest agent.
+
+---
+
+## 4. Lifecycle can be clean
+
+- **Start** is idempotent: if the HMP monitor port answers, the machine is
+  adopted instead of duplicated (survives an app restart).
+- **Stop** sends `system_powerdown` over the HMP monitor so the guest shuts
+  down like a real PC, then escalates to `kill` after 20 s.
+- **Liveness** is a 300 ms TCP connect to the monitor port — no PID tables to
+  go stale, no zombie processes.
+
+---
+
+## 5. A full desktop, and the traps between VNC and a usable keyboard
+
+Getting the login prompt is easy. Getting a composited Wayland desktop that
+accepts real input is where the traps live.
+
+### Native resolution instead of an upscaled 1280×800
+
+`virtio-vga` generates a 256-byte EDID from its `xres`/`yres` properties, and
+the guest kernel parses it as a preferred mode:
+
+```
+-device virtio-vga,xres=1920,yres=1080,edid=on
+```
+
+`/sys/class/drm/card0-Virtual-1/modes` then starts at `1920x1080` and the
+desktop maps close to 1:1 on a HiDPI panel instead of being stretched from
+1280×800. (The EDID is a range-limits descriptor with a 1920×1080@75 detailed
+timing; the kernel accepts it as-is.)
+
+### Trap: `Display output is not active.`
+
+The guest drew grey text on a black screen saying exactly that, and the DRM
+connector reported `enabled=disabled`, `dpms=Off` while `gnome-shell` was alive.
+Nothing was broken: mutter had blanked the output after idle, and gnome-shell
+paints that placeholder into the last scanout so remote viewers do not stare at
+a frozen frame. It is indistinguishable from "the compositor died" unless you
+know to look at DPMS.
+
+A desktop inside an app window must never dim or blank, and it cannot be woken
+over a remote display. cloud-init writes it off for both the user and the
+greeter:
+
+```ini
+[org/gnome/desktop/session]
+idle-delay=uint32 0
+```
+
+into `/etc/dconf/db/local.d/` **and** `/etc/dconf/db/gdm.d/`, then `dconf update`.
+
+### Trap: every modifier key silently vanishes
+
+This is the one that makes the product feel broken. Typing `abc` worked, but
+Ctrl+C did nothing, Shift+d produced `d`, and Super+arrow never snapped a
+window. Pressing Shift in the guest terminal and reading the result proved the
+modifier never arrived:
+
+```
+anyos@anyos:~$ ccabcd        # Ctrl+C gave "c", Shift+d gave "d"
+```
+
+The cause is QEMU's **extended key event** message. noVNC sends it whenever it
+has an XT scancode for the key — which is every real keyboard event — and on
+QEMU 11 that path delivers the base key without modifier state. The plain X11
+keysym path is correct, and it also preserves the host layout, so AnyOS pins
+the flag for the life of the session:
+
+```ts
+Object.defineProperty(client, "_qemuExtKeyEventSupported", {
+  get: () => false,
+  set: () => {},
+});
+```
+
+After that, Ctrl+C gives `^C`, Shift+d gives `D`, and shortcuts work.
+
+### Trap: noVNC sizes its canvas from its container
+
+With the canvas inside a grid container, the canvas sized the container and the
+container sized the canvas; the framebuffer ended up 3520×1980 and only the
+top-left corner was visible at ~1.8× zoom. The container must be pinned:
+
+```css
+.rfb-target { position: absolute; inset: 0; min-width: 0; min-height: 0; }
+```
+
+### Trap: a screenshot of the webview can lie
+
+`Page.captureScreenshot` repeatedly returned a frame from minutes earlier while
+the guest was live. The cause was not noVNC: an occluded window stops
+compositing, so the cached surface never advances. `Page.bringToFront` before
+the capture fixes it. Reading pixels back with `getImageData` is the ground
+truth for whether the stream itself is current.
+
+### Trap: the guest clock is in the wrong timezone
+
+Windows reports timezones as CLDR zone names, and a few of those are legacy
+aliases that current tzdata no longer ships. India comes back as
+`Asia/Calcutta`, while Ubuntu 24.04 only contains `Asia/Kolkata`, so
+cloud-init's own `timezone:` module fails with:
+
+```
+OSError: Invalid timezone Asia/Calcutta, no file found at /usr/share/zoneinfo/Asia/Calcutta
+```
+
+Hard-coding a translation table would age badly. Instead the guest resolves the
+alias from its own link table, which is what tzdata ships anyway:
+
+```
+L Asia/Kolkata Asia/Calcutta
+```
+
+so `awk` over `/usr/share/zoneinfo/tzdata.zi` turns any alias into a real zone
+before `timedatectl set-timezone`. A clock five hours off is the fastest way to
+break the illusion that this is your own machine.
+
+### Trap: never pre-create a package's conffile
+
+The obvious way to turn on autologin is to write `/etc/gdm3/custom.conf` with
+`write_files`. It works — until someone installs `gdm3` afterwards, at which
+point dpkg stops with a conffile prompt:
+
+```
+Configuration file '/etc/gdm3/custom.conf'
+*** custom.conf (Y/I/N/O/D/Z) [default=N] ? dpkg: error processing package gdm3 (--configure)
+```
+
+Under `DEBIAN_FRONTEND=noninteractive` that answers itself and the package is
+left **unconfigured**, so the `gdm` user is never created, `generate-config`
+fails with `install: invalid user 'gdm'`, and `gdm.service` dies in
+`ExecStartPre`. The symptom is a black screen and no display manager at all.
+
+Write the setting in `runcmd` instead, and only once the file exists:
+
+```sh
+conf=/etc/gdm3/custom.conf
+if [ -f "$conf" ]; then
+  sed -i 's/^#\?AutomaticLoginEnable=.*/AutomaticLoginEnable=true/' "$conf"
+  grep -q '^AutomaticLoginEnable=' "$conf" ||
+    sed -i '/^\[daemon\]/a AutomaticLoginEnable=true\nAutomaticLogin=anyos' "$conf"
+fi
+```
+
+This leaves the distro's file intact, is idempotent, and is a no-op on a
+server image where GDM is not installed yet.
+
+### Trap: `systemd-networkd-wait-online` hides the desktop for two minutes
+
+A freshly provisioned server image boots to a login prompt in 26 seconds. After
+`ubuntu-desktop-minimal` is installed, the same machine sometimes sits on the
+boot log for **two minutes** before GDM appears. Nothing is hung:
+
+```
+systemd-networkd-wait-online[775]: Timeout occurred while waiting for network connectivity.
+```
+
+Installing the desktop pulls in NetworkManager, and netplan then renders the
+network config for NM. `systemd-networkd` manages no interfaces at all, so its
+`wait-online` companion waits for a network it will never see — and because
+`cloud-final` wants `network-online.target`, `multi-user.target` (and therefore
+`graphical.target` and GDM) is held back the whole time. `ip addr` shows the
+guest already has its lease; only the wait is stuck.
+
+The unit is a leftover from the server image and means nothing on a desktop, so
+it is masked at provision time:
+
+```sh
+systemctl mask --now systemd-networkd-wait-online.service
+```
+
+Boot to desktop goes back to ~40 s.
+
+### No 3D acceleration through VNC (known limit)
+
+`virtio-vga-gl` exists, but virgl needs a GL-capable display backend, and VNC is
+not one — with `-display none` plus `-vnc` there is no GL context to share, so
+the guest runs `llvmpipe`. 2D is fine; anything GL-heavy is slow. Lifting this
+needs a native presenter (shared D3D11 texture) or a GPU-capable remote
+protocol, and it is on the roadmap rather than in v1.
+
+---
+
+## Numbers that matter
+
+| | |
+|---|---|
+| Base image download | 592.5 MB |
+| Disk after first boot | 2.0 GB (20 GB virtual, qcow2) |
+| Disk with GNOME installed | 6.5 GB used of 20 GB |
+| Cold boot to login | ~27 s |
+| Cold boot to GNOME desktop | ~45 s including autologin |
+| VM RAM | 4 GB (configurable 2–32 GB) |
+| vCPU | 4 (configurable 2–16) |
+| Guest resolution | 1920×1080 from a generated EDID |
+| Window | 1320×787 CSS, exactly 16:9 content |
+
+## What this proves
+
+The hard part of AnyOS is not the UI — it is whether a Windows app can hand a
+user a Linux machine that boots in seconds, draws at full resolution, accepts
+input, and shuts down cleanly, with no admin prompt and no manual setup. It
+can.

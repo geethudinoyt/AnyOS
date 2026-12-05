@@ -1,0 +1,820 @@
+{
+  "ubuntu-2404": {
+    "logo": "/distros/ubuntu-2404/logo.svg",
+    "summary": "Ubuntu is a Linux distribution based on Debian and composed primarily of free and open-source software. Developed by the British company Canonical and a community of contributors under a meritocratic governance model, Ubuntu is released in multiple official editions: Desktop, Server, and Core for IoT and robotic devices.",
+    "wikiUrl": "https://en.wikipedia.org/wiki/Ubuntu",
+    "screenshots": [
+      {
+        "src": "/distros/ubuntu-2404/shot-1.jpg",
+        "width": 1400,
+        "height": 875,
+        "title": "Ubuntu 24.04.1 LTS GNOME Settings Sound - English.png",
+        "author": "Canonical Ltd",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AUbuntu%2024.04.1%20LTS%20GNOME%20Settings%20Sound%20-%20English.png"
+      },
+      {
+        "src": "/distros/ubuntu-2404/shot-2.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Ubuntu Cinnamon 24.04 LTS default desktop - English.png",
+        "author": "Joshua Peisach and team",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AUbuntu%20Cinnamon%2024.04%20LTS%20default%20desktop%20-%20English.png"
+      },
+      {
+        "src": "/distros/ubuntu-2404/shot-3.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Ubuntu Budgie 24.04 LTS default desktop - English.png",
+        "author": "Ubuntu Budgie Team",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AUbuntu%20Budgie%2024.04%20LTS%20default%20desktop%20-%20English.png"
+      },
+      {
+        "src": "/distros/ubuntu-2404/shot-4.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Ubuntu MATE 24.04 LTS default desktop - English.png",
+        "author": "The Ubuntu MATE Team",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AUbuntu%20MATE%2024.04%20LTS%20default%20desktop%20-%20English.png"
+      }
+    ],
+    "fetchedAt": "2026-12-04T21:42:43.355Z"
+  },
+  "ubuntu-2510": {
+    "logo": "/distros/ubuntu-2510/logo.svg",
+    "summary": "Ubuntu is a Linux distribution based on Debian and composed primarily of free and open-source software. Developed by the British company Canonical and a community of contributors under a meritocratic governance model, Ubuntu is released in multiple official editions: Desktop, Server, and Core for IoT and robotic devices.",
+    "wikiUrl": "https://en.wikipedia.org/wiki/Ubuntu",
+    "screenshots": [
+      {
+        "src": "/distros/ubuntu-2510/shot-1.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Ubuntu Cinnamon 25.10 Screenshot.png",
+        "author": "Joshua Peisach and the Ubuntu Cinnamon team",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AUbuntu%20Cinnamon%2025.10%20Screenshot.png"
+      },
+      {
+        "src": "/distros/ubuntu-2510/shot-2.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Ubuntu 25.10 GNOME extensions - English.png",
+        "author": "Canonical Limited",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AUbuntu%2025.10%20GNOME%20extensions%20-%20English.png"
+      },
+      {
+        "src": "/distros/ubuntu-2510/shot-3.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Screenshot Desktop Ubuntu 20.04 Focal Fossa 2160p.png",
+        "author": "OS: Canonical Foundation, Ubuntu community Screenshot: PantheraLeo1359531",
+        "license": "CC BY 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File%3AScreenshot%20Desktop%20Ubuntu%2020.04%20Focal%20Fossa%202160p.png"
+      },
+      {
+        "src": "/distros/ubuntu-2510/shot-4.jpg",
+        "width": 1400,
+        "height": 875,
+        "title": "Ubuntu 16.04 Desktop screenshot.png",
+        "author": "Rprpr",
+        "license": "CC BY 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File%3AUbuntu%2016.04%20Desktop%20screenshot.png"
+      }
+    ],
+    "fetchedAt": "2026-12-04T21:43:05.965Z"
+  },
+  "debian-13": {
+    "logo": "/distros/debian-13/logo.svg",
+    "summary": "Debian is a free, general-purpose operating system developed by the Debian Project, a worldwide volunteer association founded by Ian Murdock on August 16, 1993. It is the second-oldest Linux distribution still maintained, after Slackware, and forms the base of many others.",
+    "wikiUrl": "https://en.wikipedia.org/wiki/Debian",
+    "screenshots": [
+      {
+        "src": "/distros/debian-13/shot-1.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Debian 13 (Trixie) screenshot - using GNOME desktop.png",
+        "author": "The Debian Project",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3ADebian%2013%20(Trixie)%20screenshot%20-%20using%20GNOME%20desktop.png"
+      },
+      {
+        "src": "/distros/debian-13/shot-2.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Screenshot of Debian 12 (Bookworm) GNOME 43.9—English.png",
+        "author": "Motor8",
+        "license": "CC BY 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File%3AScreenshot%20of%20Debian%2012%20(Bookworm)%20GNOME%2043.9%E2%80%94English.png"
+      },
+      {
+        "src": "/distros/debian-13/shot-3.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Seamonkey screenshot on debian gnome.png",
+        "author": "Bod lnga klang",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3ASeamonkey%20screenshot%20on%20debian%20gnome.png"
+      },
+      {
+        "src": "/distros/debian-13/shot-4.jpg",
+        "width": 1400,
+        "height": 840,
+        "title": "Debian GNU HURD XFCE desktop screenshot.png",
+        "author": "Software: Debian and Xfce developers Wallpaper: Debian developers Screenshot: VulcanSphere",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3ADebian%20GNU%20HURD%20XFCE%20desktop%20screenshot.png"
+      }
+    ],
+    "fetchedAt": "2026-12-04T21:43:21.658Z"
+  },
+  "fedora-42": {
+    "logo": "/distros/fedora-42/logo.svg",
+    "summary": "Fedora Linux is a Linux distribution developed by the Fedora Project. It was originally developed in 2003 as a continuation of the Red Hat Linux project. It contains software distributed under various free and open-source licenses and aims to be on the leading edge of open-source technologies. It is now the upstream source for CentOS Stream and Red Hat Enterprise Linux.",
+    "wikiUrl": "https://en.wikipedia.org/wiki/Fedora_Linux",
+    "screenshots": [
+      {
+        "src": "/distros/fedora-42/shot-1.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Fedora 42 KDE Plasma Desktop English.png",
+        "author": "The Fedora Project",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AFedora%2042%20KDE%20Plasma%20Desktop%20English.png"
+      },
+      {
+        "src": "/distros/fedora-42/shot-2.jpg",
+        "width": 1400,
+        "height": 943,
+        "title": "Fedora Linux 38 Workstation default GNOME desktop - English.png",
+        "author": "The Fedora Project",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AFedora%20Linux%2038%20Workstation%20default%20GNOME%20desktop%20-%20English.png"
+      },
+      {
+        "src": "/distros/fedora-42/shot-3.jpg",
+        "width": 1400,
+        "height": 875,
+        "title": "Fedora 21 desktop screenshot.png",
+        "author": "Debrell",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File%3AFedora%2021%20desktop%20screenshot.png"
+      },
+      {
+        "src": "/distros/fedora-42/shot-4.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Fedora 42 Workstation Desktop English.png",
+        "author": "The Fedora Project",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AFedora%2042%20Workstation%20Desktop%20English.png"
+      }
+    ],
+    "fetchedAt": "2026-12-04T21:43:36.433Z"
+  },
+  "alpine-321": {
+    "logo": "/distros/alpine-321/logo.svg",
+    "summary": "Alpine Linux is a Linux distribution \"designed for power users who appreciate security, simplicity and resource efficiency\". It uses musl, BusyBox, and OpenRC instead of glibc, GNU Core Utilities, and systemd, respectively. This makes Alpine one of the few Linux distributions not to be based on systemd. For security, Alpine compiles all user-space binaries as position-independent executables with stack-smashing protection. Because of its small size and rapid startup, it is commonly used in containers providing quick boot-up times, on virtual machines as well as on real hardware in embedded devices, such as routers, servers and NAS.",
+    "wikiUrl": "https://en.wikipedia.org/wiki/Alpine_Linux",
+    "screenshots": [
+      {
+        "src": "/distros/alpine-321/shot-1.jpg",
+        "width": 1400,
+        "height": 821,
+        "title": "Alpine Linux GNOME switcher - German.png",
+        "author": "Alpine Linux development team",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AAlpine%20Linux%20GNOME%20switcher%20-%20German.png"
+      },
+      {
+        "src": "/distros/alpine-321/shot-2.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Stkay'sAlpinei3Desktop.png",
+        "author": "Stkay5759",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File%3AStkay'sAlpinei3Desktop.png"
+      },
+      {
+        "src": "/distros/alpine-321/shot-3.jpg",
+        "width": 1400,
+        "height": 977,
+        "title": "Alpine Linux 3.21 set up - English.png",
+        "author": "Alpine Linux development team",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AAlpine%20Linux%203.21%20set%20up%20-%20English.png"
+      },
+      {
+        "src": "/distros/alpine-321/shot-4.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Stkay'sAlpineFirefoxDesktop.png",
+        "author": "Stkay5759",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File%3AStkay'sAlpineFirefoxDesktop.png"
+      }
+    ],
+    "fetchedAt": "2026-12-04T21:43:43.172Z"
+  },
+  "rocky-9": {
+    "logo": "/distros/rocky-9/logo.svg",
+    "summary": "Rocky Linux is a free and open source Linux distribution developed by Rocky Enterprise Software Foundation, which is a privately owned benefit corporation that describes itself as a \"self-imposed not-for-profit\". It is intended to be a downstream, complete binary-compatible release using the Red Hat Enterprise Linux (RHEL) operating system source code. The project's aim is to provide a community-supported, production-grade enterprise operating system. Rocky Linux, along with RHEL, has become popular for enterprise operating system use.",
+    "wikiUrl": "https://en.wikipedia.org/wiki/Rocky_Linux",
+    "screenshots": [
+      {
+        "src": "/distros/rocky-9/shot-1.jpg",
+        "width": 1400,
+        "height": 875,
+        "title": "Rocky Linux 9 Workstation showing GNOME Shell 40.png",
+        "author": "Граймс",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3ARocky%20Linux%209%20Workstation%20showing%20GNOME%20Shell%2040.png"
+      },
+      {
+        "src": "/distros/rocky-9/shot-2.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Rocky Linux 9.5 screenshot.png",
+        "author": "Paowee",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3ARocky%20Linux%209.5%20screenshot.png"
+      },
+      {
+        "src": "/distros/rocky-9/shot-3.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Rocky Linux 8.4 Workstation Activities Overview, default desktop screenshot.png",
+        "author": "The GNOME Project, Rocky Enterprise Software Foundation",
+        "license": "GPLv2",
+        "source": "https://commons.wikimedia.org/wiki/File%3ARocky%20Linux%208.4%20Workstation%20Activities%20Overview%2C%20default%20desktop%20screenshot.png"
+      },
+      {
+        "src": "/distros/rocky-9/shot-4.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Rocky Linux 8.4 Workstation screenshot.png",
+        "author": "The GNOME Project, Rocky Enterprise Software Foundation",
+        "license": "GPLv2",
+        "source": "https://commons.wikimedia.org/wiki/File%3ARocky%20Linux%208.4%20Workstation%20screenshot.png"
+      }
+    ],
+    "fetchedAt": "2026-12-04T21:43:47.916Z"
+  },
+  "almalinux-9": {
+    "logo": "/distros/almalinux-9/logo.svg",
+    "summary": "AlmaLinux is a free and open source Linux distribution, a community-supported, production-grade enterprise operating system that is binary-compatible with Red Hat Enterprise Linux (RHEL). The name of the distribution comes from the word \"alma\", meaning \"soul\" in Spanish and other Latin languages. It was chosen to be a homage to the Linux community. It is developed by the American AlmaLinux OS Foundation, a 501(c) organization.",
+    "wikiUrl": "https://en.wikipedia.org/wiki/AlmaLinux",
+    "screenshots": [
+      {
+        "src": "/distros/almalinux-9/shot-1.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "AlmaLinux 8.9 GNOME default desktop - English.png",
+        "author": "AlmaLinux OS Foundation",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AAlmaLinux%208.9%20GNOME%20default%20desktop%20-%20English.png"
+      },
+      {
+        "src": "/distros/almalinux-9/shot-2.jpg",
+        "width": 1400,
+        "height": 741,
+        "title": "AlmaLinux 9.3 GNOME default desktop - English.png",
+        "author": "AlmaLinux OS Foundation",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AAlmaLinux%209.3%20GNOME%20default%20desktop%20-%20English.png"
+      },
+      {
+        "src": "/distros/almalinux-9/shot-3.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "AlmaLinux 9.3 GNOME activities menu - English.png",
+        "author": "AlmaLinux OS Foundation",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AAlmaLinux%209.3%20GNOME%20activities%20menu%20-%20English.png"
+      },
+      {
+        "src": "/distros/almalinux-9/shot-4.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "AlmaLinux 8.9 KDE default desktop - English.png",
+        "author": "AlmaLinux OS Foundation",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AAlmaLinux%208.9%20KDE%20default%20desktop%20-%20English.png"
+      }
+    ],
+    "fetchedAt": "2026-12-04T21:43:55.138Z"
+  },
+  "opensuse-leap": {
+    "logo": "/distros/opensuse-leap/logo.svg",
+    "summary": "openSUSE is a free and open-source Linux distribution developed by the openSUSE Project. It is offered in two main variations: Tumbleweed, an upstream rolling release distribution, and Leap, a stable release distribution which is sourced from SUSE Linux Enterprise.",
+    "wikiUrl": "https://en.wikipedia.org/wiki/OpenSUSE",
+    "screenshots": [
+      {
+        "src": "/distros/opensuse-leap/shot-1.jpg",
+        "width": 1400,
+        "height": 875,
+        "title": "OpenSUSE Leap 16.0 GNOME screenshot.webp",
+        "author": "Software: openSUSE and GNOME developers Wallpaper: openSUSE Screenshot: DistroWatch, uploaded by VulcanSphere",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AOpenSUSE%20Leap%2016.0%20GNOME%20screenshot.webp"
+      },
+      {
+        "src": "/distros/opensuse-leap/shot-2.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "OpenSUSE Leap 15.3 GNOME Desktop en.png",
+        "author": "Diego Carvalho",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File%3AOpenSUSE%20Leap%2015.3%20GNOME%20Desktop%20en.png"
+      },
+      {
+        "src": "/distros/opensuse-leap/shot-3.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "OpenSUSE Leap 15.4 GNOME Desktop en.png",
+        "author": "Diego Carvalho",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File%3AOpenSUSE%20Leap%2015.4%20GNOME%20Desktop%20en.png"
+      },
+      {
+        "src": "/distros/opensuse-leap/shot-4.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "OpenSUSE 15.1 Gnome desktop - English.png",
+        "author": "OpenSUSE Dev Team",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AOpenSUSE%2015.1%20Gnome%20desktop%20-%20English.png"
+      }
+    ],
+    "fetchedAt": "2026-12-04T21:44:01.485Z"
+  },
+  "ubuntu-desktop-2404": {
+    "logo": "/distros/ubuntu-desktop-2404/logo.svg",
+    "summary": "Ubuntu is a Linux distribution based on Debian and composed primarily of free and open-source software. Developed by the British company Canonical and a community of contributors under a meritocratic governance model, Ubuntu is released in multiple official editions: Desktop, Server, and Core for IoT and robotic devices.",
+    "wikiUrl": "https://en.wikipedia.org/wiki/Ubuntu",
+    "screenshots": [
+      {
+        "src": "/distros/ubuntu-desktop-2404/shot-1.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Ubuntu 24.04 with Unity Desktop screenshot.png",
+        "author": "Ubuntu Unity community, Canonical Inc.",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AUbuntu%2024.04%20with%20Unity%20Desktop%20screenshot.png"
+      },
+      {
+        "src": "/distros/ubuntu-desktop-2404/shot-2.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Ubuntu 24.04 with Unity Desktop 7.7 - Dash screenshot.png",
+        "author": "Ubuntu Unity community (for the Unity Desktop package)",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AUbuntu%2024.04%20with%20Unity%20Desktop%207.7%20-%20Dash%20screenshot.png"
+      },
+      {
+        "src": "/distros/ubuntu-desktop-2404/shot-3.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Ubuntu Cinnamon 24.04 LTS default desktop - English.png",
+        "author": "Joshua Peisach and team",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AUbuntu%20Cinnamon%2024.04%20LTS%20default%20desktop%20-%20English.png"
+      },
+      {
+        "src": "/distros/ubuntu-desktop-2404/shot-4.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Ubuntu Budgie 24.04 LTS default desktop - English.png",
+        "author": "Ubuntu Budgie Team",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AUbuntu%20Budgie%2024.04%20LTS%20default%20desktop%20-%20English.png"
+      }
+    ],
+    "fetchedAt": "2026-12-04T21:44:09.647Z"
+  },
+  "linux-mint-22": {
+    "logo": "/distros/linux-mint-22/logo.svg",
+    "summary": "Linux Mint is a community-developed Linux distribution for x86-64 systems, based on Ubuntu. First released in 2006, Linux Mint is often noted for its ease of use, out-of-the-box functionality, and appeal to desktop users. It comes bundled with a selection of free and open-source software. The default desktop environment is Cinnamon, developed by the Linux Mint team, with MATE and Xfce available as alternatives. A Debian based version of Linux Mint also exists, called Linux Mint Debian Edition (LMDE).",
+    "wikiUrl": "https://en.wikipedia.org/wiki/Linux_Mint",
+    "screenshots": [
+      {
+        "src": "/distros/linux-mint-22/shot-1.jpg",
+        "width": 1400,
+        "height": 591,
+        "title": "Linux Mint Cinnamon 22.3.png",
+        "author": "Breno Martins de Oliveira Vasconcelos",
+        "license": "GPLv3",
+        "source": "https://commons.wikimedia.org/wiki/File%3ALinux%20Mint%20Cinnamon%2022.3.png"
+      },
+      {
+        "src": "/distros/linux-mint-22/shot-2.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Linux Mint 19.3 Cinnamon-Desktop.png",
+        "author": "Linux Mint Devs",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3ALinux%20Mint%2019.3%20Cinnamon-Desktop.png"
+      },
+      {
+        "src": "/distros/linux-mint-22/shot-3.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Linux Mint 21.3 Virginia Cinnamon default desktop - English.png",
+        "author": "Linux Mint Dev Team",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3ALinux%20Mint%2021.3%20Virginia%20Cinnamon%20default%20desktop%20-%20English.png"
+      },
+      {
+        "src": "/distros/linux-mint-22/shot-4.jpg",
+        "width": 1400,
+        "height": 787,
+        "title": "Linux Mint 18.3 Cinnamon Desktop.png",
+        "author": "Kesäperuna",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File%3ALinux%20Mint%2018.3%20Cinnamon%20Desktop.png"
+      }
+    ],
+    "fetchedAt": "2026-12-04T21:44:15.569Z"
+  },
+  "popos-2404": {
+    "logo": "/distros/popos-2404/logo.svg",
+    "summary": "Pop OS is a free and open-source Linux distribution based on Ubuntu and developed by the American Linux computer manufacturer System76. It features the COSMIC desktop environment, a Rust-based and Wayland-only desktop created and maintained by System76. Pop!_OS is primarily designed to ship with the company’s computers, but it can also be downloaded and installed on most PCs.",
+    "wikiUrl": "https://en.wikipedia.org/wiki/Pop!_OS",
+    "screenshots": [
+      {
+        "src": "/distros/popos-2404/shot-1.jpg",
+        "width": 1400,
+        "height": 947,
+        "title": "Pop! OS 24.04 Alpha 6 COSMIC Store - English.png",
+        "author": "System76",
+        "license": "GPLv3",
+        "source": "https://commons.wikimedia.org/wiki/File%3APop!%20OS%2024.04%20Alpha%206%20COSMIC%20Store%20-%20English.png"
+      },
+      {
+        "src": "/distros/popos-2404/shot-2.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Pop! OS 21.04 with the COSMIC desktop.png",
+        "author": "Electron2.0",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File%3APop!%20OS%2021.04%20with%20the%20COSMIC%20desktop.png"
+      },
+      {
+        "src": "/distros/popos-2404/shot-3.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "COSMIC Epoch 1.0.0 alpha desktop.png",
+        "author": "System76",
+        "license": "GPLv3",
+        "source": "https://commons.wikimedia.org/wiki/File%3ACOSMIC%20Epoch%201.0.0%20alpha%20desktop.png"
+      },
+      {
+        "src": "/distros/popos-2404/shot-4.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Pop! OS 24.04 Beta COSMIC Terminal 0.1.0 - English.png",
+        "author": "System76",
+        "license": "GPLv3",
+        "source": "https://commons.wikimedia.org/wiki/File%3APop!%20OS%2024.04%20Beta%20COSMIC%20Terminal%200.1.0%20-%20English.png"
+      }
+    ],
+    "fetchedAt": "2026-12-04T21:44:27.190Z"
+  },
+  "zorin-17": {
+    "logo": "/distros/zorin-17/logo.png",
+    "summary": "Zorin OS is an operating system based on Ubuntu which provides both free and paid versions. It uses a GNOME and Xfce 4 desktop environment by default, although the desktop is heavily customized and is for users more familiar with Windows, Chrome OS and macOS. Zorin OS Pro is a premium paid version offering additional desktop appearance customization options and apps for creative users such as for photo or video editing. Zorin is marketed as a privacy focused operating system aimed at everyday computer users.",
+    "wikiUrl": "https://en.wikipedia.org/wiki/Zorin_OS",
+    "screenshots": [
+      {
+        "src": "/distros/zorin-17/shot-1.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Zorin OS 17.3 Desktop.png",
+        "author": "Average USA patriot",
+        "license": "CC0",
+        "source": "https://commons.wikimedia.org/wiki/File%3AZorin%20OS%2017.3%20Desktop.png"
+      },
+      {
+        "src": "/distros/zorin-17/shot-2.jpg",
+        "width": 1400,
+        "height": 875,
+        "title": "Zorin OS 17.png",
+        "author": "Artyom Zorin",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AZorin%20OS%2017.png"
+      },
+      {
+        "src": "/distros/zorin-17/shot-3.jpg",
+        "width": 1400,
+        "height": 875,
+        "title": "Zorin OS 17.1.png",
+        "author": "Acy1998",
+        "license": "CC0",
+        "source": "https://commons.wikimedia.org/wiki/File%3AZorin%20OS%2017.1.png"
+      },
+      {
+        "src": "/distros/zorin-17/shot-4.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "VirtualBox Zorin OS 15.3 Edu ENG Desktop x64 11 03 2021 20 22 48.png",
+        "author": "OS by Artyom Zorin/Screenshot by PantheraLeo1359531 😺 ( talk )",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AVirtualBox%20Zorin%20OS%2015.3%20Edu%20ENG%20Desktop%20x64%2011%2003%202021%2020%2022%2048.png"
+      }
+    ],
+    "fetchedAt": "2026-12-04T21:44:38.016Z"
+  },
+  "nixos": {
+    "logo": "/distros/nixos/logo.svg",
+    "summary": "NixOS is a Linux distribution built around the Nix package manager. Unlike traditional Linux distributions, NixOS is configured using Nix's functional programming language or one of Nix's forks. The operating system builds itself according to declarations written by the user within its config files, allowing them to manage and alter all aspects of their system, as well as install identical builds of that system on any other machine. From those files, NixOS generates complete system profiles, enabling reproducible deployments, atomic upgrades, and system rollbacks. Representing the primary implementation of the Nix package manager, NixOS is often just referred to eponymously as Nix.",
+    "wikiUrl": "https://en.wikipedia.org/wiki/NixOS",
+    "screenshots": [
+      {
+        "src": "/distros/nixos/shot-1.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "NixOS 21.11 GNOME default desktop - English.png",
+        "author": "NixOS contributors (NixOS Foundation)",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3ANixOS%2021.11%20GNOME%20default%20desktop%20-%20English.png"
+      },
+      {
+        "src": "/distros/nixos/shot-2.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "NixOS 21.11 GNOME with Files and default theme - English.png",
+        "author": "NixOS contributors (NixOS Foundation)",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3ANixOS%2021.11%20GNOME%20with%20Files%20and%20default%20theme%20-%20English.png"
+      },
+      {
+        "src": "/distros/nixos/shot-3.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "NixOS 21.11 GNOME default launcher screen - English.png",
+        "author": "NixOS contributors (NixOS Foundation)",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3ANixOS%2021.11%20GNOME%20default%20launcher%20screen%20-%20English.png"
+      },
+      {
+        "src": "/distros/nixos/shot-4.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "NixOS 21.11 GNOME with Files and high contrast theme - English.png",
+        "author": "NixOS contributors (NixOS Foundation)",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3ANixOS%2021.11%20GNOME%20with%20Files%20and%20high%20contrast%20theme%20-%20English.png"
+      }
+    ],
+    "fetchedAt": "2026-12-04T21:45:03.301Z"
+  },
+  "arch": {
+    "logo": "/distros/arch/logo.svg",
+    "summary": "Arch Linux is an open source, rolling release Linux distribution. Arch Linux is kept up-to-date by regularly updating the individual pieces of software that it comprises. It provides monthly \"snapshots\" which are used as installation media. Arch Linux is intentionally minimal, and is meant to be configured by the user during installation to add only what is needed.",
+    "wikiUrl": "https://en.wikipedia.org/wiki/Arch_Linux",
+    "screenshots": [
+      {
+        "src": "/distros/arch/shot-1.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Nyarch Linux GNOME 50 Desktop Screenshot.png",
+        "author": "The GNOME Project and Nyarch Linux Developers",
+        "license": "CC BY 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File%3ANyarch%20Linux%20GNOME%2050%20Desktop%20Screenshot.png"
+      },
+      {
+        "src": "/distros/arch/shot-2.jpg",
+        "width": 1400,
+        "height": 1050,
+        "title": "Arch-linux-kdemod4-screenshot-gl.png",
+        "author": "KDE Team (mostly)",
+        "license": "CC BY-SA 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File%3AArch-linux-kdemod4-screenshot-gl.png"
+      },
+      {
+        "src": "/distros/arch/shot-3.jpg",
+        "width": 1400,
+        "height": 1120,
+        "title": "Arch-Linux-Gnome-Elegent-Theme.png",
+        "author": "Bersam",
+        "license": "Public domain",
+        "source": "https://commons.wikimedia.org/wiki/File%3AArch-Linux-Gnome-Elegent-Theme.png"
+      },
+      {
+        "src": "/distros/arch/shot-4.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Arch Linux screenshot, 12.06.2024.png",
+        "author": "Arch Linux developers",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AArch%20Linux%20screenshot%2C%2012.06.2024.png"
+      }
+    ],
+    "fetchedAt": "2026-12-04T21:44:46.526Z"
+  },
+  "manjaro": {
+    "logo": "/distros/manjaro/logo.svg",
+    "summary": "Manjaro is a free and open-source Linux distribution based on the Arch Linux operating system with a focus on user-friendliness, accessibility, and improved software testing and stability compared to its upstream sources. It uses a rolling release update model with Pacman-derived package managers. Manjaro is developed mainly in Austria, France and Germany.",
+    "wikiUrl": "https://en.wikipedia.org/wiki/Manjaro",
+    "screenshots": [
+      {
+        "src": "/distros/manjaro/shot-1.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "VirtualBox Manjaro Linux with XFCE Desktop 23.0.4 231015 08 12 2023 18 28 20.png",
+        "author": "Manjaro Linux: Roland Singer, Guillaume Benoit, Philip Müller u. a. * XFCE: André Miranda &lt;gro.ecfx@mdlerdna&gt; Alexander Schwinn &lt;gro.ecfx@snocxxela&gt; Brian J. Tarricone &lt;gro.ecfx@sonlek&gt; Gaël Bonithon &lt;gro.ecfx@leag&gt; Olivier Fourdan &lt;gro.ecfx@nadruof&gt; Romain Bouvier &lt;gro.ecfx@kynnuks&gt; Sergios Anestis Kefalidis &lt;gro.ecfx@sidilafeks&gt; Simon Steinbeiß &lt;gro.ecfx@nomis&gt; Theo Linkspfeifer &lt;moc.atonatut@gnidnatsenotsal&gt; und andere",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AVirtualBox%20Manjaro%20Linux%20with%20XFCE%20Desktop%2023.0.4%20231015%2008%2012%202023%2018%2028%2020.png"
+      },
+      {
+        "src": "/distros/manjaro/shot-2.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "VirtualBox Manjaro Linux with XFCE Desktop 23.0.4 231015 08 12 2023 19 13 49.png",
+        "author": "Manjaro Linux: Roland Singer, Guillaume Benoit, Philip Müller u. a. * XFCE: André Miranda &lt;gro.ecfx@mdlerdna&gt; Alexander Schwinn &lt;gro.ecfx@snocxxela&gt; Brian J. Tarricone &lt;gro.ecfx@sonlek&gt; Gaël Bonithon &lt;gro.ecfx@leag&gt; Olivier Fourdan &lt;gro.ecfx@nadruof&gt; Romain Bouvier &lt;gro.ecfx@kynnuks&gt; Sergios Anestis Kefalidis &lt;gro.ecfx@sidilafeks&gt; Simon Steinbeiß &lt;gro.ecfx@nomis&gt; Theo Linkspfeifer &lt;moc.atonatut@gnidnatsenotsal&gt; und andere",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AVirtualBox%20Manjaro%20Linux%20with%20XFCE%20Desktop%2023.0.4%20231015%2008%2012%202023%2019%2013%2049.png"
+      },
+      {
+        "src": "/distros/manjaro/shot-3.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "VirtualBox Manjaro Linux with XFCE Desktop 23.0.4 231015 08 12 2023 19 13 58.png",
+        "author": "Manjaro Linux: Roland Singer, Guillaume Benoit, Philip Müller u. a. * XFCE: André Miranda &lt;gro.ecfx@mdlerdna&gt; Alexander Schwinn &lt;gro.ecfx@snocxxela&gt; Brian J. Tarricone &lt;gro.ecfx@sonlek&gt; Gaël Bonithon &lt;gro.ecfx@leag&gt; Olivier Fourdan &lt;gro.ecfx@nadruof&gt; Romain Bouvier &lt;gro.ecfx@kynnuks&gt; Sergios Anestis Kefalidis &lt;gro.ecfx@sidilafeks&gt; Simon Steinbeiß &lt;gro.ecfx@nomis&gt; Theo Linkspfeifer &lt;moc.atonatut@gnidnatsenotsal&gt; und andere",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AVirtualBox%20Manjaro%20Linux%20with%20XFCE%20Desktop%2023.0.4%20231015%2008%2012%202023%2019%2013%2058.png"
+      },
+      {
+        "src": "/distros/manjaro/shot-4.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "VirtualBox Manjaro Linux with XFCE Desktop 23.0.4 231015 08 12 2023 19 16 33.png",
+        "author": "Manjaro Linux: Roland Singer, Guillaume Benoit, Philip Müller u. a. * XFCE: André Miranda &lt;gro.ecfx@mdlerdna&gt; Alexander Schwinn &lt;gro.ecfx@snocxxela&gt; Brian J. Tarricone &lt;gro.ecfx@sonlek&gt; Gaël Bonithon &lt;gro.ecfx@leag&gt; Olivier Fourdan &lt;gro.ecfx@nadruof&gt; Romain Bouvier &lt;gro.ecfx@kynnuks&gt; Sergios Anestis Kefalidis &lt;gro.ecfx@sidilafeks&gt; Simon Steinbeiß &lt;gro.ecfx@nomis&gt; Theo Linkspfeifer &lt;moc.atonatut@gnidnatsenotsal&gt; und andere",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AVirtualBox%20Manjaro%20Linux%20with%20XFCE%20Desktop%2023.0.4%20231015%2008%2012%202023%2019%2016%2033.png"
+      }
+    ],
+    "fetchedAt": "2026-12-04T21:44:52.296Z"
+  },
+  "kali": {
+    "logo": "/distros/kali/logo.svg",
+    "summary": "Kali Linux is a Linux distribution designed for digital forensics and penetration testing. It is maintained and funded by Offensive Security. The software is based on the testing branch of the Debian Linux Distribution: most packages Kali uses are imported from the Debian repositories. Kali Linux has gained popularity in the cybersecurity community due to its comprehensive set of tools designed for penetration testing, vulnerability analysis, and reverse engineering.",
+    "wikiUrl": "https://en.wikipedia.org/wiki/Kali_Linux",
+    "screenshots": [
+      {
+        "src": "/distros/kali/shot-1.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Kali-screenshot-20221021.png",
+        "author": "Barnacl437",
+        "license": "CC0",
+        "source": "https://commons.wikimedia.org/wiki/File%3AKali-screenshot-20221021.png"
+      },
+      {
+        "src": "/distros/kali/shot-2.jpg",
+        "width": 1400,
+        "height": 1075,
+        "title": "Screenshot of WPScan in Kali Linux.jpg",
+        "author": "DanielSe",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AScreenshot%20of%20WPScan%20in%20Kali%20Linux.jpg"
+      },
+      {
+        "src": "/distros/kali/shot-3.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "VirtualBox Kali Linux 21.01 x64 Desktop GER 26 02 2021 16 59 25.png",
+        "author": "OS: Offensive Security/Screenshot: PantheraLeo1359531 😺 ( talk )",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AVirtualBox%20Kali%20Linux%2021.01%20x64%20Desktop%20GER%2026%2002%202021%2016%2059%2025.png"
+      },
+      {
+        "src": "/distros/kali/shot-4.jpg",
+        "width": 1400,
+        "height": 787,
+        "title": "Kali Linux Desktop.png",
+        "author": "Arshane88",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AKali%20Linux%20Desktop.png"
+      }
+    ],
+    "fetchedAt": "2026-12-04T21:44:56.987Z"
+  },
+  "void": {
+    "logo": "/distros/void/logo.svg",
+    "summary": "Void Linux is an independent Linux distribution that uses the X Binary Package System (XBPS) package manager, which was designed and implemented from scratch, and the runit init system. Excluding binary kernel blobs, a base install is composed entirely of free software.",
+    "wikiUrl": "https://en.wikipedia.org/wiki/Void_Linux",
+    "screenshots": [
+      {
+        "src": "/distros/void/shot-1.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Void Linux 20210930 Xfce default desktop - English.png",
+        "author": "The Void Linux Community",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AVoid%20Linux%2020210930%20Xfce%20default%20desktop%20-%20English.png"
+      },
+      {
+        "src": "/distros/void/shot-2.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Void Linux 20210930 Xfce Thunar 4.15.10 Adwaita dark theme - English.png",
+        "author": "The Void Linux Community",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AVoid%20Linux%2020210930%20Xfce%20Thunar%204.15.10%20Adwaita%20dark%20theme%20-%20English.png"
+      },
+      {
+        "src": "/distros/void/shot-3.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Void Linux 20210930 Xfce Thunar 4.15.10 default Adwaita theme - English.png",
+        "author": "The Void Linux Community",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AVoid%20Linux%2020210930%20Xfce%20Thunar%204.15.10%20default%20Adwaita%20theme%20-%20English.png"
+      },
+      {
+        "src": "/distros/void/shot-4.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Void Linux 20210930 Xfce Thunar 4.15.10 High Contrast theme - English.png",
+        "author": "The Void Linux Community",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3AVoid%20Linux%2020210930%20Xfce%20Thunar%204.15.10%20High%20Contrast%20theme%20-%20English.png"
+      }
+    ],
+    "fetchedAt": "2026-12-04T21:45:17.144Z"
+  },
+  "tinycore": {
+    "logo": "/distros/tinycore/logo.png",
+    "summary": "Tiny Core Linux (TCL) is a minimal Linux based operating system focusing on providing a base system using BusyBox and FLTK. It was developed by Robert Shingledecker, who was previously the lead developer of Damn Small Linux. The distribution is notable for its small size and minimalism; additional functions are provided by extensions. Tiny Core Linux is free and open-source software licensed under the GNU General Public License version 2.",
+    "wikiUrl": "https://en.wikipedia.org/wiki/Tiny_Core_Linux",
+    "screenshots": [
+      {
+        "src": "/distros/tinycore/shot-1.jpg",
+        "width": 1400,
+        "height": 1050,
+        "title": "Tiny Core Linux 7.1 screenshot.png",
+        "author": "Tiny Core Linux developers",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3ATiny%20Core%20Linux%207.1%20screenshot.png"
+      },
+      {
+        "src": "/distros/tinycore/shot-2.jpg",
+        "width": 1400,
+        "height": 1050,
+        "title": "Screenshot-TCL-140.png",
+        "author": "0dorkmann",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File%3AScreenshot-TCL-140.png"
+      },
+      {
+        "src": "/distros/tinycore/shot-3.jpg",
+        "width": 1400,
+        "height": 1050,
+        "title": "Tinycore linux screenshot with neofetch.png",
+        "author": "Robert Shingledecker",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3ATinycore%20linux%20screenshot%20with%20neofetch.png"
+      },
+      {
+        "src": "/distros/tinycore/shot-4.jpg",
+        "width": 1400,
+        "height": 1050,
+        "title": "Tiny Core Linux Desktop.png",
+        "author": "Tiny Core Linux",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3ATiny%20Core%20Linux%20Desktop.png"
+      }
+    ],
+    "fetchedAt": "2026-12-04T21:45:21.590Z"
+  },
+  "tails": {
+    "logo": "/distros/tails/logo.svg",
+    "summary": "Tails, or \"The Amnesic Incognito Live System\", is a security-focused Debian-based Linux distribution running on a computer, aimed at preserving privacy and anonymity against surveillance. It connects to the Internet exclusively through the anonymity overlay network Tor. The system is designed to be booted as a live DVD or live USB and never writes to the hard drive or SSD, leaving no digital footprint on the machine unless explicitly told to do so.",
+    "wikiUrl": "https://en.wikipedia.org/wiki/Tails_(operating_system)",
+    "screenshots": [
+      {
+        "src": "/distros/tails/shot-1.jpg",
+        "width": 1400,
+        "height": 788,
+        "title": "Tails screenshot 6.x.png",
+        "author": "OS: The Tails Project, Tor Browser: Tor Project, Screenshot: Paowee",
+        "license": "GPLv3",
+        "source": "https://commons.wikimedia.org/wiki/File%3ATails%20screenshot%206.x.png"
+      },
+      {
+        "src": "/distros/tails/shot-2.jpg",
+        "width": 1400,
+        "height": 875,
+        "title": "Tails 7.1 Screenshot 2025-10.png",
+        "author": "OS: The Tails Project Tor Browser: Tor Project, Inc. Screenshot: Sora Célestinia",
+        "license": "GPL",
+        "source": "https://commons.wikimedia.org/wiki/File%3ATails%207.1%20Screenshot%202025-10.png"
+      }
+    ],
+    "fetchedAt": "2026-12-04T21:59:44.495Z"
+  }
+}

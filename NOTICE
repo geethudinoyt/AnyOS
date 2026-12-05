@@ -1,0 +1,32 @@
+# Third-party notices
+
+## QEMU
+
+AnyOS uses and distributes QEMU, the open-source machine emulator and
+virtualizer.
+
+- Project: https://www.qemu.org
+- License: GNU General Public License version 2 (GPLv2)
+- Source: https://www.qemu.org/download/#source
+
+QEMU is provided under the terms of the GPLv2. A copy of the license is
+available at https://www.gnu.org/licenses/old-licenses/gpl-2.0.html.
+
+AnyOS invokes QEMU as a separate process. AnyOS itself is licensed under the
+MIT license and does not link against QEMU.
+
+## noVNC
+
+- Project: https://github.com/novnc/noVNC
+- License: Mozilla Public License 2.0 (MPL-2.0)
+
+## Inter
+
+- Project: https://rsms.me/inter/
+- License: SIL Open Font License 1.1
+
+## Linux distribution names and marks
+
+Distribution names and logos are trademarks of their respective owners.
+AnyOS references them descriptively in its catalog and does not claim
+affiliation or endorsement.

@@ -1,0 +1,197 @@
+import { useMemo, useState } from "react";
+import { Search, Download, Loader2, Check, ArrowUpRight } from "lucide-react";
+import { useStore } from "../lib/store";
+import { navigate } from "../lib/router";
+import { mediaFor } from "../lib/media";
+import { DistroOrb } from "../components/DistroOrb";
+import type { Distro } from "../types";
+
+export function Catalog({
+  onCreate,
+}: {
+  onCreate: (d: Distro, imagePath: string) => void;
+}) {
+  const catalog = useStore((s) => s.catalog);
+  const downloads = useStore((s) => s.downloads);
+  const prepare = useStore((s) => s.prepare);
+  const toast = useStore((s) => s.toast);
+  const [q, setQ] = useState("");
+  const [cat, setCat] = useState("All");
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const categories = useMemo(
+    () => ["All", ...Array.from(new Set(catalog.map((c) => c.category)))],
+    [catalog]
+  );
+
+  const list = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return catalog
+      .filter((d) => cat === "All" || d.category === cat)
+      .filter(
+        (d) =>
+          !needle ||
+          `${d.name} ${d.version} ${d.family} ${d.desktop}`
+            .toLowerCase()
+            .includes(needle)
+      )
+      .sort((a, b) => Number(b.featured) - Number(a.featured));
+  }, [catalog, q, cat]);
+
+  const get = async (d: Distro) => {
+    setBusy(d.id);
+    try {
+      const path = await prepare(d);
+      onCreate(d, path);
+    } catch (e) {
+      toast(String(e), "error");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className="page fade-in">
+      <div className="page-head">
+        <div>
+          <div className="page-title">Distros</div>
+          <div className="page-sub">
+            {catalog.length} operating systems, one click each
+          </div>
+        </div>
+      </div>
+
+      <div className="toolbar">
+        <div className="search">
+          <Search size={15} style={{ opacity: 0.5 }} />
+          <input
+            placeholder="Search distros…"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </div>
+        <div className="chips">
+          {categories.map((c) => (
+            <button
+              key={c}
+              className={`chip ${cat === c ? "active" : ""}`}
+              onClick={() => setCat(c)}
+            >
+              {c}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="distro-grid">
+        {list.map((d) => {
+          const dl = downloads[d.filename];
+          const pct = dl && dl.total > 0 ? Math.min(100, (dl.downloaded / dl.total) * 100) : 0;
+          const downloading = busy === d.id || (dl && dl.total > 0 && pct < 100);
+          const done = dl && dl.total > 0 && pct >= 100;
+          const shot = mediaFor(d.id).screenshots[0];
+
+          return (
+            <div
+              className="card distro-card"
+              key={d.id}
+              onClick={() => navigate({ name: "distro", id: d.id })}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") navigate({ name: "distro", id: d.id });
+              }}
+            >
+              {shot && (
+                <div className="distro-thumb">
+                  <img src={shot.src} alt="" loading="lazy" draggable={false} />
+                </div>
+              )}
+
+              <div className="distro-body">
+                <div className="distro-head">
+                  <DistroOrb
+                    name={d.name}
+                    accent={d.accent}
+                    distroId={d.id}
+                    size={38}
+                  />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="distro-title">{d.name}</div>
+                    <div className="distro-ver">
+                      {d.version} · {d.family}
+                    </div>
+                  </div>
+                  {d.featured && <span className="badge featured">Featured</span>}
+                </div>
+
+                <div className="distro-desc">{d.description}</div>
+
+                <div className="tag-row">
+                  <span className="badge">{d.desktop}</span>
+                  <span className="badge">{d.kind === "cloud" ? "Cloud" : "ISO"}</span>
+                  <span className="badge">{formatSize(d.size_mb)}</span>
+                  {d.verified && <span className="badge verified">Verified</span>}
+                </div>
+
+                <div className="distro-foot" style={{ minHeight: 34 }}>
+                  {downloading ? (
+                    <div style={{ width: "100%" }}>
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          fontSize: 11,
+                          color: "var(--text-3)",
+                          marginBottom: 6,
+                        }}
+                      >
+                        <span>
+                          {dl && dl.total > 0
+                            ? `${formatSize(dl.downloaded / 1024 / 1024)} / ${formatSize(dl.total / 1024 / 1024)}`
+                            : "Connecting…"}
+                        </span>
+                        <span>{Math.round(pct)}%</span>
+                      </div>
+                      <div className="progress">
+                        <div style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <span className="distro-more">
+                        Details <ArrowUpRight size={12} />
+                      </span>
+                      <button
+                        className="btn sm primary"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          get(d);
+                        }}
+                        disabled={busy !== null}
+                      >
+                        {busy === d.id ? (
+                          <Loader2 size={14} className="spin" />
+                        ) : done ? (
+                          <Check size={14} />
+                        ) : (
+                          <Download size={14} />
+                        )}
+                        {done ? "Create" : "Get"}
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function formatSize(mb: number): string {
+  if (mb >= 1024) return `${(mb / 1024).toFixed(1)} GB`;
+  return `${Math.round(mb)} MB`;
+}

@@ -1,0 +1,127 @@
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+/// Everything the app remembers between launches that is not machine-specific.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Settings {
+    /// The account created inside every new machine.
+    pub guest_user: String,
+    pub guest_password: String,
+    /// Defaults offered when creating a machine.
+    pub default_memory_mb: u32,
+    pub default_cpus: u32,
+    pub default_disk_gb: u32,
+    /// Where shared folders live. Empty means "Documents\AnyOS".
+    pub share_root: String,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            guest_user: "anyos".into(),
+            guest_password: "anyos".into(),
+            default_memory_mb: 4096,
+            default_cpus: 4,
+            default_disk_gb: 20,
+            share_root: String::new(),
+        }
+    }
+}
+
+pub fn settings_path() -> PathBuf {
+    super::store::data_dir().join("settings.json")
+}
+
+impl Settings {
+    pub fn load() -> Self {
+        std::fs::read_to_string(settings_path())
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save(&self) -> anyhow::Result<()> {
+        let dir = super::store::data_dir();
+        std::fs::create_dir_all(&dir)?;
+        std::fs::write(settings_path(), serde_json::to_string_pretty(self)?)?;
+        Ok(())
+    }
+
+    /// The folder that holds one folder per machine.
+    pub fn share_root(&self) -> PathBuf {
+        let configured = self.share_root.trim();
+        if !configured.is_empty() {
+            return PathBuf::from(configured);
+        }
+        dirs::document_dir()
+            .or_else(dirs::home_dir)
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join("AnyOS")
+    }
+
+    /// A stable, filesystem-safe folder name for a machine's share.
+    pub fn share_dir_for(&self, vm_name: &str) -> PathBuf {
+        let mut safe: String = vm_name
+            .chars()
+            .map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' || c == '_' { c } else { '-' })
+            .collect();
+        safe = safe.trim().to_string();
+        if safe.is_empty() {
+            safe = "Machine".into();
+        }
+        self.share_root().join(safe)
+    }
+}
+
+#[tauri::command]
+pub fn get_settings() -> Settings {
+    Settings::load()
+}
+
+#[tauri::command]
+pub fn save_settings(settings: Settings) -> Result<Settings, String> {
+    let mut clean = settings;
+    clean.guest_user = clean.guest_user.trim().to_string();
+    if clean.guest_user.is_empty() {
+        clean.guest_user = "anyos".into();
+    }
+    // The name becomes a Linux account, so keep it to what useradd accepts.
+    clean.guest_user.retain(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    if clean.guest_user.is_empty() {
+        clean.guest_user = "anyos".into();
+    }
+    clean.guest_password = clean.guest_password.trim().to_string();
+    if clean.guest_password.is_empty() {
+        clean.guest_password = "anyos".into();
+    }
+    clean.default_memory_mb = clean.default_memory_mb.clamp(1024, 65536);
+    clean.default_cpus = clean.default_cpus.clamp(1, 32);
+    clean.default_disk_gb = clean.default_disk_gb.clamp(8, 512);
+    clean.save().map_err(|e| e.to_string())?;
+    Ok(clean)
+}
+
+/// The folder on the host that mirrors one machine's shared folder.
+#[tauri::command]
+pub fn vm_share_dir(id: String) -> Result<String, String> {
+    let rec = crate::store::load(&id).map_err(|e| e.to_string())?;
+    let dir = Settings::load().share_dir_for(&rec.name);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir.display().to_string())
+}
+
+/// Ensure the shared-folder root exists and return it.
+#[tauri::command]
+pub fn share_root() -> Result<String, String> {
+    let dir = Settings::load().share_root();
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir.display().to_string())
+}
+
+/// Where machine disks, seeds and keys live.
+#[tauri::command]
+pub fn data_dir() -> Result<String, String> {
+    let dir = crate::store::data_dir();
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir.display().to_string())
+}

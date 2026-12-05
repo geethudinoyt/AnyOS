@@ -1,0 +1,760 @@
+use crate::{keys, qemu, seed, settings, store, vnc, AppState};
+use serde::{Deserialize, Serialize};
+use std::io::Write;
+use std::net::TcpStream;
+use std::path::Path;
+use tauri::State;
+
+#[derive(Serialize, Clone)]
+pub struct VmView {
+    #[serde(flatten)]
+    pub record: store::VmRecord,
+    pub running: bool,
+    pub ws_port: Option<u16>,
+}
+
+fn view(rec: store::VmRecord, state: &AppState) -> VmView {
+    let running = state.children.lock().unwrap().contains_key(&rec.id)
+        || (rec.monitor_port != 0 && monitor_alive(rec.monitor_port));
+    let ws_port = state.ws_ports.lock().unwrap().get(&rec.id).copied();
+    VmView {
+        record: rec,
+        running,
+        ws_port,
+    }
+}
+
+/// QEMU listens on its HMP monitor port for exactly as long as it lives, so a
+/// successful connect is a reliable liveness check — even for a machine that
+/// was started by a previous run of the app.
+fn monitor_alive(port: u16) -> bool {
+    std::net::TcpStream::connect_timeout(
+        &std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+        std::time::Duration::from_millis(300),
+    )
+    .is_ok()
+}
+
+fn hmp(port: u16, cmd: &str) -> bool {
+    if let Ok(mut s) = TcpStream::connect(("127.0.0.1", port)) {
+        let _ = s.write_all(format!("{cmd}\n").as_bytes());
+        let _ = s.flush();
+        return true;
+    }
+    false
+}
+
+#[tauri::command]
+pub fn list_vms(state: State<'_, AppState>) -> Vec<VmView> {
+    store::list()
+        .into_iter()
+        .map(|r| view(r, &state))
+        .collect()
+}
+
+#[tauri::command]
+pub fn get_vm(state: State<'_, AppState>, id: String) -> Result<VmView, String> {
+    let rec = store::load(&id).map_err(|e| e.to_string())?;
+    Ok(view(rec, &state))
+}
+
+#[tauri::command]
+pub fn vm_status(state: State<'_, AppState>, id: String) -> Result<VmView, String> {
+    let rec = store::load(&id).map_err(|e| e.to_string())?;
+    Ok(view(rec, &state))
+}
+
+#[derive(Deserialize)]
+pub struct CreateVmRequest {
+    pub name: String,
+    pub distro_id: String,
+    pub distro_name: String,
+    pub memory_mb: u32,
+    pub cpus: u32,
+    pub disk_gb: u32,
+    pub source_kind: String,
+    pub iso_path: Option<String>,
+    pub cloud_image: Option<String>,
+}
+
+fn host_timezone() -> Option<String> {
+    match iana_time_zone::get_timezone() {
+        Ok(tz) if !tz.is_empty() && tz != "Etc/Unknown" => Some(tz),
+        _ => None,
+    }
+}
+
+fn user_data(
+    ssh_key: Option<&str>,
+    timezone: Option<&str>,
+    user: &str,
+    password: &str,
+) -> String {
+    let mut s = String::from("#cloud-config\nhostname: anyos\nmanage_etc_hosts: true\n");
+
+    // __USER__ / __PASS__ are substituted at the end so the shell fragments
+    // below can stay readable raw strings.
+    s.push_str(
+        r#"users:
+  - name: __USER__
+    gecos: AnyOS User
+    groups: [adm, sudo]
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    shell: /bin/bash
+    lock_passwd: false
+"#,
+    );
+
+    if let Some(key) = ssh_key {
+        s.push_str("    ssh_authorized_keys:\n");
+        s.push_str(&format!("      - {key}\n"));
+    }
+
+    s.push_str(
+        r#"ssh_pwauth: true
+chpasswd:
+  expire: false
+  users:
+    - {name: __USER__, password: "__PASS__", type: text}
+write_files:
+  # Deliberately no /etc/gdm3/custom.conf here: that file is a dpkg conffile,
+  # and creating it before gdm3 is installed makes dpkg stop at a conffile
+  # prompt, leaving gdm3 half-configured (no gdm user, no display-manager
+  # link) so the desktop never starts. Autologin is applied in runcmd instead,
+  # and only once the file actually exists.
+  #
+  # A desktop that dims or blanks while you read it looks broken inside an
+  # app window, and it is impossible to wake over a remote display.
+  - path: /etc/dconf/db/local.d/00-anyos-display
+    permissions: "0644"
+    content: |
+      [org/gnome/desktop/session]
+      idle-delay=uint32 0
+
+      [org/gnome/settings-daemon/plugins/power]
+      sleep-inactive-ac-type='nothing'
+      sleep-inactive-battery-type='nothing'
+      idle-dim=false
+
+      [org/gnome/desktop/screensaver]
+      lock-enabled=false
+      idle-activation-enabled=false
+  - path: /etc/dconf/db/gdm.d/00-anyos-display
+    permissions: "0644"
+    content: |
+      [org/gnome/desktop/session]
+      idle-delay=uint32 0
+
+      [org/gnome/settings-daemon/plugins/power]
+      sleep-inactive-ac-type='nothing'
+      sleep-inactive-battery-type='nothing'
+      idle-dim=false
+
+      [org/gnome/desktop/screensaver]
+      lock-enabled=false
+      idle-activation-enabled=false
+runcmd:
+"#,
+    );
+
+    // A clock five hours off is the fastest way to break the illusion that
+    // this is your own machine, so give the guest the host's zone. Windows
+    // reports CLDR names, and several of those are legacy aliases that
+    // current tzdata no longer ships -- India comes back as Asia/Calcutta
+    // while Ubuntu only has Asia/Kolkata. tzdata.zi lists links as
+    // `L <target> <alias>`, so resolve any alias from the guest's own table
+    // instead of shipping a mapping that ages badly.
+    if let Some(tz) = timezone {
+        s.push_str(&format!(
+            r#"  - |
+    tz="{tz}"
+    if [ ! -e "/usr/share/zoneinfo/$tz" ]; then
+      link=$(awk -v n="$tz" 'tolower($1)=="l" && $3==n {{print $2; exit}}' /usr/share/zoneinfo/tzdata.zi)
+      [ -n "$link" ] && tz="$link"
+    fi
+    [ -n "$tz" ] && timedatectl set-timezone "$tz" || true
+"#
+        ));
+    }
+
+    s.push_str(
+        r#"  - |
+    # A one-user VM should never stop at a login prompt, but only touch this
+    # conffile if the package that owns it is actually installed.
+    conf=/etc/gdm3/custom.conf
+    if [ -f "$conf" ]; then
+      sed -i 's/^#\?AutomaticLoginEnable=.*/AutomaticLoginEnable=true/; s/^#\?AutomaticLogin=.*/AutomaticLogin=__USER__/' "$conf"
+      grep -q '^AutomaticLoginEnable=' "$conf" || sed -i '/^\[daemon\]/a AutomaticLoginEnable=true\nAutomaticLogin=__USER__' "$conf"
+    fi
+  - |
+    # Ubuntu's cloud image ships systemd-networkd-wait-online. As soon as a
+    # desktop install pulls in NetworkManager, netplan renders to NM and
+    # networkd manages nothing -- but the unit still waits, blocks
+    # multi-user.target for 120 s and hides the desktop behind a boot log.
+    systemctl mask --now systemd-networkd-wait-online.service || true
+  - [sh, -c, "dconf update || true"]
+  - [sh, -c, "su - __USER__ -c 'mkdir -p ~/.config && touch ~/.config/gnome-initial-setup-done && xdg-user-dirs-update' || true"]
+"#,
+    );
+    s.replace("__USER__", user).replace("__PASS__", password)
+}
+
+fn default_user_data(ssh_key: Option<&str>) -> String {
+    let settings = settings::Settings::load();
+    user_data(
+        ssh_key,
+        host_timezone().as_deref(),
+        &settings.guest_user,
+        &settings.guest_password,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn user_data_carries_the_host_timezone() {
+        let yaml = user_data(
+            Some("ssh-ed25519 AAAA test"),
+            Some("Asia/Calcutta"),
+            "anyos",
+            "anyos",
+        );
+        assert!(yaml.contains(r#"tz="Asia/Calcutta""#), "zone missing:\n{yaml}");
+        // The alias has to be resolved inside the guest before it is applied.
+        assert!(yaml.contains("/usr/share/zoneinfo/tzdata.zi"));
+        // tzdata.zi stores links as "L <target> <alias>", so match the alias
+        // in the third field and take the target from the second.
+        assert!(yaml.contains(r#"$3==n {print $2; exit}"#));
+        assert!(yaml.contains(r#"timedatectl set-timezone "$tz""#));
+        // And it must live under runcmd, not as a bare top-level key, because
+        // cloud-init's own timezone module rejects legacy aliases.
+        let runcmd = yaml.find("runcmd:").expect("runcmd block");
+        assert!(yaml.find("tz=\"Asia").unwrap() > runcmd);
+    }
+
+    #[test]
+    fn user_data_omits_unknown_timezone() {
+        let yaml = user_data(None, None, "anyos", "anyos");
+        assert!(!yaml.contains("timedatectl set-timezone"));
+    }
+
+    #[test]
+    fn user_data_sets_up_a_desktop_that_stays_awake() {
+        let yaml = user_data(None, None, "anyos", "anyos");
+        for needle in [
+            "AutomaticLoginEnable=true",
+            "idle-delay=uint32 0",
+            "/etc/dconf/db/gdm.d/00-anyos-display",
+            "gnome-initial-setup-done",
+        ] {
+            assert!(yaml.contains(needle), "missing {needle}");
+        }
+        assert!(!yaml.contains("ssh_authorized_keys"), "no key, no block");
+    }
+
+    #[test]
+    fn user_data_uses_the_configured_account() {
+        let yaml = user_data(None, None, "alex", "hunter2");
+        assert!(yaml.contains("name: alex"));
+        assert!(yaml.contains(r#"password: "hunter2""#));
+        assert!(yaml.contains("AutomaticLogin=alex"));
+        assert!(yaml.contains("su - alex -c"));
+        assert!(!yaml.contains("__USER__"), "placeholder left behind");
+        assert!(!yaml.contains("__PASS__"), "placeholder left behind");
+    }
+
+    #[test]
+    fn user_data_never_pre_creates_a_package_conffile() {
+        // Creating /etc/gdm3/custom.conf before gdm3 is installed makes dpkg
+        // stop at a conffile prompt, so gdm3 ends up unconfigured: no gdm
+        // user, no display-manager link, and the desktop never starts.
+        let yaml = user_data(None, Some("Etc/UTC"), "anyos", "anyos");
+        assert!(
+            !yaml.contains("path: /etc/gdm3/custom.conf"),
+            "must not pre-create the gdm3 conffile"
+        );
+        assert!(yaml.contains("/etc/gdm3/custom.conf"));
+        assert!(yaml.contains(r#"[ -f "$conf" ]"#));
+    }
+}
+
+#[tauri::command]
+pub async fn create_vm(
+    state: State<'_, AppState>,
+    req: CreateVmRequest,
+) -> Result<VmView, String> {
+    store::ensure_dirs().map_err(|e| e.to_string())?;
+    let id = uuid::Uuid::new_v4().to_string();
+    let dir = store::vm_dir(&id);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let disk = dir.join("disk.qcow2");
+
+    let qemu_img = qemu::find_qemu_img().ok_or("qemu-img not found")?;
+    let disk_s = disk.display().to_string();
+
+    let cloud = req.source_kind == "cloud";
+    let mut cmd = qemu::hidden_command(&qemu_img);
+    if cloud {
+        let src = req.cloud_image.clone().ok_or("cloud image missing")?;
+        cmd.arg("convert").args(["-O", "qcow2", &src, &disk_s]);
+    } else {
+        cmd.args([
+            "create",
+            "-f",
+            "qcow2",
+            &disk_s,
+            &format!("{}G", req.disk_gb),
+        ]);
+    }
+    let out = cmd.output().map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).to_string());
+    }
+
+    if cloud {
+        let _ = qemu::hidden_command(&qemu_img)
+            .args(["resize", &disk_s, &format!("{}G", req.disk_gb)])
+            .output();
+    }
+
+    let mut seed_path = None;
+    if cloud {
+        let sp = dir.join("seed.img");
+        let key = crate::keys::ensure_keypair();
+        seed::write_seed(
+            &sp,
+            &default_user_data(key.as_deref()),
+            "instance-id: anyos\nlocal-hostname: anyos\n",
+        )
+        .map_err(|e| e.to_string())?;
+        seed_path = Some(sp.display().to_string());
+    }
+
+    let rec = store::VmRecord {
+        id: id.clone(),
+        name: req.name,
+        distro_id: req.distro_id,
+        distro_name: req.distro_name,
+        memory_mb: req.memory_mb.max(1024),
+        cpus: req.cpus.max(1),
+        disk_gb: req.disk_gb.max(8),
+        created_at: chrono::Utc::now().to_rfc3339(),
+        source_kind: req.source_kind,
+        iso_path: req.iso_path,
+        cloud_image: req.cloud_image,
+        seed_path,
+        vnc_display: qemu::free_vnc_display(),
+        ssh_port: qemu::free_port(),
+        monitor_port: qemu::free_port(),
+    };
+    store::save(&rec).map_err(|e| e.to_string())?;
+    Ok(view(rec, &state))
+}
+
+fn graceful_stop(child: &mut std::process::Child, monitor_port: u16) {
+    if monitor_port != 0 {
+        hmp(monitor_port, "system_powerdown");
+    }
+    let start = std::time::Instant::now();
+    loop {
+        if let Ok(Some(_)) = child.try_wait() {
+            return;
+        }
+        if start.elapsed().as_secs() > 20 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(300));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+/// Stop a machine this app did not spawn (left over from a previous run).
+fn stop_orphan(monitor_port: u16) {
+    if monitor_port == 0 || !monitor_alive(monitor_port) {
+        return;
+    }
+    hmp(monitor_port, "system_powerdown");
+    for _ in 0..70 {
+        if !monitor_alive(monitor_port) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(300));
+    }
+    hmp(monitor_port, "quit");
+    for _ in 0..20 {
+        if !monitor_alive(monitor_port) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(150));
+    }
+}
+
+#[tauri::command]
+pub fn start_vm(state: State<'_, AppState>, id: String) -> Result<VmView, String> {
+    let rec = store::load(&id).map_err(|e| e.to_string())?;
+    if state.children.lock().unwrap().contains_key(&id) {
+        return Ok(view(rec, &state));
+    }
+    // A machine left running by a previous session is adopted, never duplicated.
+    if rec.monitor_port != 0 && monitor_alive(rec.monitor_port) {
+        let vnc_port = 5900 + rec.vnc_display;
+        if !state.ws_ports.lock().unwrap().contains_key(&id) {
+            if let Ok(ws) = vnc::start_proxy(vnc_port) {
+                state.ws_ports.lock().unwrap().insert(id.clone(), ws);
+            }
+        }
+        return Ok(view(rec, &state));
+    }
+
+    let qemu = qemu::find_qemu().ok_or("QEMU not found. Install QEMU or set ANYOS_QEMU.")?;
+    let status = qemu::detect();
+    let (accel, cpu) = if status.whpx {
+        ("whpx", "Skylake-Client-v4")
+    } else {
+        ("tcg,thread=multi", "max")
+    };
+
+    let dir = store::vm_dir(&id);
+    let disk = dir.join("disk.qcow2");
+    let log = dir.join("console.log");
+
+    let mut cmd = qemu::hidden_command(&qemu);
+    cmd.args([
+        "-accel",
+        accel,
+        "-cpu",
+        cpu,
+        "-smp",
+        &rec.cpus.to_string(),
+        "-m",
+        &rec.memory_mb.to_string(),
+        "-machine",
+        "q35",
+        "-rtc",
+        "base=utc",
+        "-drive",
+        &format!("file={},if=virtio,format=qcow2,cache=writeback", disk.display()),
+        "-netdev",
+        &format!("user,id=n0,hostfwd=tcp::{}-:22", rec.ssh_port),
+        "-device",
+        "virtio-net-pci,netdev=n0",
+        "-device",
+        "virtio-rng-pci",
+        "-device",
+        "qemu-xhci",
+        "-device",
+        "usb-tablet",
+        // A real preferred mode in the EDID makes the guest boot at a
+        // resolution close to the window, instead of the 1280x800 fallback
+        // that noVNC then has to upscale (which looks soft on HiDPI).
+        "-device",
+        "virtio-vga,xres=1920,yres=1080,edid=on",
+        "-vnc",
+        &format!("127.0.0.1:{}", rec.vnc_display),
+        "-display",
+        "none",
+        "-serial",
+        &format!("file:{}", log.display()),
+        "-monitor",
+        &format!("tcp:127.0.0.1:{},server,nowait", rec.monitor_port),
+        "-name",
+        &rec.name,
+    ]);
+
+    if let Some(iso) = &rec.iso_path {
+        if Path::new(iso).exists() {
+            cmd.args([
+                "-drive",
+                &format!("file={iso},format=raw,media=cdrom"),
+                "-boot",
+                "order=d,menu=off",
+            ]);
+        }
+    }
+    if let Some(sp) = &rec.seed_path {
+        if Path::new(sp).exists() {
+            // The NoCloud seed is a FAT volume labelled CIDATA. It must be a
+            // real block device — an optical drive only accepts ISO9660, which
+            // is why cloud-init reported DataSourceNone before.
+            cmd.args([
+                "-drive",
+                &format!("file={sp},format=raw,if=virtio,readonly=on"),
+            ]);
+        }
+    }
+
+    // Shared folder. QEMU's vvfat driver exposes a host directory as a FAT
+    // disk, which is the only read-write bridge available here: this Windows
+    // build has 9p/virtfs disabled, and virtiofs needs a Linux daemon.
+    let settings = settings::Settings::load();
+    let share = settings.share_dir_for(&rec.name);
+    if std::fs::create_dir_all(&share).is_ok() {
+        // Attached after the seed so the device order stays disk=vda,
+        // seed=vdb, share=vdc on every boot.
+        cmd.args([
+            "-drive",
+            &format!("file=fat:rw:{},format=raw,if=virtio", share.display()),
+        ]);
+    }
+
+    let child = cmd.spawn().map_err(|e| e.to_string())?;
+    state.children.lock().unwrap().insert(id.clone(), child);
+
+    // Mount the share inside the guest once it can answer on SSH. Best effort:
+    // machines created before shared folders existed still get one.
+    let ssh_port = rec.ssh_port;
+    let user = settings.guest_user.clone();
+    std::thread::spawn(move || ensure_share(ssh_port, &user));
+
+    // QEMU needs a moment to bind the VNC socket; never let the UI race it.
+    let vnc_port = 5900 + rec.vnc_display;
+    for _ in 0..80 {
+        if TcpStream::connect(("127.0.0.1", vnc_port)).is_ok() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+
+    let ws = vnc::start_proxy(vnc_port).map_err(|e| e.to_string())?;
+    state.ws_ports.lock().unwrap().insert(id.clone(), ws);
+
+    Ok(view(rec, &state))
+}
+
+/// Mount the shared folder inside a freshly booted guest.
+///
+/// QEMU attaches it as /dev/vdc (after the boot disk and the cloud-init seed),
+/// so the device name is stable. Older machines did not get the fstab entry at
+/// provision time; this adds it on the first boot after installing AnyOS.
+fn ensure_share(ssh_port: u16, user: &str) {
+    let key = keys::private_key_path();
+    if !key.exists() {
+        return;
+    }
+
+    let script = format!(
+        r#"set -e
+sudo -n mkdir -p /mnt/anyos
+if ! mountpoint -q /mnt/anyos 2>/dev/null; then
+  for dev in /dev/vdc1 /dev/vdc; do
+    sudo -n mount -t vfat "$dev" /mnt/anyos 2>/dev/null && break
+  done
+fi
+grep -qs '/mnt/anyos' /etc/fstab || printf '%s\n' '/dev/vdc1 /mnt/anyos vfat defaults,nofail,noatime,uid=1000,gid=1000,umask=0022,x-systemd.device-timeout=10 0 0' | sudo -n tee -a /etc/fstab >/dev/null
+[ -e "/home/{user}/AnyOS" ] || ln -s /mnt/anyos "/home/{user}/AnyOS"
+"#
+    );
+
+    for _ in 0..40 {
+        let mut cmd = qemu::hidden_command(&std::path::PathBuf::from("ssh"));
+        cmd.args([
+            "-i",
+            &key.display().to_string(),
+            "-p",
+            &ssh_port.to_string(),
+            "-o",
+            "IdentitiesOnly=yes",
+            "-o",
+            "StrictHostKeyChecking=no",
+            "-o",
+            "UserKnownHostsFile=NUL",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=5",
+            &format!("{user}@127.0.0.1"),
+            "sh",
+            "-s",
+        ]);
+        cmd.stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+
+        if let Ok(mut child) = cmd.spawn() {
+            if let Some(mut stdin) = child.stdin.take() {
+                let _ = stdin.write_all(script.as_bytes());
+            }
+            if let Ok(status) = child.wait() {
+                if status.success() {
+                    return;
+                }
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_secs(3));
+    }
+}
+
+#[derive(Serialize, Clone)]
+struct ProvisionEvent {
+    id: String,
+    status: String,
+    message: String,
+}
+
+fn emit_provision(app: &tauri::AppHandle, id: &str, status: &str, message: &str) {
+    use tauri::Emitter;
+    let _ = app.emit(
+        "anyos://provision",
+        ProvisionEvent {
+            id: id.to_string(),
+            status: status.to_string(),
+            message: message.to_string(),
+        },
+    );
+}
+
+/// Run a script over the machine's SSH channel, reporting each output line.
+fn ssh_script(port: u16, user: &str, script: &str, mut on_line: impl FnMut(&str)) -> bool {
+    let key = keys::private_key_path();
+    if !key.exists() {
+        return false;
+    }
+    let mut cmd = qemu::hidden_command(&std::path::PathBuf::from("ssh"));
+    cmd.args([
+        "-i",
+        &key.display().to_string(),
+        "-p",
+        &port.to_string(),
+        "-o",
+        "IdentitiesOnly=yes",
+        "-o",
+        "StrictHostKeyChecking=no",
+        "-o",
+        "UserKnownHostsFile=NUL",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ConnectTimeout=8",
+        &format!("{user}@127.0.0.1"),
+        "sh",
+        "-s",
+    ]);
+    cmd.stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+
+    let Ok(mut child) = cmd.spawn() else {
+        return false;
+    };
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(script.as_bytes());
+    }
+    if let Some(out) = child.stdout.take() {
+        use std::io::BufRead;
+        for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
+            on_line(line.trim());
+        }
+    }
+    child.wait().map(|s| s.success()).unwrap_or(false)
+}
+
+/// Turn a server image into a desktop, in the background, over SSH.
+#[tauri::command]
+pub fn provision_desktop(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    let rec = store::load(&id).map_err(|e| e.to_string())?;
+    if rec.monitor_port == 0 || !monitor_alive(rec.monitor_port) {
+        return Err("Start the machine first — the desktop is installed from inside it.".into());
+    }
+    let settings = settings::Settings::load();
+    let port = rec.ssh_port;
+    let user = settings.guest_user.clone();
+
+    std::thread::spawn(move || {
+        emit_provision(&app, &id, "running", "Waiting for the machine…");
+
+        // The guest may still be booting when the button is pressed.
+        let mut reachable = false;
+        for _ in 0..60 {
+            if TcpStream::connect(("127.0.0.1", port)).is_ok() {
+                reachable = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_secs(2));
+        }
+        if !reachable {
+            emit_provision(&app, &id, "failed", "The machine did not come online.");
+            return;
+        }
+
+        // Same provisioning the manual spike used, minus the conffile trap:
+        // gdm3 is configured by the package, then autologin is applied.
+        let script = format!(
+            r#"set -e
+export DEBIAN_FRONTEND=noninteractive
+echo "preparing"
+sudo -n dpkg --configure -a || true
+sudo -n apt-get update -y
+echo "installing"
+sudo -n apt-get install -y ubuntu-desktop-minimal
+sudo -n systemctl set-default graphical.target
+sudo -n systemctl enable gdm3
+sudo -n systemctl mask --now systemd-networkd-wait-online.service || true
+conf=/etc/gdm3/custom.conf
+if [ -f "$conf" ]; then
+  sed -i 's/^#\?AutomaticLoginEnable=.*/AutomaticLoginEnable=true/; s/^#\?AutomaticLogin=.*/AutomaticLogin={user}/' "$conf"
+  grep -q '^AutomaticLoginEnable=' "$conf" || sed -i '/^\[daemon\]/a AutomaticLoginEnable=true\nAutomaticLogin={user}' "$conf"
+fi
+sudo -n dconf update || true
+sudo -n systemctl start gdm3 || true
+echo "ANYOS_DESKTOP_DONE"
+"#
+        );
+
+        let ok = ssh_script(port, &user, &script, |line| {
+            let message = if line.starts_with("Unpacking") || line.starts_with("Setting up") {
+                line.chars().take(90).collect::<String>()
+            } else if line.contains("apt-get update") || line == "preparing" {
+                "Updating package lists…".into()
+            } else if line == "installing" {
+                "Downloading the desktop…".into()
+            } else {
+                return;
+            };
+            emit_provision(&app, &id, "running", &message);
+        });
+
+        if ok {
+            emit_provision(
+                &app,
+                &id,
+                "done",
+                "Desktop installed. The machine will show it after a restart.",
+            );
+        } else {
+            emit_provision(&app, &id, "failed", "The desktop install did not finish.");
+        }
+    });
+
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn stop_vm(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    stop_vm_inner(&state, &id).await;
+    Ok(())
+}
+
+async fn stop_vm_inner(state: &AppState, id: &str) {
+    let rec = store::load(id).ok();
+    let monitor_port = rec.as_ref().map(|r| r.monitor_port).unwrap_or(0);
+    let child = state.children.lock().unwrap().remove(id);
+    state.ws_ports.lock().unwrap().remove(id);
+    let _ = tauri::async_runtime::spawn_blocking(move || match child {
+        Some(mut c) => graceful_stop(&mut c, monitor_port),
+        None => stop_orphan(monitor_port),
+    })
+    .await;
+}
+
+#[tauri::command]
+pub async fn delete_vm(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    stop_vm_inner(&state, &id).await;
+    let dir = store::vm_dir(&id);
+    if dir.exists() {
+        std::fs::remove_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}

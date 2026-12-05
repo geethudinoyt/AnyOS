@@ -1,0 +1,217 @@
+﻿import { useState } from "react";
+import { openPath } from "@tauri-apps/plugin-opener";
+import {
+  Play,
+  Square,
+  Trash2,
+  MemoryStick,
+  Cpu,
+  HardDrive,
+  MonitorPlay,
+  MonitorSmartphone,
+  FolderOpen,
+  Loader2,
+  Compass,
+} from "lucide-react";
+import { useStore } from "../lib/store";
+import { api } from "../lib/api";
+import { DistroOrb } from "../components/DistroOrb";
+import type { Vm } from "../types";
+
+export function Library({ onBrowse }: { onBrowse: () => void }) {
+  const vms = useStore((s) => s.vms);
+  const catalog = useStore((s) => s.catalog);
+  const startVm = useStore((s) => s.startVm);
+  const stopVm = useStore((s) => s.stopVm);
+  const deleteVm = useStore((s) => s.deleteVm);
+  const openDisplay = useStore((s) => s.openDisplay);
+  const busy = useStore((s) => s.busy);
+  const provision = useStore((s) => s.provision);
+  const toast = useStore((s) => s.toast);
+  // Deleting a machine throws away a disk, so it takes two clicks. An inline
+  // confirmation keeps the gesture on the card instead of throwing up a dialog.
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [desktopFor, setDesktopFor] = useState<string | null>(null);
+
+  const installDesktop = (id: string) => {
+    api.provisionDesktop(id).catch((e) => toast(String(e), "error"));
+  };
+
+  const accentFor = (vm: Vm) =>
+    catalog.find((c) => c.id === vm.distro_id)?.accent ?? "#8a8a93";
+
+  if (vms.length === 0) {
+    return (
+      <div className="page">
+        <div className="empty">
+          <div className="empty-orb">
+            <MonitorPlay size={36} strokeWidth={1.4} />
+          </div>
+          <h3>No machines yet</h3>
+          <p>
+            Pick a Linux distro and AnyOS downloads it, boots it, and hands you a
+            running desktop. No installers. No config files.
+          </p>
+          <button className="btn primary" onClick={onBrowse}>
+            <Compass size={16} /> Browse distros
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="page fade-in">
+      <div className="page-head">
+        <div>
+          <div className="page-title">Library</div>
+          <div className="page-sub">
+            {vms.length} machine{vms.length === 1 ? "" : "s"} ·{" "}
+            {vms.filter((v) => v.running).length} running
+          </div>
+        </div>
+        <button className="btn" onClick={onBrowse}>
+          <Compass size={15} /> Add a distro
+        </button>
+      </div>
+
+      <div className="vm-grid">
+        {vms.map((vm) => {
+          const accent = accentFor(vm);
+          return (
+            <div className="card vm-card" key={vm.id}>
+              <div
+                className="glow"
+                style={{
+                  background: `radial-gradient(420px 150px at 18% 0%, ${accent}26, transparent 70%)`,
+                }}
+              />
+              <div className="vm-card-body">
+                <div className="vm-top">
+                  <DistroOrb name={vm.distro_name} accent={accent} distroId={vm.distro_id} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="vm-name">{vm.name}</div>
+                    <div className="vm-meta">{vm.distro_name}</div>
+                  </div>
+                  <span className={`status-pill ${vm.running ? "running" : "stopped"}`}>
+                    <span className="dot" />
+                    {vm.running ? "Running" : "Stopped"}
+                  </span>
+                </div>
+                <div className="vm-specs">
+                  <span className="spec">
+                    <MemoryStick size={13} /> {(vm.memory_mb / 1024).toFixed(0)} GB
+                  </span>
+                  <span className="spec">
+                    <Cpu size={13} /> {vm.cpus} vCPU
+                  </span>
+                  <span className="spec">
+                    <HardDrive size={13} /> {vm.disk_gb} GB
+                  </span>
+                </div>
+              </div>
+              <div className="vm-actions">
+                {confirming === vm.id ? (
+                  <>
+                    <span className="confirm-q">
+                      Delete this machine and its {vm.disk_gb} GB disk?
+                    </span>
+                    <div style={{ flex: 1 }} />
+                    <button className="btn sm ghost" onClick={() => setConfirming(null)}>
+                      Cancel
+                    </button>
+                    <button
+                      className="btn sm danger"
+                      onClick={() => {
+                        setConfirming(null);
+                        deleteVm(vm.id);
+                      }}
+                    >
+                      <Trash2 size={13} /> Delete
+                    </button>
+                  </>
+                ) : desktopFor === vm.id ? (
+                  <>
+                    <span className="confirm-q">
+                      Install a GNOME desktop in this machine? About 1.5 GB inside the
+                      guest.
+                    </span>
+                    <div style={{ flex: 1 }} />
+                    <button className="btn sm ghost" onClick={() => setDesktopFor(null)}>
+                      Cancel
+                    </button>
+                    <button
+                      className="btn sm primary"
+                      onClick={() => {
+                        setDesktopFor(null);
+                        installDesktop(vm.id);
+                      }}
+                    >
+                      <MonitorSmartphone size={13} /> Install
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    {vm.running ? (
+                      <button className="btn sm primary" onClick={() => openDisplay(vm.id)}>
+                        <MonitorPlay size={14} /> Open
+                      </button>
+                    ) : (
+                      <button
+                        className="btn sm primary"
+                        disabled={busy[vm.id]}
+                        onClick={() => startVm(vm.id)}
+                      >
+                        <Play size={14} /> Start
+                      </button>
+                    )}
+
+                    {vm.running && provision[vm.id]?.status === "running" ? (
+                      <span className="provision-chip" title={provision[vm.id].message}>
+                        <Loader2 size={12} className="spin" />
+                        {provision[vm.id].message || "Installing…"}
+                      </span>
+                    ) : (
+                      vm.running && (
+                        <button
+                          className="btn sm ghost"
+                          title="Install a GNOME desktop in the guest"
+                          onClick={() => setDesktopFor(vm.id)}
+                        >
+                          <MonitorSmartphone size={13} /> Desktop
+                        </button>
+                      )
+                    )}
+
+                    <div style={{ flex: 1 }} />
+
+                    <button
+                      className="btn sm ghost"
+                      title="Open shared folder on this PC"
+                      onClick={() =>
+                        api
+                          .vmShareDir(vm.id)
+                          .then((p) => openPath(p))
+                          .catch((e) => toast(String(e), "error"))
+                      }
+                    >
+                      <FolderOpen size={14} />
+                    </button>
+                    <button
+                      className="btn sm ghost"
+                      title="Delete"
+                      onClick={() => setConfirming(vm.id)}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+

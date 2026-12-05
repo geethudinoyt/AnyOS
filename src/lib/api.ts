@@ -1,0 +1,23 @@
+import { invoke } from "@tauri-apps/api/core";
+import type { CreateVmRequest, Distro, QemuStatus, Settings, Vm } from "../types";
+
+export const api = {
+  qemuStatus: () => invoke<QemuStatus>("qemu_status"),
+  catalog: () => invoke<Distro[]>("get_catalog"),
+  listVms: () => invoke<Vm[]>("list_vms"),
+  getVm: (id: string) => invoke<Vm>("get_vm", { id }),
+  vmStatus: (id: string) => invoke<Vm>("vm_status", { id }),
+  createVm: (req: CreateVmRequest) => invoke<Vm>("create_vm", { req }),
+  startVm: (id: string) => invoke<Vm>("start_vm", { id }),
+  stopVm: (id: string) => invoke<void>("stop_vm", { id }),
+  deleteVm: (id: string) => invoke<void>("delete_vm", { id }),
+  vncWsPort: (id: string) => invoke<number>("vnc_ws_port", { id }),
+  prepareImage: (url: string, filename: string, sha256: string) =>
+    invoke<string>("prepare_image", { url, filename, sha256 }),
+  getSettings: () => invoke<Settings>("get_settings"),
+  saveSettings: (settings: Settings) => invoke<Settings>("save_settings", { settings }),
+  shareRoot: () => invoke<string>("share_root"),
+  vmShareDir: (id: string) => invoke<string>("vm_share_dir", { id }),
+  dataDir: () => invoke<string>("data_dir"),
+  provisionDesktop: (id: string) => invoke<void>("provision_desktop", { id }),
+};

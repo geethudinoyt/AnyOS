@@ -1,0 +1,70 @@
+export interface Distro {
+  id: string;
+  name: string;
+  version: string;
+  family: string;
+  category: string;
+  kind: string;
+  desktop: string;
+  accent: string;
+  description: string;
+  homepage: string;
+  url: string;
+  filename: string;
+  sha256: string;
+  size_mb: number;
+  memory_mb: number;
+  disk_gb: number;
+  featured: boolean;
+  verified: boolean;
+}
+
+export interface Vm {
+  id: string;
+  name: string;
+  distro_id: string;
+  distro_name: string;
+  memory_mb: number;
+  cpus: number;
+  disk_gb: number;
+  created_at: string;
+  source_kind: string;
+  iso_path: string | null;
+  cloud_image: string | null;
+  seed_path: string | null;
+  vnc_display: number;
+  ssh_port: number;
+  monitor_port: number;
+  running: boolean;
+  ws_port: number | null;
+}
+
+export interface QemuStatus {
+  found: boolean;
+  path: string | null;
+  version: string | null;
+  whpx: boolean;
+  accelerators: string[];
+  qemu_img: string | null;
+}
+
+export interface Settings {
+  guest_user: string;
+  guest_password: string;
+  default_memory_mb: number;
+  default_cpus: number;
+  default_disk_gb: number;
+  share_root: string;
+}
+
+export interface CreateVmRequest {
+  name: string;
+  distro_id: string;
+  distro_name: string;
+  memory_mb: number;
+  cpus: number;
+  disk_gb: number;
+  source_kind: string;
+  iso_path: string | null;
+  cloud_image: string | null;
+}

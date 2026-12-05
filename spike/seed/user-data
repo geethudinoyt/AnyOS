@@ -1,0 +1,20 @@
+#cloud-config
+hostname: anyos
+manage_etc_hosts: true
+users:
+  - name: anyos
+    gecos: AnyOS User
+    groups: [adm, sudo]
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    shell: /bin/bash
+    lock_passwd: false
+    ssh_authorized_keys:
+      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINnOyuj9Nnrni83dz6y6L2fPXLwNoq64KRZepplVS2wy geethu@WIN-6G45KP1MJ10
+ssh_pwauth: true
+chpasswd:
+  expire: false
+  users:
+    - {name: anyos, password: anyos, type: text}
+runcmd:
+  - [ sh, -c, "nohup sh -c 'export DEBIAN_FRONTEND=noninteractive; apt-get update -y && apt-get install -y --no-install-recommends ubuntu-desktop-minimal xserver-xorg-video-qxl' > /var/log/desktop-install.log 2>&1 &" ]
+  - [ sh, -c, "touch /var/lib/anyos-desktop-install-started" ]

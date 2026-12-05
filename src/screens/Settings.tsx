@@ -1,0 +1,272 @@
+import { useEffect, useState } from "react";
+import { openPath } from "@tauri-apps/plugin-opener";
+import {
+  CheckCircle2,
+  XCircle,
+  Cpu,
+  FolderOpen,
+  Save,
+  ShieldCheck,
+  SlidersHorizontal,
+  HardDrive,
+} from "lucide-react";
+import { useStore } from "../lib/store";
+import { api } from "../lib/api";
+import type { Settings as AppSettings } from "../types";
+
+export function Settings() {
+  const qemu = useStore((s) => s.qemu);
+  const toast = useStore((s) => s.toast);
+  const settings = useStore((s) => s.settings);
+  const saveSettings = useStore((s) => s.saveSettings);
+  const vms = useStore((s) => s.vms);
+
+  const [form, setForm] = useState<AppSettings | null>(settings);
+  const [saving, setSaving] = useState(false);
+  const [shareRoot, setShareRoot] = useState("");
+  const [dataDir, setDataDir] = useState("");
+
+  useEffect(() => setForm(settings), [settings]);
+
+  useEffect(() => {
+    api.shareRoot().then(setShareRoot).catch(() => {});
+    api.dataDir().then(setDataDir).catch(() => {});
+  }, []);
+
+  const set = <K extends keyof AppSettings>(key: K, value: AppSettings[K]) =>
+    setForm((f) => (f ? { ...f, [key]: value } : f));
+
+  const dirty = form && settings && JSON.stringify(form) !== JSON.stringify(settings);
+
+  const save = async () => {
+    if (!form) return;
+    setSaving(true);
+    try {
+      await saveSettings(form);
+      toast("Settings saved", "success");
+    } catch (e) {
+      toast(String(e), "error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="page fade-in">
+      <div className="page-head">
+        <div>
+          <div className="page-title">Settings</div>
+          <div className="page-sub">Account, defaults, shared folders and the engine</div>
+        </div>
+      </div>
+
+      {form && (
+        <>
+          <div className="section-label">
+            <ShieldCheck size={13} /> Account inside new machines
+          </div>
+          <div className="card settings-card">
+            <div className="settings-row">
+              <div className="settings-label">
+                <div className="k">Username</div>
+                <div className="s">Created on first boot, with passwordless sudo.</div>
+              </div>
+              <input
+                className="input settings-input"
+                value={form.guest_user}
+                spellCheck={false}
+                onChange={(e) => set("guest_user", e.target.value)}
+              />
+            </div>
+            <div className="settings-row">
+              <div className="settings-label">
+                <div className="k">Password</div>
+                <div className="s">
+                  Used for the console and <code>sudo</code> when a key is not enough.
+                </div>
+              </div>
+              <input
+                className="input settings-input"
+                type="text"
+                value={form.guest_password}
+                spellCheck={false}
+                onChange={(e) => set("guest_password", e.target.value)}
+              />
+            </div>
+            <div className="settings-note">
+              Applies to machines created from now on. Existing machines keep the account
+              they were built with.
+            </div>
+          </div>
+
+          <div className="section-label">
+            <SlidersHorizontal size={13} /> Defaults for new machines
+          </div>
+          <div className="card settings-card">
+            <div className="settings-row">
+              <div className="settings-label">
+                <div className="k">Memory</div>
+                <div className="s">2 GB runs a desktop; 8–16 GB for CAD and compilers.</div>
+              </div>
+              <div className="settings-control">
+                <input
+                  className="range"
+                  type="range"
+                  min={1024}
+                  max={32768}
+                  step={1024}
+                  value={form.default_memory_mb}
+                  onChange={(e) => set("default_memory_mb", Number(e.target.value))}
+                />
+                <span className="range-value">{Math.round(form.default_memory_mb / 1024)} GB</span>
+              </div>
+            </div>
+            <div className="settings-row">
+              <div className="settings-label">
+                <div className="k">Processors</div>
+                <div className="s">More vCPUs help software rendering and builds.</div>
+              </div>
+              <div className="settings-control">
+                <input
+                  className="range"
+                  type="range"
+                  min={1}
+                  max={16}
+                  step={1}
+                  value={form.default_cpus}
+                  onChange={(e) => set("default_cpus", Number(e.target.value))}
+                />
+                <span className="range-value">{form.default_cpus} vCPU</span>
+              </div>
+            </div>
+            <div className="settings-row">
+              <div className="settings-label">
+                <div className="k">Disk</div>
+                <div className="s">Grows as it fills; the file stays small until used.</div>
+              </div>
+              <div className="settings-control">
+                <input
+                  className="range"
+                  type="range"
+                  min={8}
+                  max={200}
+                  step={2}
+                  value={form.default_disk_gb}
+                  onChange={(e) => set("default_disk_gb", Number(e.target.value))}
+                />
+                <span className="range-value">{form.default_disk_gb} GB</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="section-label">
+            <FolderOpen size={13} /> Shared folders
+          </div>
+          <div className="card settings-card">
+            <div className="settings-row">
+              <div className="settings-label">
+                <div className="k">Folder on this PC</div>
+                <div className="s">
+                  Every machine gets a folder here, mounted inside the guest as{" "}
+                  <code>/mnt/anyos</code> and <code>~/AnyOS</code>. Save there and the
+                  files are on Windows too.
+                </div>
+              </div>
+              <button className="btn sm" onClick={() => openPath(shareRoot).catch(() => {})}>
+                <FolderOpen size={14} /> Open
+              </button>
+            </div>
+            <div className="path-line" title={shareRoot}>
+              {shareRoot || "—"}
+            </div>
+            {vms.length > 0 && (
+              <div className="share-list">
+                {vms.map((vm) => (
+                  <button
+                    key={vm.id}
+                    className="share-chip"
+                    onClick={() =>
+                      api
+                        .vmShareDir(vm.id)
+                        .then((p) => openPath(p))
+                        .catch(() => {})
+                    }
+                    title="Open this machine's shared folder"
+                  >
+                    <FolderOpen size={13} /> {vm.name}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="section-label">
+            <Cpu size={13} /> Engine
+          </div>
+          <div className="card settings-card">
+            <div className="settings-row" style={{ paddingTop: 0 }}>
+              <div className="settings-label">
+                <div className="k">QEMU</div>
+                <div className="s">{qemu?.version ?? "Not detected"}</div>
+              </div>
+              {qemu?.found ? (
+                <span className="status-pill running">
+                  <CheckCircle2 size={13} /> Ready
+                </span>
+              ) : (
+                <span
+                  className="status-pill"
+                  style={{ color: "var(--red)", background: "rgba(248,113,113,.1)" }}
+                >
+                  <XCircle size={13} /> Missing
+                </span>
+              )}
+            </div>
+            <div className="mini-facts">
+              <div>
+                <span>Acceleration</span>
+                <b>{qemu?.whpx ? "WHPX (hardware)" : "TCG (software)"}</b>
+              </div>
+              <div>
+                <span>Accelerators</span>
+                <b>{(qemu?.accelerators ?? []).join(", ") || "—"}</b>
+              </div>
+              <div>
+                <span>Rendering</span>
+                <b>virtio · software 3D</b>
+              </div>
+            </div>
+            <div className="path-line" title={qemu?.path ?? ""}>
+              {qemu?.path ?? "QEMU not found"}
+            </div>
+          </div>
+
+          <div className="section-label">
+            <HardDrive size={13} /> Storage
+          </div>
+          <div className="card settings-card">
+            <div className="settings-row">
+              <div className="settings-label">
+                <div className="k">Machine data</div>
+                <div className="s">Disks, cloud-init seeds, keys and machine config.</div>
+              </div>
+              <button className="btn sm" onClick={() => openPath(dataDir).catch(() => {})}>
+                <FolderOpen size={14} /> Open
+              </button>
+            </div>
+            <div className="path-line" title={dataDir}>
+              {dataDir || "—"}
+            </div>
+          </div>
+
+          <div className="settings-save">
+            <button className="btn primary" onClick={save} disabled={!dirty || saving}>
+              <Save size={15} /> {saving ? "Saving…" : dirty ? "Save changes" : "Saved"}
+            </button>
+            <span className="version">AnyOS 0.1.0</span>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

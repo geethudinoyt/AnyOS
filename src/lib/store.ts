@@ -1,0 +1,153 @@
+﻿import { create } from "zustand";
+import { listen } from "@tauri-apps/api/event";
+import { api } from "./api";
+import type { Distro, QemuStatus, Settings, Vm } from "../types";
+
+export interface Toast {
+  id: number;
+  msg: string;
+  kind: "info" | "error" | "success";
+}
+
+interface DownloadState {
+  downloaded: number;
+  total: number;
+}
+
+interface Store {
+  vms: Vm[];
+  catalog: Distro[];
+  qemu: QemuStatus | null;
+  settings: Settings | null;
+  ready: boolean;
+  displayVm: string | null;
+  downloads: Record<string, DownloadState>;
+  toasts: Toast[];
+  busy: Record<string, boolean>;
+  provision: Record<string, { status: "running" | "done" | "failed"; message: string }>;
+
+  init: () => Promise<void>;
+  refreshVms: () => Promise<void>;
+  saveSettings: (s: Settings) => Promise<void>;
+  openDisplay: (id: string) => void;
+  closeDisplay: () => void;
+  toast: (msg: string, kind?: Toast["kind"]) => void;
+  dismissToast: (id: number) => void;
+  startVm: (id: string) => Promise<void>;
+  stopVm: (id: string) => Promise<void>;
+  deleteVm: (id: string) => Promise<void>;
+  prepare: (d: Distro) => Promise<string>;
+}
+
+let toastId = 1;
+
+export const useStore = create<Store>((set, get) => ({
+  vms: [],
+  catalog: [],
+  qemu: null,
+  settings: null,
+  ready: false,
+  displayVm: null,
+  downloads: {},
+  toasts: [],
+  busy: {},
+  provision: {},
+
+  init: async () => {
+    const [qemu, catalog, vms, settings] = await Promise.all([
+      api.qemuStatus().catch(() => null),
+      api.catalog().catch(() => [] as Distro[]),
+      api.listVms().catch(() => [] as Vm[]),
+      api.getSettings().catch(() => null),
+    ]);
+    set({ qemu, catalog, vms, settings, ready: true });
+
+    await listen<{ filename: string; downloaded: number; total: number }>(
+      "anyos://download",
+      (e) => {
+        set((s) => ({
+          downloads: { ...s.downloads, [e.payload.filename]: e.payload },
+        }));
+      }
+    );
+
+    // Desktop installs run inside the guest; the backend streams progress.
+    await listen<{ id: string; status: "running" | "done" | "failed"; message: string }>(
+      "anyos://provision",
+      (e) => {
+        const { id, status, message } = e.payload;
+        set((s) => ({ provision: { ...s.provision, [id]: { status, message } } }));
+        if (status === "done") get().toast("Desktop installed", "success");
+        if (status === "failed") get().toast(message || "Desktop install failed", "error");
+      }
+    );
+  },
+
+  refreshVms: async () => {
+    const vms = await api.listVms().catch(() => get().vms);
+    set({ vms });
+  },
+
+  saveSettings: async (next) => {
+    const saved = await api.saveSettings(next);
+    set({ settings: saved });
+  },
+
+  openDisplay: (id) => set({ displayVm: id }),
+  closeDisplay: () => set({ displayVm: null }),
+
+  toast: (msg, kind = "info") => {
+    const id = toastId++;
+    set((s) => ({ toasts: [...s.toasts, { id, msg, kind }] }));
+    setTimeout(() => get().dismissToast(id), 5200);
+  },
+  dismissToast: (id) =>
+    set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
+
+  startVm: async (id) => {
+    set((s) => ({ busy: { ...s.busy, [id]: true } }));
+    try {
+      await api.startVm(id);
+      await get().refreshVms();
+      set({ displayVm: id });
+    } catch (e) {
+      get().toast(String(e), "error");
+    } finally {
+      set((s) => ({ busy: { ...s.busy, [id]: false } }));
+    }
+  },
+
+  stopVm: async (id) => {
+    set((s) => ({ busy: { ...s.busy, [id]: true } }));
+    try {
+      await api.stopVm(id);
+      await get().refreshVms();
+      if (get().displayVm === id) set({ displayVm: null });
+      get().toast("Virtual machine stopped", "success");
+    } catch (e) {
+      get().toast(String(e), "error");
+    } finally {
+      set((s) => ({ busy: { ...s.busy, [id]: false } }));
+    }
+  },
+
+  deleteVm: async (id) => {
+    try {
+      await api.deleteVm(id);
+      if (get().displayVm === id) set({ displayVm: null });
+      await get().refreshVms();
+      get().toast("Virtual machine deleted", "success");
+    } catch (e) {
+      get().toast(String(e), "error");
+    }
+  },
+
+  prepare: async (d) => {
+    set((s) => ({
+      downloads: { ...s.downloads, [d.filename]: { downloaded: 0, total: 0 } },
+    }));
+    const path = await api.prepareImage(d.url, d.filename, d.sha256);
+    return path;
+  },
+}));
+
