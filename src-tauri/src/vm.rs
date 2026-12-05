@@ -843,11 +843,23 @@ fn run_profile(app: &tauri::AppHandle, id: &str, port: u16, user: &str, profile:
     };
     emit_provision(app, id, "running", "Installing your starter kit…");
 
-    let ok = ssh_script(port, user, &script, |line| {
-        if line.starts_with("Setting up") || line.starts_with("Preparing") {
-            emit_provision(app, id, "running", &line.chars().take(90).collect::<String>());
+    // sshd can accept the port before it accepts the key (cloud-init restarts
+    // it on first boot), so a single attempt is not enough.
+    let mut ok = false;
+    for attempt in 0..10 {
+        ok = ssh_script(port, user, &script, |line| {
+            if line.starts_with("Setting up") || line.starts_with("Preparing") {
+                emit_provision(app, id, "running", &line.chars().take(90).collect::<String>());
+            }
+        });
+        if ok {
+            break;
         }
-    });
+        if attempt == 0 {
+            emit_provision(app, id, "running", "Waiting for the machine to settle…");
+        }
+        std::thread::sleep(std::time::Duration::from_secs(6));
+    }
 
     if ok {
         if let Ok(mut rec) = store::load(id) {

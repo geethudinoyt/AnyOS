@@ -53,7 +53,7 @@ Everything you need for a first course is installed.
 - The Linux command line (free book): https://linuxcommand.org/tlcl.php
 - Python tutorial: https://docs.python.org/3/tutorial/
 
-Put your work in this AnyOS folder and it appears on your Windows desktop.
+Press the down-arrow on the machine card to bring this folder to Windows.
 "#,
     },
     Kit {
@@ -78,7 +78,7 @@ node -e "require('express') && console.log('express ready')"
 - Node.js learn: https://nodejs.org/en/learn
 - Frontend practice: https://frontendmasters.com/learn/
 
-Put your project in this AnyOS folder and it appears on your Windows desktop.
+Press the down-arrow on the machine card to bring this folder to Windows.
 "#,
     },
     Kit {
@@ -147,7 +147,7 @@ Then open http://127.0.0.1:8888 from inside the machine's browser.
 - Kaggle learn: https://www.kaggle.com/learn
 - Python data science handbook: https://jakevdp.github.io/PythonDataScienceHandbook/
 
-Put notebooks in this AnyOS folder and they appear on your Windows desktop.
+Press the down-arrow on the machine card to bring this folder to Windows.
 "#,
     },
 ];
