@@ -1,4 +1,4 @@
-﻿import { squareLogo } from "../lib/media";
+import { squareLogo } from "../lib/media";
 
 /**
  * The distro's real logo when we have one, a brand-coloured letter when we

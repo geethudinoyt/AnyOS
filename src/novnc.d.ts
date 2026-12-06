@@ -6,6 +6,8 @@ declare module "@novnc/novnc" {
     viewOnly: boolean;
     clipViewport: boolean;
     background: string;
+    compressionLevel: number;
+    qualityLevel: number;
     focus(): void;
     sendCtrlAltDel(): void;
     clipboardPasteFrom(text: string): void;

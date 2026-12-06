@@ -1,4 +1,4 @@
-﻿use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 /// Everything the app remembers between launches that is not machine-specific.
@@ -13,6 +13,13 @@ pub struct Settings {
     pub default_disk_gb: u32,
     /// Where shared folders live. Empty means "Documents\AnyOS".
     pub share_root: String,
+    /// Open a machine's display fullscreen, the way a PC boots to its desktop.
+    #[serde(default = "default_fullscreen")]
+    pub fullscreen_on_open: bool,
+}
+
+fn default_fullscreen() -> bool {
+    true
 }
 
 impl Default for Settings {
@@ -24,6 +31,7 @@ impl Default for Settings {
             default_cpus: 4,
             default_disk_gb: 20,
             share_root: String::new(),
+            fullscreen_on_open: true,
         }
     }
 }

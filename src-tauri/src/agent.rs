@@ -1,7 +1,27 @@
-﻿use crate::store;
+use crate::store;
 use serde::Serialize;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
+
+/// Which machines already have a sync loop. Self-healing can ask for a
+/// reinstall while a loop is running; two loops would fight over the same
+/// files, so the second one exits immediately.
+fn sync_slots() -> &'static Mutex<HashSet<String>> {
+    static SLOTS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    SLOTS.get_or_init(Default::default)
+}
+
+struct SyncSlot(String);
+
+impl Drop for SyncSlot {
+    fn drop(&mut self) {
+        if let Ok(mut slots) = sync_slots().lock() {
+            slots.remove(&self.0);
+        }
+    }
+}
 
 const AGENT_SRC: &str = include_str!("../agent/anyos-agent.py");
 // Note: the agent source is embedded at compile time, so editing the Python
@@ -61,6 +81,35 @@ sudo -n tee /etc/systemd/system/anyos-agent.service >/dev/null <<'ANYOS_AGENT_UN
 ANYOS_AGENT_UNIT_EOF
 sudo -n systemctl daemon-reload
 sudo -n systemctl enable anyos-agent >/dev/null 2>&1 || true
+# Tuning is re-applied on every boot, so machines created before a change get
+# it too instead of only the ones built after it.
+sudo -n tee /etc/sysctl.d/90-anyos-performance.conf >/dev/null <<'ANYOS_SYSCTL_EOF'
+vm.swappiness=10
+vm.dirty_background_bytes=67108864
+vm.dirty_bytes=536870912
+vm.max_map_count=1048576
+fs.inotify.max_user_watches=524288
+fs.inotify.max_user_instances=2048
+ANYOS_SYSCTL_EOF
+sudo -n sysctl -q -p /etc/sysctl.d/90-anyos-performance.conf >/dev/null 2>&1 || true
+sudo -n mkdir -p /var/tmp/anyos-shader-cache /etc/environment.d /etc/dconf/db/local.d
+sudo -n chmod 1777 /var/tmp/anyos-shader-cache
+printf 'LP_NUM_THREADS=%s\nMESA_GLTHREAD=true\nMESA_SHADER_CACHE_DIR=/var/tmp/anyos-shader-cache\nMESA_SHADER_CACHE_MAX_SIZE=2G\n' "$(nproc)" | sudo -n tee /etc/environment.d/90-anyos-performance.conf >/dev/null
+# Cheap compositor: every frame the shell draws is software-rendered until a
+# GPU presenter exists, so drop animation work rather than the frame rate.
+sudo -n tee /etc/dconf/db/local.d/00-anyos-performance >/dev/null <<'ANYOS_DCONF_EOF'
+[org/gnome/desktop/interface]
+enable-animations=false
+ANYOS_DCONF_EOF
+sudo -n dconf update >/dev/null 2>&1 || true
+for q in /sys/block/vd*/queue/scheduler /sys/block/vd*/queue/nr_requests /sys/block/vd*/queue/read_ahead_kb; do
+  [ -w "$q" ] || continue
+  case "$q" in
+    *scheduler) echo none ;;
+    *nr_requests) echo 1024 ;;
+    *) echo 512 ;;
+  esac | sudo -n tee "$q" >/dev/null 2>&1 || true
+done
 sudo -n systemctl restart anyos-agent
 for i in 1 2 3 4 5 6 7 8 9 10; do
   if curl -fsS -H "Authorization: Bearer {token}" http://127.0.0.1:7788/health >/dev/null 2>&1; then
@@ -203,12 +252,21 @@ fn local_manifest(root: &Path) -> Vec<Entry> {
 /// Polling a manifest is deliberate: it needs no inotify plumbing, survives a
 /// guest reboot, and the folder is small enough that a 3 s cadence is free.
 pub async fn sync_loop(
+    id: String,
     agent_port: u16,
     token: String,
     host_dir: PathBuf,
     monitor_port: u16,
     state_path: PathBuf,
 ) {
+    if !sync_slots()
+        .lock()
+        .map(|mut s| s.insert(id.clone()))
+        .unwrap_or(false)
+    {
+        return;
+    }
+    let _slot = SyncSlot(id);
     let http = client();
     let base = format!("http://127.0.0.1:{agent_port}");
     let mut last_error = false;
@@ -382,6 +440,42 @@ pub async fn agent_notices(id: String) -> Result<Option<AgentNotices>, String> {
         return Ok(None);
     }
     Ok(notices(rec.agent_port, &rec.agent_token).await)
+}
+
+/// Re-install the agent and restart the folder sync. Used by the app to
+/// self-heal a machine whose agent stopped answering.
+#[tauri::command]
+pub fn agent_reinstall(id: String) -> Result<(), String> {
+    let rec = store::load(&id).map_err(|e| e.to_string())?;
+    if rec.monitor_port == 0 || !crate::vm::monitor_alive(rec.monitor_port) {
+        return Err("machine is not running".into());
+    }
+    if rec.agent_token.is_empty() || rec.agent_port == 0 {
+        return Err("machine has no agent yet".into());
+    }
+    let settings = crate::settings::Settings::load();
+    let ssh = rec.ssh_port;
+    let user = settings.guest_user.clone();
+    let token = rec.agent_token.clone();
+    let agent_port = rec.agent_port;
+    let monitor = rec.monitor_port;
+    let host_dir = settings.share_dir_for(&rec.name);
+    let state_path = store::vm_dir(&id).join("sync-state.json");
+
+    std::thread::spawn(move || {
+        if crate::vm::ensure_share_pub(ssh, &user) {
+            let _ = install(ssh, &user, &token);
+        }
+        tauri::async_runtime::spawn(sync_loop(
+            id,
+            agent_port,
+            token,
+            host_dir,
+            monitor,
+            state_path,
+        ));
+    });
+    Ok(())
 }
 
 #[tauri::command]

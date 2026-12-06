@@ -18,9 +18,86 @@ pub fn hidden_command(program: &PathBuf) -> Command {
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        // BELOW_NORMAL_PRIORITY_CLASS for the helpers (qemu-img, ssh), which
+        // never matter for frame rate.
+        cmd.creation_flags(0x0800_0000 | 0x0000_4000); // CREATE_NO_WINDOW | BELOW_NORMAL
     }
     cmd
+}
+
+/// Run the emulator itself a notch above normal. Rendering and compilation
+/// inside the machine are the only things on this PC that benefit from beating
+/// Explorer's background work to the scheduler; a full HIGH_PRIORITY would
+/// starve the UI thread of the app that displays it.
+#[cfg(target_os = "windows")]
+pub fn raise_priority(child: &std::process::Child) {
+    use std::os::windows::io::AsRawHandle;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn SetPriorityClass(handle: *mut core::ffi::c_void, class: u32) -> i32;
+    }
+    const ABOVE_NORMAL_PRIORITY_CLASS: u32 = 0x0000_8000;
+    let handle = child.as_raw_handle() as *mut core::ffi::c_void;
+    unsafe {
+        SetPriorityClass(handle, ABOVE_NORMAL_PRIORITY_CLASS);
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn raise_priority(_child: &std::process::Child) {}
+
+/// Host shape, so the create dialog can offer presets that actually fit
+/// instead of letting someone pick 12 GB on an 8 GB laptop.
+#[derive(Serialize, Clone, Default)]
+pub struct HostCapacity {
+    pub cpus: u32,
+    pub memory_mb: u64,
+}
+
+#[cfg(target_os = "windows")]
+fn total_memory_mb() -> u64 {
+    #[repr(C)]
+    #[derive(Default)]
+    struct MemoryStatusEx {
+        length: u32,
+        memory_load: u32,
+        total_phys: u64,
+        avail_phys: u64,
+        total_page_file: u64,
+        avail_page_file: u64,
+        total_virtual: u64,
+        avail_virtual: u64,
+        avail_extended_virtual: u64,
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GlobalMemoryStatusEx(buffer: *mut MemoryStatusEx) -> i32;
+    }
+    let mut status = MemoryStatusEx {
+        length: std::mem::size_of::<MemoryStatusEx>() as u32,
+        ..Default::default()
+    };
+    let ok = unsafe { GlobalMemoryStatusEx(&mut status) };
+    if ok == 0 {
+        8192
+    } else {
+        status.total_phys / (1024 * 1024)
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn total_memory_mb() -> u64 {
+    8192
+}
+
+#[tauri::command]
+pub fn host_capacity() -> HostCapacity {
+    HostCapacity {
+        cpus: std::thread::available_parallelism()
+            .map(|n| n.get() as u32)
+            .unwrap_or(4),
+        memory_mb: total_memory_mb(),
+    }
 }
 
 pub fn find_qemu() -> Option<PathBuf> {

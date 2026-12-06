@@ -66,6 +66,11 @@ export interface AgentHealth {
   disk_free: number;
 }
 
+export interface HostCapacity {
+  cpus: number;
+  memory_mb: number;
+}
+
 export interface AgentNotices {
   reboot_required: boolean;
   updates: number;
@@ -86,6 +91,7 @@ export interface Settings {
   default_cpus: number;
   default_disk_gb: number;
   share_root: string;
+  fullscreen_on_open: boolean;
 }
 
 export interface CreateVmRequest {

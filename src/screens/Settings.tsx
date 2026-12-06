@@ -211,6 +211,21 @@ export function Settings() {
                 <span className="range-value">{form.default_disk_gb} GB</span>
               </div>
             </div>
+            <div className="settings-row">
+              <div className="settings-label">
+                <div className="k">Fullscreen</div>
+                <div className="s">
+                  Entering a desktop takes the whole screen. Escape or the back arrow
+                  returns to AnyOS.
+                </div>
+              </div>
+              <input
+                className="settings-check"
+                type="checkbox"
+                checked={form.fullscreen_on_open}
+                onChange={(e) => set("fullscreen_on_open", e.target.checked)}
+              />
+            </div>
           </div>
 
           <div className="section-label">

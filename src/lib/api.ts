@@ -5,6 +5,7 @@ import type {
   CreateVmRequest,
   Distro,
   DistroProfile,
+  HostCapacity,
   QemuStatus,
   Settings,
   Vm,
@@ -12,12 +13,14 @@ import type {
 
 export const api = {
   qemuStatus: () => invoke<QemuStatus>("qemu_status"),
+  hostCapacity: () => invoke<HostCapacity>("host_capacity"),
   catalog: () => invoke<Distro[]>("get_catalog"),
   listVms: () => invoke<Vm[]>("list_vms"),
   getVm: (id: string) => invoke<Vm>("get_vm", { id }),
   vmStatus: (id: string) => invoke<Vm>("vm_status", { id }),
   createVm: (req: CreateVmRequest) => invoke<Vm>("create_vm", { req }),
-  startVm: (id: string) => invoke<Vm>("start_vm", { id }),
+  startVm: (id: string, width?: number, height?: number) =>
+    invoke<Vm>("start_vm", { id, width, height }),
   stopVm: (id: string) => invoke<void>("stop_vm", { id }),
   deleteVm: (id: string) => invoke<void>("delete_vm", { id }),
   vncWsPort: (id: string) => invoke<number>("vnc_ws_port", { id }),
@@ -35,6 +38,7 @@ export const api = {
   resumeVm: (id: string) => invoke<void>("resume_vm", { id }),
   agentHealth: (id: string) => invoke<AgentHealth | null>("agent_health", { id }),
   agentNotices: (id: string) => invoke<AgentNotices | null>("agent_notices", { id }),
+  agentReinstall: (id: string) => invoke<void>("agent_reinstall", { id }),
   profiles: () => invoke<DistroProfile[]>("get_profiles"),
   addCustomDistro: (distro: Distro) =>
     invoke<Distro>("add_custom_distro", { distro }),

@@ -473,3 +473,33 @@ deletions only run when both manifests are non-empty, only for paths recorded in
 a per-machine `sync-state.json`, and only while the surviving copy is unchanged
 (same size, not newer than last sync). An edited file that is then deleted is
 treated as an edit and restored, not destroyed.
+
+## 12. Making software rendering carry heavy 3D
+
+`llvmpipe` is the renderer until a GL presenter exists, so the job is to stop
+paying for things that do not have to cost anything.
+
+| Knob | Effect | Evidence |
+|---|---|---|
+| `-smp N,sockets=1,cores=N,threads=1` | one socket, real cores | `lscpu`: `Socket(s): 1`, `Core(s) per socket: 4` |
+| `-accel whpx,kernel-irqchip=on` | interrupts stay in the kernel | boots; VNC, net, agent all live |
+| `hv-time,hv-vapic,hv-relaxed,hv-spinlocks=0x1fff` | paravirtual clocks and locks | guest clocksource becomes `hyperv_clocksource_tsc_page` |
+| QEMU at `ABOVE_NORMAL_PRIORITY_CLASS` | the renderer beats Explorer to the scheduler | `Get-Process`: `priority=AboveNormal` |
+| `LP_NUM_THREADS`, `MESA_GLTHREAD`, `MESA_SHADER_CACHE_DIR` | every core, threaded GL, no shader recompile | `/etc/environment.d/90-anyos-performance.conf` |
+| `cache=writeback,discard=unmap,detect-zeroes=unmap` | batched writes, space returned | guest `fstrim` frees host space |
+| scheduler `none`, `vm.max_map_count=1048576` | no seek penalty, big files map | `/sys/block/vda/queue/scheduler` = `[none]` |
+
+Two traps:
+
+**Hidden command flags are not free.** `creation_flags(CREATE_NO_WINDOW |
+BELOW_NORMAL_PRIORITY_CLASS)` applies to *every* helper, including the emulator,
+because they share one launcher. The emulator is raised after spawn with
+`SetPriorityClass`, which overrides the creation flag; helpers stay quiet.
+
+**EDID time is boot time.** `xres`/`yres` are fixed when QEMU starts, so the
+screen shape has to travel with `start_vm`. The frontend sends
+`screen.width/height` in CSS pixels (that is what noVNC draws into), Rust rounds
+to a multiple of 8, and the guest picks it as the preferred mode. On this
+1706x1066 screen the guest now advertises `1704x1064` first and fills the screen
+with no letterbox. A machine that has already saved a `monitors.xml` keeps its
+old mode; new machines get the correct one, which is the right trade.

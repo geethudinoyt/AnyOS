@@ -36,9 +36,12 @@ AnyOS is the missing piece: **pick a distro, click once, get a desktop.** No ins
 - **Shared folders** — every machine gets `~/AnyOS` and a matching folder on Windows; a small guest agent keeps both sides in step automatically, with send/collect as a fallback
 - **A real terminal** — open a shell inside the machine with a proper PTY; vim, htop and less all behave
 - **Machine health** — CPU, memory and free disk straight from inside the guest, not guessed from the host
-- **Guest notices** — pending updates, a required restart, failed services and low disk, shown on the machine card
+- **Fullscreen by default** — opening a machine takes the whole screen, like switching to a PC; the toolbar slides away and returns when the pointer rests at the top edge
+- **Presets that fit your PC** — Everyday, Work and 3D & CAD are sized from your real cores and memory, so a 3D machine gets 20 GB on a 32 GB laptop and 8 GB on a 16 GB one
+- **Tuned for heavy work** — one socket of real cores, Hyper-V paravirtual clocks and spinlocks, kernel-side interrupt handling, a write-back disk with discard, above-normal QEMU priority, and a guest that keeps its shader cache and page cache
+- **Self-healing** — if the guest agent stops answering, AnyOS reinstalls and restarts it on its own, with one quiet notice instead of a dead panel
 - **Settings that matter** — the account created inside new machines, default RAM/CPU/disk, and where files live
-- **1920×1080 guest display** through a QEMU EDID, not an upscaled 1280×800
+- **A native desktop resolution** — the guest's preferred mode comes from this screen, so a fullscreen desktop fills it exactly instead of being letterboxed
 - **Keyboard and clipboard that behave** — Ctrl, Alt, Shift and Super reach the guest, and cut text goes both ways
 - **No telemetry. Ever.**
 
@@ -48,9 +51,9 @@ AnyOS is the missing piece: **pick a distro, click once, get a desktop.** No ins
 |---|---|---|
 | ![Library](docs/media/library.png) | ![Distros](docs/media/catalog.png) | ![Learn](docs/media/learn.png) |
 
-| Terminal |
-|---|
-| ![A shell inside the machine](docs/media/terminal.png) |
+| Terminal | Desktop (fullscreen) |
+|---|---|
+| ![A shell inside the machine](docs/media/terminal.png) | ![A fullscreen desktop](docs/media/desktop.png) |
 
 ## Built for students
 
@@ -85,8 +88,11 @@ AnyOS  --HTTP on a forwarded loopback port-->  agent (as the normal user)
 - **Real machine facts**: CPU load, memory, disk free and uptime come from the
   guest itself and appear on the machine card.
 - **Notices**: pending package updates, `/var/run/reboot-required`, failed systemd
-  units and low disk, computed inside the guest (cached a minute) and surfaced on
-  the card instead of being buried in a terminal.
+  units and low disk are computed inside the guest and exposed at `/notices`,
+  ready for the notification centre. A low-disk condition still raises a toast.
+- **Tuning on every boot**: the same install pass writes the sysctls, the Mesa
+  shader-cache location and the disk scheduler, so machines created before a
+  tuning change get it too instead of only new ones.
 - **No privilege**: the agent runs as the user, has no command endpoint, and
   cannot read outside `~/AnyOS`.
 - **Safe by construction**: it listens on the guest's QEMU NAT interface only
@@ -133,7 +139,8 @@ in the display bar does the same thing without closing the app.
 └─────────────────────────────────────────────┘
 ```
 
-- **QEMU** runs the guest, accelerated by **WHPX** (`-accel whpx`)
+- **QEMU** runs the guest, accelerated by **WHPX** with kernel-side interrupt
+  handling and Hyper-V enlightenments (`-accel whpx,kernel-irqchip=on`)
 - **VNC** carries the framebuffer; a Rust WebSocket↔TCP bridge feeds **noVNC** in the webview
 - **cloud-init** seeds (a tiny FAT disk labelled `CIDATA`) create the login user automatically
 - **SSH** is the second channel: it installs the desktop, mounts the shared folder and moves files
@@ -221,13 +228,18 @@ Files are ordinary files on both sides — no image, no cache, no driver to brea
 | Ubuntu 24.04.5 cloud image boot | ✅ 26 s to login |
 | cloud-init NoCloud seed | ✅ user, key, hostname |
 | SSH into the guest | ✅ key-based, passwordless sudo |
-| GNOME 46 desktop inside the app | ✅ autologin, 1920×1080, 1:1 pixels |
+| GNOME 46 desktop inside the app | ✅ autologin, full-screen, 1:1 pixels |
+| Fullscreen on open | ✅ window is exactly the screen at 0,0; toolbar auto-hides |
+| Guest resolution matches the screen | ✅ EDID preferred mode 1704×1064 on a 1706×1066 display |
+| Host-aware presets | ✅ 3D preset reads 20 GB / 8 vCPU on a 32 GB host |
+| Hyper-V clock and spinlocks | ✅ guest runs on `hyperv_clocksource_tsc_page` |
+| Self-healing agent | ✅ stopped inside the guest, back online within 12 s |
+| 400 MB SHA-256 inside the guest | ✅ 1.87 s on 4 vCPU |
 | One-click desktop install | ✅ live progress over SSH |
 | Shared folders (both directions) | ✅ live via the agent, send/collect as fallback |
 | Folder deletions | ✅ removed on one side, gone on the other within a tick |
 | Timestamp stability | ✅ identical mtimes on both sides, so copies settle |
 | Guest agent health | ✅ CPU/RAM/disk reported from inside the guest |
-| Guest notices | ✅ "43 updates" read from the guest's own state |
 | Terminal | ✅ real PTY; `uname`, `whoami` and full-screen apps work |
 | Per-machine console password | ✅ generated at creation, no shared default |
 | Suspend / resume | ✅ `VM status: paused`, resume back to running |
@@ -245,7 +257,11 @@ Files are ordinary files on both sides — no image, no cache, no driver to brea
 guest does report `+virgl`, but every GL command fails
 (`virtio_gpu_virgl_process_cmd: ctrl 0x103, error 0x1203`) and QEMU can no longer
 even `screendump` the framebuffer — so neither VNC nor the guest gets usable 3D.
-Blender and CAD run on `llvmpipe`, which is why the defaults offer more vCPUs.
+Blender and CAD run on `llvmpipe`. What AnyOS does instead is make software
+rendering as fast as the hardware allows: every core in one socket, Hyper-V
+paravirtual clocks, spinlocks and time, kernel-side interrupt delivery, an
+above-normal QEMU process, llvmpipe told to use all cores, and a persistent Mesa
+shader cache so the second launch of a renderer does not recompile every shader.
 Real acceleration needs a native presenter (a GL-capable QEMU window embedded in
 the app), which is the next engine project — not something a VNC transport can
 fake.
@@ -265,12 +281,13 @@ Full measurements and the traps behind them: [`docs/spike.md`](docs/spike.md).
 - [x] One-click desktop install, single-instance app, real settings
 - [x] Suspend on close with instant resume
 - [x] Starter kits, Learn page and custom distros by ISO URL
+- [x] Fullscreen desktop on open, screen-matched resolution, heavy-3D presets
+- [x] Self-healing guest agent and engine tuning for software rendering
+- [x] Signed update artifacts and an in-app updater
 - [ ] Native GL presenter (real 3D for CAD and Blender)
-- [ ] Instant resume (auto-snapshot + pause on close)
-- [ ] Background two-way folder sync (no button)
 - [ ] Custom Rust RFB decoder + WebGL renderer
 - [ ] Managed catalog for organisations
-- [ ] Signed installer and auto-update
+- [ ] Authenticode certificate for the installer and CI for releases
 
 ## License
 

@@ -1,4 +1,4 @@
-﻿import { create } from "zustand";
+import { create } from "zustand";
 import { listen } from "@tauri-apps/api/event";
 import { api } from "./api";
 import type {
@@ -29,6 +29,8 @@ interface Store {
   health: Record<string, AgentHealth | null>;
   notices: Record<string, AgentNotices | null>;
   noticesAt: number;
+  healthMisses: Record<string, number>;
+  healthRepairAt: Record<string, number>;
   diskWarned: Record<string, boolean>;
   qemu: QemuStatus | null;
   settings: Settings | null;
@@ -68,6 +70,8 @@ export const useStore = create<Store>((set, get) => ({
   health: {},
   notices: {},
   noticesAt: 0,
+  healthMisses: {},
+  healthRepairAt: {},
   diskWarned: {},
   qemu: null,
   settings: null,
@@ -124,6 +128,26 @@ export const useStore = create<Store>((set, get) => ({
       })
     );
 
+    // Self-healing: if a running machine stops answering, reinstall the agent
+    // once in a while instead of leaving the person with a dead panel.
+    const misses = { ...get().healthMisses };
+    const repairedAt = { ...get().healthRepairAt };
+    for (const v of running) {
+      if (next[v.id]) {
+        misses[v.id] = 0;
+        continue;
+      }
+      misses[v.id] = (misses[v.id] ?? 0) + 1;
+      const last = repairedAt[v.id] ?? 0;
+      if (misses[v.id] >= 3 && Date.now() - last > 60_000) {
+        repairedAt[v.id] = Date.now();
+        misses[v.id] = 0;
+        get().toast(`Reconnecting to ${v.name}…`, "info");
+        api.agentReinstall(v.id).catch(() => {});
+      }
+    }
+    set({ health: next, healthMisses: misses, healthRepairAt: repairedAt });
+
     // Warn once when a machine is genuinely short of space, and re-arm after
     // it recovers so a second fill is noticed too.
     const warned = { ...get().diskWarned };
@@ -142,7 +166,8 @@ export const useStore = create<Store>((set, get) => ({
   },
 
   refreshNotices: async () => {
-    // Updates and failed units change slowly; once every 30 s is plenty.
+    // Kept for the notification centre; the library no longer polls it, so a
+    // machine card stays quiet unless something is actually wrong.
     const now = Date.now();
     if (now - get().noticesAt < 30_000) return;
     const running = get().vms.filter((v) => v.running);
@@ -202,7 +227,10 @@ export const useStore = create<Store>((set, get) => ({
   startVm: async (id) => {
     set((s) => ({ busy: { ...s.busy, [id]: true } }));
     try {
-      await api.startVm(id);
+      // Give the guest the shape of this screen, so a fullscreen desktop fills
+      // it exactly instead of being letterboxed. CSS pixels, because that is
+      // the size noVNC draws into.
+      await api.startVm(id, Math.round(window.screen.width), Math.round(window.screen.height));
       await get().refreshVms();
       set({ displayVm: id });
     } catch (e) {

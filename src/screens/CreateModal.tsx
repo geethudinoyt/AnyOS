@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Loader2, Rocket, TerminalSquare, MonitorSmartphone } from "lucide-react";
 import { api } from "../lib/api";
 import { useStore } from "../lib/store";
 import { DistroOrb } from "../components/DistroOrb";
-import type { Distro } from "../types";
+import type { Distro, HostCapacity } from "../types";
 
 export function CreateModal({
   distro,
@@ -28,6 +28,44 @@ export function CreateModal({
   const [withDesktop, setWithDesktop] = useState(distro.kind === "cloud");
   const profiles = useStore((s) => s.profiles);
   const [profile, setProfile] = useState<string | null>(null);
+  const [preset, setPreset] = useState<string | null>(null);
+  const [cap, setCap] = useState<HostCapacity | null>(null);
+
+  useEffect(() => {
+    api.hostCapacity().then(setCap).catch(() => {});
+  }, []);
+
+  const hostCpus = cap?.cpus || navigator.hardwareConcurrency || 8;
+  const hostMem = cap?.memory_mb || 8192;
+  // Leave a third of the host's memory for Windows, the compositor and the
+  // app itself; a machine that swaps the host is worse than a smaller one.
+  const ramCeiling = Math.max(2048, Math.floor((hostMem * 0.66) / 1024) * 1024);
+  const presets = useMemo(() => {
+    const cores = Math.max(2, hostCpus - 2);
+    return [
+      {
+        id: "daily",
+        k: "Everyday",
+        s: `${Math.min(4096, ramCeiling) / 1024} GB · ${Math.min(4, hostCpus)} vCPU`,
+        ram: Math.min(4096, ramCeiling),
+        cpus: Math.min(4, hostCpus),
+      },
+      {
+        id: "work",
+        k: "Work",
+        s: `${Math.min(8192, ramCeiling) / 1024} GB · ${Math.min(6, cores)} vCPU`,
+        ram: Math.min(8192, ramCeiling),
+        cpus: Math.min(6, cores),
+      },
+      {
+        id: "3d",
+        k: "3D & CAD",
+        s: `${ramCeiling / 1024} GB · ${Math.min(8, cores)} vCPU`,
+        ram: ramCeiling,
+        cpus: Math.min(8, cores),
+      },
+    ];
+  }, [hostCpus, ramCeiling]);
 
   const toast = useStore((s) => s.toast);
   const refreshVms = useStore((s) => s.refreshVms);
@@ -83,6 +121,27 @@ export function CreateModal({
             <input className="input" value={name} onChange={(e) => setName(e.target.value)} />
           </div>
 
+          <div className="field">
+            <label>Preset</label>
+            <div className="kit-grid" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
+              {presets.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={`kit ${preset === p.id ? "active" : ""}`}
+                  onClick={() => {
+                    setPreset(p.id);
+                    setRam(p.ram);
+                    setCpus(p.cpus);
+                  }}
+                >
+                  <div className="k">{p.k}</div>
+                  <div className="s">{p.s}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="row2">
             <div className="field">
               <label>
@@ -92,9 +151,9 @@ export function CreateModal({
                 className="range"
                 type="range"
                 min={1024}
-                max={16384}
+                max={Math.max(2048, ramCeiling)}
                 step={1024}
-                value={ram}
+                value={Math.min(ram, Math.max(2048, ramCeiling))}
                 onChange={(e) => setRam(Number(e.target.value))}
               />
             </div>
@@ -106,7 +165,7 @@ export function CreateModal({
                 className="range"
                 type="range"
                 min={1}
-                max={Math.max(2, navigator.hardwareConcurrency || 8)}
+                max={Math.max(2, hostCpus)}
                 step={1}
                 value={cpus}
                 onChange={(e) => setCpus(Number(e.target.value))}

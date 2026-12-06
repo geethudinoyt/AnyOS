@@ -1,4 +1,4 @@
-﻿mod agent;
+mod agent;
 mod catalog;
 mod keys;
 mod profiles;
@@ -61,6 +61,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             qemu::qemu_status,
+            qemu::host_capacity,
             vm::list_vms,
             vm::get_vm,
             vm::create_vm,
@@ -74,6 +75,7 @@ pub fn run() {
             vm::resume_vm,
             agent::agent_health,
             agent::agent_notices,
+            agent::agent_reinstall,
             catalog::add_custom_distro,
             catalog::remove_custom_distro,
             profiles::get_profiles,
@@ -93,6 +95,7 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running AnyOS");
 }
+
 
 
 

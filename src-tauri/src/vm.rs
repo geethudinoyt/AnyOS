@@ -1,4 +1,4 @@
-﻿use crate::{keys, qemu, seed, settings, store, vnc, AppState};
+use crate::{keys, qemu, seed, settings, store, vnc, AppState};
 use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::net::TcpStream;
@@ -25,7 +25,7 @@ fn view(rec: store::VmRecord, state: &AppState) -> VmView {
 }
 
 /// QEMU listens on its HMP monitor port for exactly as long as it lives, so a
-/// successful connect is a reliable liveness check â€” even for a machine that
+/// successful connect is a reliable liveness check — even for a machine that
 /// was started by a previous run of the app.
 pub(crate) fn monitor_alive(port: u16) -> bool {
     std::net::TcpStream::connect_timeout(
@@ -36,7 +36,7 @@ pub(crate) fn monitor_alive(port: u16) -> bool {
 }
 
 /// Send one HMP command. The reply is read so QEMU has actually processed it
-/// before the socket closes â€” writing and closing immediately loses commands.
+/// before the socket closes — writing and closing immediately loses commands.
 fn hmp(port: u16, cmd: &str) -> bool {
     !hmp_read(port, cmd).is_empty()
 }
@@ -185,6 +185,7 @@ fn user_data(
     timezone: Option<&str>,
     user: &str,
     password: &str,
+    cpus: u32,
 ) -> String {
     let mut s = String::from("#cloud-config\nhostname: anyos\nmanage_etc_hosts: true\n");
 
@@ -235,6 +236,39 @@ write_files:
       [org/gnome/desktop/screensaver]
       lock-enabled=false
       idle-activation-enabled=false
+
+      [org/gnome/desktop/interface]
+      enable-animations=false
+  - path: /etc/environment.d/90-anyos-performance.conf
+    permissions: "0644"
+    content: |
+      # llvmpipe is the renderer until a GL presenter lands, so give it every
+      # core the machine has instead of the default four.
+      LP_NUM_THREADS=__CPUS__
+      MESA_GLTHREAD=true
+      # Mesa keeps its shader cache between runs when told where to put it, so
+      # a second launch of Blender/FreeCAD does not recompile from scratch.
+      MESA_SHADER_CACHE_DIR=/var/tmp/anyos-shader-cache
+      MESA_SHADER_CACHE_MAX_SIZE=2G
+  - path: /etc/sysctl.d/90-anyos-performance.conf
+    permissions: "0644"
+    content: |
+      # Real-world workloads, not a server: keep the page cache for the app that
+      # is open instead of flushing it every few seconds, and give the tools
+      # that map big files (Blender, IDEs, linkers) room to do it.
+      vm.swappiness=10
+      vm.dirty_background_bytes=67108864
+      vm.dirty_bytes=536870912
+      vm.max_map_count=1048576
+      fs.inotify.max_user_watches=524288
+      fs.inotify.max_user_instances=2048
+  - path: /etc/udev/rules.d/60-anyos-io.rules
+    permissions: "0644"
+    content: |
+      # The disk is virtio, so there is no seek penalty to optimise for.
+      ACTION=="add|change", KERNEL=="vd*", ATTR{queue/scheduler}="none"
+      ACTION=="add|change", KERNEL=="vd*", ATTR{queue/nr_requests}="1024"
+      ACTION=="add|change", KERNEL=="vd*", ATTR{queue/read_ahead_kb}="512"
   - path: /etc/dconf/db/gdm.d/00-anyos-display
     permissions: "0644"
     content: |
@@ -292,16 +326,19 @@ runcmd:
   - [sh, -c, "su - __USER__ -c 'mkdir -p ~/.config && touch ~/.config/gnome-initial-setup-done && xdg-user-dirs-update' || true"]
 "#,
     );
-    s.replace("__USER__", user).replace("__PASS__", password)
+    s.replace("__USER__", user)
+        .replace("__PASS__", password)
+        .replace("__CPUS__", &cpus.to_string())
 }
 
-fn default_user_data(ssh_key: Option<&str>, password: &str) -> String {
+fn default_user_data(ssh_key: Option<&str>, password: &str, cpus: u32) -> String {
     let settings = settings::Settings::load();
     user_data(
         ssh_key,
         host_timezone().as_deref(),
         &settings.guest_user,
         password,
+        cpus,
     )
 }
 
@@ -317,12 +354,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn display_mode_keeps_the_screen_shape() {
+        // 16:10 laptop-ish screen, rounded to the multiple of 8 the EDID wants.
+        assert_eq!(display_mode(Some(1707), Some(1067)), (1704, 1064));
+        // No opinion from the caller.
+        assert_eq!(display_mode(None, None), (1920, 1080));
+        // 4K is scaled down in proportion: no letterbox, no slideshow.
+        let (w, h) = display_mode(Some(3840), Some(2160));
+        assert!(w as u64 * h as u64 <= 2560 * 1440);
+        assert!((w as f64 / h as f64 - 16.0 / 9.0).abs() < 0.02, "{w}x{h}");
+    }
+
+    #[test]
     fn user_data_carries_the_host_timezone() {
         let yaml = user_data(
             Some("ssh-ed25519 AAAA test"),
             Some("Asia/Calcutta"),
             "anyos",
             "anyos",
+            4,
         );
         assert!(yaml.contains(r#"tz="Asia/Calcutta""#), "zone missing:\n{yaml}");
         // The alias has to be resolved inside the guest before it is applied.
@@ -339,13 +389,13 @@ mod tests {
 
     #[test]
     fn user_data_omits_unknown_timezone() {
-        let yaml = user_data(None, None, "anyos", "anyos");
+        let yaml = user_data(None, None, "anyos", "anyos", 4);
         assert!(!yaml.contains("timedatectl set-timezone"));
     }
 
     #[test]
     fn user_data_sets_up_a_desktop_that_stays_awake() {
-        let yaml = user_data(None, None, "anyos", "anyos");
+        let yaml = user_data(None, None, "anyos", "anyos", 4);
         for needle in [
             "AutomaticLoginEnable=true",
             "idle-delay=uint32 0",
@@ -359,7 +409,7 @@ mod tests {
 
     #[test]
     fn user_data_uses_the_configured_account() {
-        let yaml = user_data(None, None, "alex", "hunter2");
+        let yaml = user_data(None, None, "alex", "hunter2", 8);
         assert!(yaml.contains("name: alex"));
         assert!(yaml.contains(r#"password: "hunter2""#));
         assert!(yaml.contains("AutomaticLogin=alex"));
@@ -373,7 +423,7 @@ mod tests {
         // Creating /etc/gdm3/custom.conf before gdm3 is installed makes dpkg
         // stop at a conffile prompt, so gdm3 ends up unconfigured: no gdm
         // user, no display-manager link, and the desktop never starts.
-        let yaml = user_data(None, Some("Etc/UTC"), "anyos", "anyos");
+        let yaml = user_data(None, Some("Etc/UTC"), "anyos", "anyos", 4);
         assert!(
             !yaml.contains("path: /etc/gdm3/custom.conf"),
             "must not pre-create the gdm3 conffile"
@@ -437,7 +487,7 @@ pub async fn create_vm(
         let key = crate::keys::ensure_keypair();
         seed::write_seed(
             &sp,
-            &default_user_data(key.as_deref(), &guest_password),
+            &default_user_data(key.as_deref(), &guest_password, req.cpus),
             "instance-id: anyos\nlocal-hostname: anyos\n",
         )
         .map_err(|e| e.to_string())?;
@@ -510,11 +560,29 @@ fn stop_orphan(monitor_port: u16) {
     }
 }
 
+/// Round a requested screen into a guest mode: multiple of 8, sane bounds, and
+/// no more than ~3.7 megapixels. A 4K framebuffer rendered by llvmpipe is a
+/// slideshow, so an over-large screen is scaled down in proportion (no
+/// letterbox) rather than accepted literally.
+fn display_mode(width: Option<u32>, height: Option<u32>) -> (u32, u32) {
+    let mut w = width.unwrap_or(1920).clamp(640, 5120) as u64;
+    let mut h = height.unwrap_or(1080).clamp(480, 2880) as u64;
+    const MAX_PIXELS: u64 = 2560 * 1440;
+    if w * h > MAX_PIXELS {
+        let scale = (MAX_PIXELS as f64 / (w * h) as f64).sqrt();
+        w = ((w as f64 * scale) as u64).max(640);
+        h = ((h as f64 * scale) as u64).max(480);
+    }
+    (((w / 8) * 8) as u32, ((h / 8) * 8) as u32)
+}
+
 #[tauri::command]
 pub fn start_vm(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     id: String,
+    width: Option<u32>,
+    height: Option<u32>,
 ) -> Result<VmView, String> {
     let mut rec = store::load(&id).map_err(|e| e.to_string())?;
     // A suspended flag is only meaningful while the process is alive.
@@ -559,6 +627,7 @@ pub fn start_vm(
         if rec.agent_port != 0 && !rec.agent_token.is_empty() {
             let host_dir = settings::Settings::load().share_dir_for(&rec.name);
             tauri::async_runtime::spawn(crate::agent::sync_loop(
+                id.clone(),
                 rec.agent_port,
                 rec.agent_token.clone(),
                 host_dir,
@@ -571,8 +640,16 @@ pub fn start_vm(
 
     let qemu = qemu::find_qemu().ok_or("QEMU not found. Install QEMU or set ANYOS_QEMU.")?;
     let status = qemu::detect();
+    // kernel-irqchip=on with WHPX keeps interrupts in the kernel instead of
+    // bouncing every one through userspace; it is the single biggest win for a
+    // many-vCPU guest doing real work. The Hyper-V enlightenments cut the cost
+    // of the IPIs and spinlocks that a compile or a renderer's worker pool
+    // generates constantly. Both are ignored safely if unsupported.
     let (accel, cpu) = if status.whpx {
-        ("whpx", "Skylake-Client-v4")
+        (
+            "whpx,kernel-irqchip=on",
+            "Skylake-Client-v4,hv-relaxed=on,hv-vapic=on,hv-spinlocks=0x1fff,hv-time=on",
+        )
     } else {
         ("tcg,thread=multi", "max")
     };
@@ -580,6 +657,8 @@ pub fn start_vm(
     let dir = store::vm_dir(&id);
     let disk = dir.join("disk.qcow2");
     let log = dir.join("console.log");
+    let (disp_w, disp_h) = display_mode(width, height);
+    let vga_mode = format!("virtio-vga,xres={disp_w},yres={disp_h},edid=on");
 
     let mut cmd = qemu::hidden_command(&qemu);
     cmd.args([
@@ -588,7 +667,9 @@ pub fn start_vm(
         "-cpu",
         cpu,
         "-smp",
-        &rec.cpus.to_string(),
+        // One socket, N cores. llvmpipe's worker pool and most build tools
+        // schedule better than the default "N sockets of 1 core" topology.
+        &format!("{},sockets=1,cores={},threads=1", rec.cpus, rec.cpus),
         "-m",
         &rec.memory_mb.to_string(),
         "-machine",
@@ -596,7 +677,13 @@ pub fn start_vm(
         "-rtc",
         "base=utc",
         "-drive",
-        &format!("file={},if=virtio,format=qcow2,cache=writeback", disk.display()),
+        // discard/detect-zeroes let the guest's fstrim and a package build's
+        // temporary files reclaim space immediately instead of growing the
+        // image forever; writeback batches the small writes a compile makes.
+        &format!(
+            "file={},if=virtio,format=qcow2,cache=writeback,discard=unmap,detect-zeroes=unmap",
+            disk.display()
+        ),
         "-netdev",
         &format!(
             "user,id=n0,hostfwd=tcp::{}-:22,hostfwd=tcp:127.0.0.1:{}-:7788",
@@ -611,10 +698,10 @@ pub fn start_vm(
         "-device",
         "usb-tablet",
         // A real preferred mode in the EDID makes the guest boot at a
-        // resolution close to the window, instead of the 1280x800 fallback
-        // that noVNC then has to upscale (which looks soft on HiDPI).
+        // resolution that matches this screen, instead of the 1280x800 fallback
+        // (soft upscaling) or 16:9 on a 16:10 display (black bars).
         "-device",
-        "virtio-vga,xres=1920,yres=1080,edid=on",
+        &vga_mode,
         "-vnc",
         &format!("127.0.0.1:{}", rec.vnc_display),
         "-display",
@@ -640,7 +727,7 @@ pub fn start_vm(
     if let Some(sp) = &rec.seed_path {
         if Path::new(sp).exists() {
             // The NoCloud seed is a FAT volume labelled CIDATA. It must be a
-            // real block device â€” an optical drive only accepts ISO9660, which
+            // real block device — an optical drive only accepts ISO9660, which
             // is why cloud-init reported DataSourceNone before.
             cmd.args([
                 "-drive",
@@ -657,6 +744,7 @@ pub fn start_vm(
     let _ = std::fs::create_dir_all(&share);
 
     let child = cmd.spawn().map_err(|e| e.to_string())?;
+    qemu::raise_priority(&child);
     state.children.lock().unwrap().insert(id.clone(), child);
 
     // Prepare the folder inside the guest, install the agent, then keep the
@@ -668,10 +756,12 @@ pub fn start_vm(
     let monitor_port = rec.monitor_port;
     let host_dir = share.clone();
     let state_file = store::vm_dir(&id).join("sync-state.json");
+    let sync_id = id.clone();
     std::thread::spawn(move || {
         ensure_share(ssh_port, &user);
         if crate::agent::install(ssh_port, &user, &agent_token) {
             tauri::async_runtime::spawn(crate::agent::sync_loop(
+                sync_id,
                 agent_port,
                 agent_token,
                 host_dir,
@@ -705,6 +795,11 @@ pub fn start_vm(
     state.ws_ports.lock().unwrap().insert(id.clone(), ws);
 
     Ok(view(rec, &state))
+}
+
+pub(crate) fn ensure_share_pub(ssh_port: u16, user: &str) -> bool {
+    ensure_share(ssh_port, user);
+    true
 }
 
 /// Make sure the guest has a shared folder. It is a plain directory, so guest
@@ -888,7 +983,7 @@ pub fn sync_share(id: String, direction: String) -> Result<usize, String> {
 /// the shared folder. Runs in the background; progress goes to the UI over the
 /// same event channel as the desktop install.
 fn run_profile(app: &tauri::AppHandle, id: &str, port: u16, user: &str, profile: &str) {
-    emit_provision(app, id, "running", "Waiting for the machineâ€¦");
+    emit_provision(app, id, "running", "Waiting for the machine…");
 
     let mut reachable = false;
     for _ in 0..60 {
@@ -906,7 +1001,7 @@ fn run_profile(app: &tauri::AppHandle, id: &str, port: u16, user: &str, profile:
     let Some(script) = crate::profiles::script(profile, user) else {
         return;
     };
-    emit_provision(app, id, "running", "Installing your starter kitâ€¦");
+    emit_provision(app, id, "running", "Installing your starter kit…");
 
     // sshd can accept the port before it accepts the key (cloud-init restarts
     // it on first boot), so a single attempt is not enough.
@@ -921,7 +1016,7 @@ fn run_profile(app: &tauri::AppHandle, id: &str, port: u16, user: &str, profile:
             break;
         }
         if attempt == 0 {
-            emit_provision(app, id, "running", "Waiting for the machine to settleâ€¦");
+            emit_provision(app, id, "running", "Waiting for the machine to settle…");
         }
         std::thread::sleep(std::time::Duration::from_secs(6));
     }
@@ -935,7 +1030,7 @@ fn run_profile(app: &tauri::AppHandle, id: &str, port: u16, user: &str, profile:
             app,
             id,
             "done",
-            "Starter kit ready â€” open START-HERE.md in your AnyOS folder",
+            "Starter kit ready — open START-HERE.md in your AnyOS folder",
         );
     } else {
         emit_provision(app, id, "failed", "The starter kit did not install.");
@@ -1011,14 +1106,14 @@ pub(crate) fn ssh_script(port: u16, user: &str, script: &str, mut on_line: impl 
 pub fn provision_desktop(app: tauri::AppHandle, id: String) -> Result<(), String> {
     let rec = store::load(&id).map_err(|e| e.to_string())?;
     if rec.monitor_port == 0 || !monitor_alive(rec.monitor_port) {
-        return Err("Start the machine first â€” the desktop is installed from inside it.".into());
+        return Err("Start the machine first — the desktop is installed from inside it.".into());
     }
     let settings = settings::Settings::load();
     let port = rec.ssh_port;
     let user = settings.guest_user.clone();
 
     std::thread::spawn(move || {
-        emit_provision(&app, &id, "running", "Waiting for the machineâ€¦");
+        emit_provision(&app, &id, "running", "Waiting for the machine…");
 
         // The guest may still be booting when the button is pressed.
         let mut reachable = false;
@@ -1062,9 +1157,9 @@ echo "ANYOS_DESKTOP_DONE"
             let message = if line.starts_with("Unpacking") || line.starts_with("Setting up") {
                 line.chars().take(90).collect::<String>()
             } else if line.contains("apt-get update") || line == "preparing" {
-                "Updating package listsâ€¦".into()
+                "Updating package lists…".into()
             } else if line == "installing" {
-                "Downloading the desktopâ€¦".into()
+                "Downloading the desktop…".into()
             } else {
                 return;
             };

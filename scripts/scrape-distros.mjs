@@ -1,4 +1,4 @@
-﻿// Scrape distro logos and screenshots into public/distros and write
+// Scrape distro logos and screenshots into public/distros and write
 // src/data/distro-media.json.
 //
 // Sources are Wikipedia (article summary + lead image) and Wikimedia Commons
@@ -442,7 +442,7 @@ for (const distro of catalog.filter((d) => !only || only.has(d.id))) {
 await save();
 const counts = Object.values(media);
 console.log(
-  `\nwrote ${mediaFile} â€” ${counts.length} distros, ` +
+  `\nwrote ${mediaFile} — ${counts.length} distros, ` +
     `${counts.reduce((n, m) => n + (m.logo ? 1 : 0), 0)} logos, ` +
     `${counts.reduce((n, m) => n + (m.screenshots?.length ?? 0), 0)} screenshots`
 );

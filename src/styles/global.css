@@ -421,7 +421,20 @@ a { color: inherit; text-decoration: none; }
   padding: 0 14px; background: rgba(10, 11, 16, 0.92);
   border-bottom: 1px solid var(--border);
   -webkit-app-region: drag;
+  transition: opacity 180ms ease, transform 180ms ease;
 }
+/* Fullscreen: the guest desktop gets every pixel. The bar floats over it and
+   retreats until the pointer touches the top edge. */
+.display-bar.floating {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 40;
+  background: rgba(10, 11, 16, 0.82);
+  backdrop-filter: blur(18px) saturate(140%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.display-bar.floating.hidden {
+  opacity: 0; transform: translateY(-100%); pointer-events: none;
+}
+.display-screen.full .canvas-wrap { margin-top: 0; }
 .display-bar .grow { flex: 1; }
 .display-bar .name { font-size: 12.5px; font-weight: 550; color: var(--text-2); }
 .display-bar .bar-sep {
@@ -780,5 +793,12 @@ a { color: inherit; text-decoration: none; }
 .terminal-host { flex: 1; min-height: 0; padding: 10px 12px 8px; background: #0b0b0c; }
 .terminal-host .xterm { height: 100%; }
 .terminal-host .xterm-viewport { background: transparent !important; }
-.vm-health .notice { color: var(--amber); }
-.vm-health .notice.bad { color: var(--red); }
+.settings-check { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
+.display-hint-toast {
+  position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%);
+  z-index: 45; padding: 9px 16px; border-radius: 999px;
+  background: rgba(10, 11, 16, 0.86); backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--text-2); font-size: 12.5px; letter-spacing: 0.01em;
+  pointer-events: none; animation: fade-in 220ms ease both;
+}

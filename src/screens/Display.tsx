@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import RFB from "@novnc/novnc";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   ArrowLeft,
   Maximize2,
@@ -26,8 +27,15 @@ export function Display({ id }: { id: string }) {
   const stopVm = useStore((s) => s.stopVm);
   const toast = useStore((s) => s.toast);
   const provision = useStore((s) => s.provision[id]);
+  const fullscreenOnOpen = useStore((s) => s.settings?.fullscreen_on_open ?? true);
   const [status, setStatus] = useState<Status>("connecting");
   const [full, setFull] = useState(false);
+  const [barShown, setBarShown] = useState(true);
+  const [hint, setHint] = useState(false);
+  // Stable identity: getCurrentWindow() returns a new object each call, and a
+  // changing dependency would re-run the fullscreen effect on every render —
+  // which fights the user's attempt to leave fullscreen.
+  const win = useMemo(() => getCurrentWindow(), []);
   const [attempt, setAttempt] = useState(0);
   const [session, setSession] = useState<string | null>(null);
 
@@ -56,6 +64,9 @@ export function Display({ id }: { id: string }) {
         client.scaleViewport = true;
         client.resizeSession = false;
         client.clipViewport = false;
+        // On loopback, compression costs more CPU than it saves bandwidth.
+        client.compressionLevel = 1;
+        client.qualityLevel = 7;
         client.background = "#000000";
         client.addEventListener("connect", () => {
           if (dead) return;
@@ -106,25 +117,100 @@ export function Display({ id }: { id: string }) {
 
   const toggleFull = useCallback(async () => {
     try {
-      if (!document.fullscreenElement) {
-        await document.documentElement.requestFullscreen();
-        setFull(true);
-      } else {
-        await document.exitFullscreen();
-        setFull(false);
-      }
+      const next = !(await win.isFullscreen());
+      await win.setFullscreen(next);
+      setFull(next);
     } catch {
       /* ignore */
     }
-  }, []);
+  }, [win]);
+
+  // Opening a machine is like switching to a PC: take the whole screen unless
+  // the person turned that off in Settings. Leaving gives the app back.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        if (fullscreenOnOpen) await win.setFullscreen(true);
+        if (!cancelled) setFull(await win.isFullscreen());
+      } catch {
+        /* ignore */
+      }
+    })();
+    return () => {
+      cancelled = true;
+      win.setFullscreen(false).catch(() => {});
+    };
+  }, [fullscreenOnOpen, win]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !document.fullscreenElement) closeDisplay();
+      // Ctrl+Alt+Shift+F, not Escape: Escape belongs to the guest (vim, games),
+      // and a fullscreen desktop should not eat it.
+      if (e.ctrlKey && e.altKey && e.shiftKey && (e.key === "F" || e.key === "f")) {
+        e.preventDefault();
+        toggleFull();
+        return;
+      }
+      if (e.key === "Escape" && !full) closeDisplay();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [closeDisplay]);
+  }, [closeDisplay, full, toggleFull]);
+
+  // In fullscreen the desktop owns the screen; the toolbar slides away and
+  // returns when the pointer rests against the very top edge. The dwell
+  // matters: the guest's own top bar lives there, and a passing pointer must
+  // not eat clicks meant for its clock or quick settings.
+  useEffect(() => {
+    if (!full) {
+      setBarShown(true);
+      return;
+    }
+    let hideTimer: number | undefined;
+    let showTimer: number | undefined;
+    const hideLater = (ms: number) => {
+      if (hideTimer) window.clearTimeout(hideTimer);
+      hideTimer = window.setTimeout(() => setBarShown(false), ms);
+    };
+    const onMove = (e: MouseEvent) => {
+      if (e.clientY <= 6) {
+        if (hideTimer) {
+          window.clearTimeout(hideTimer);
+          hideTimer = undefined;
+        }
+        if (!showTimer) {
+          showTimer = window.setTimeout(() => {
+            showTimer = undefined;
+            setBarShown(true);
+          }, 260);
+        }
+      } else {
+        if (showTimer) {
+          window.clearTimeout(showTimer);
+          showTimer = undefined;
+        }
+        if (hideTimer === undefined) hideLater(1200);
+      }
+    };
+    window.addEventListener("mousemove", onMove);
+    hideLater(2400);
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      if (hideTimer) window.clearTimeout(hideTimer);
+      if (showTimer) window.clearTimeout(showTimer);
+    };
+  }, [full]);
+
+  // One-time pointer hint, so a hidden toolbar never feels like a trap.
+  useEffect(() => {
+    if (!full) return;
+    if (localStorage.getItem("anyos.fullscreen-hint")) return;
+    localStorage.setItem("anyos.fullscreen-hint", "1");
+    setHint(true);
+    const t = window.setTimeout(() => setHint(false), 6000);
+    return () => window.clearTimeout(t);
+  }, [full]);
 
   const paste = async () => {
     try {
@@ -141,8 +227,8 @@ export function Display({ id }: { id: string }) {
   };
 
   return (
-    <div className="display-screen">
-      <div className="display-bar">
+    <div className={`display-screen ${full ? "full" : ""}`}>
+      <div className={`display-bar ${full ? "floating" : ""} ${barShown ? "" : "hidden"}`}>
         <button className="btn sm ghost" onClick={closeDisplay} title="Back to library">
           <ArrowLeft size={15} />
         </button>
@@ -179,7 +265,7 @@ export function Display({ id }: { id: string }) {
         >
           <Keyboard size={15} />
         </button>
-        <button className="btn sm ghost" onClick={toggleFull} title="Fullscreen">
+        <button className="btn sm ghost" onClick={toggleFull} title="Fullscreen (Ctrl+Alt+Shift+F)">
           {full ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
         </button>
         <button
@@ -203,8 +289,12 @@ export function Display({ id }: { id: string }) {
         >
           <Power size={14} /> Power off
         </button>
-        <div className="bar-sep" />
-        <WinControls />
+        {!full && (
+          <>
+            <div className="bar-sep" />
+            <WinControls />
+          </>
+        )}
       </div>
 
       <div className="canvas-wrap">
@@ -216,6 +306,12 @@ export function Display({ id }: { id: string }) {
               <b>Setting up the desktop</b>
               <span>{provision.message || "Working inside the machine…"}</span>
             </div>
+          </div>
+        )}
+
+        {hint && (
+          <div className="display-hint-toast">
+            Pointer to the top edge shows the toolbar · Ctrl+Alt+Shift+F leaves fullscreen
           </div>
         )}
 
