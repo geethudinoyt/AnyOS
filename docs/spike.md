@@ -528,3 +528,47 @@ The fix is not a longer timeout, it is not asking the socket the question:
 
 Measured after the change: stop -> `pid=0`, start -> `pid=45588`, suspend ->
 `VM status: paused`, resume -> `VM status: running`.
+
+## 14. The GL presenter: measured, not assumed
+
+The earlier verdict ("VNC cannot carry 3D") was right, but the follow-up question
+was open: can a native GL window be embedded? Four checks, all run on this
+machine.
+
+| Check | Result |
+|---|---|
+| `-display gtk,gl=on` / `sdl,gl=on` with `virtio-vga-gl` starts | yes, ANGLE (D3D11) initialises |
+| guest negotiates virgl | `[drm] features: +virgl +edid -resource_blob -host_visible` |
+| it is faster | **glmark2 score 129 vs 63** on llvmpipe (2.05x) |
+| it can be embedded | `SetParent` + `WS_CHILD` from the app process, parent verified |
+
+Per-scene difference is much larger than the score: terrain 3 FPS -> 57 FPS,
+jellyfish 41 -> 100, shadow 58 -> 99. Shader-heavy scenes are where llvmpipe
+falls off a cliff.
+
+### Three traps that cost hours
+
+**1. `Start-Process -ArgumentList` splits strings.** `-name "AnyOS GL spike"`
+became three arguments; QEMU treated `GL` as a disk image and reported
+`GL: Could not open 'GL'`, which looks exactly like a missing GL library. It
+was a test harness bug. Use single-token names in probes.
+
+**2. The tool harness kills child processes when the call ends.** A QEMU started
+by one command is gone by the next, with no error and no panic. Boot, run and
+measure inside one process (`scripts/gl-spike.ps1`).
+
+**3. Two Win32 conditions for embedding.** A window keeps `WS_POPUP` until you
+set `WS_CHILD`; without it `SetParent` stores a parent but `GetParent` stays 0
+and nothing is clipped. And `SetParent` refuses windows with different DPI
+awareness contexts: SDL defaults to unaware, so QEMU is launched with
+`SDL_WINDOWS_DPI_AWARENESS=permonitorv2` to match the app.
+
+With both, the app gets `parent=<app hwnd>`, `visible=1`, and the guest desktop
+paints inside the AnyOS window.
+
+### What is still missing
+
+The presenter is proven but not wired: a setting, attach/detach on open/close,
+resize on window changes, hiding the child when the desktop is closed, and a
+fallback to VNC for machines created before the flag. Until that lands, the
+shipped default stays VNC and the GL path is an experiment with a probe.

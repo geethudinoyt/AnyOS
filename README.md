@@ -31,6 +31,8 @@ AnyOS is the missing piece: **pick a distro, click once, get a desktop.** No ins
 - **Starter kits** — choose "Robotics and drones", "Web development", "Data and AI" or "CS basics" and the machine installs the toolchain and a START-HERE guide for you
 - **Learn** — a reason-based distro chooser, the ten commands that cover most days, a glossary and reading that carries across every distro
 - **One-click boot** — download, verify, create and start in a single flow
+- **A desktop that opens like a PC** — full screen, screen-matched resolution, toolbar out of the way, `Ctrl+Alt+Shift+Q` back to AnyOS
+- **An honest exit** — shut the Linux machine down and AnyOS says so, with Start again or Back to library instead of a dead screen
 - **One-click desktop** — turn a server image into a GNOME desktop from inside the running machine
 - **Suspend instead of shutting down** — close AnyOS and your machines come back in a second, not after a cold boot
 - **Shared folders** — every machine gets `~/AnyOS` and a matching folder on Windows; a small guest agent keeps both sides in step automatically, with send/collect as a fallback
@@ -240,6 +242,11 @@ Files are ordinary files on both sides — no image, no cache, no driver to brea
 | Host-aware presets | ✅ 3D preset reads 20 GB / 8 vCPU on a 32 GB host |
 | Hyper-V clock and spinlocks | ✅ guest runs on `hyperv_clocksource_tsc_page` |
 | Self-healing agent | ✅ stopped inside the guest, back online within 12 s |
+| Leave the desktop | ✅ Ctrl+Alt+Shift+Q returns to the library (real key event) |
+| Guest poweroff | ✅ "has shut down" card, Start again reconnects |
+| Recycled pid | ✅ liveness compares process creation time, not just the number |
+| virgl vs llvmpipe | ✅ glmark2 129 vs 63 (2.05×), terrain 3 → 57 FPS |
+| Embedding a GL window | ✅ SetParent + WS_CHILD, parent verified |
 | 400 MB SHA-256 inside the guest | ✅ 1.87 s on 4 vCPU |
 | One-click desktop install | ✅ live progress over SSH |
 | Shared folders (both directions) | ✅ live via the agent, send/collect as fallback |
@@ -264,14 +271,19 @@ Files are ordinary files on both sides — no image, no cache, no driver to brea
 guest does report `+virgl`, but every GL command fails
 (`virtio_gpu_virgl_process_cmd: ctrl 0x103, error 0x1203`) and QEMU can no longer
 even `screendump` the framebuffer — so neither VNC nor the guest gets usable 3D.
-Blender and CAD run on `llvmpipe`. What AnyOS does instead is make software
-rendering as fast as the hardware allows: every core in one socket, Hyper-V
-paravirtual clocks, spinlocks and time, kernel-side interrupt delivery, an
-above-normal QEMU process, llvmpipe told to use all cores, and a persistent Mesa
-shader cache so the second launch of a renderer does not recompile every shader.
-Real acceleration needs a native presenter (a GL-capable QEMU window embedded in
-the app), which is the next engine project — not something a VNC transport can
-fake.
+
+**Update:** a native GL presenter is now proven on this machine. With
+`-device virtio-vga-gl -display gtk,gl=on`, the guest runs on `+virgl` and
+glmark2 scores **129 against 63 on llvmpipe (2.05x)** — terrain alone goes from
+3 FPS to 57. The QEMU window can be reparented into AnyOS (`WS_CHILD` +
+matching DPI awareness), so the path exists; it is not wired behind a setting
+yet, and the shipped default is still VNC. See `docs/spike.md` §14.
+
+Until then, AnyOS makes software rendering as fast as the hardware allows:
+every core in one socket, Hyper-V paravirtual clocks, spinlocks and time,
+kernel-side interrupt delivery, an above-normal QEMU process, llvmpipe told to
+use all cores, and a persistent Mesa shader cache so the second launch of a
+renderer does not recompile every shader.
 
 Full measurements and the traps behind them: [`docs/spike.md`](docs/spike.md).
 
