@@ -124,6 +124,12 @@ leaves the process alive. The next launch adopts the same process and sends
 machine card shows **Suspended** with a **Resume** button, and the pause button
 in the display bar does the same thing without closing the app.
 
+Liveness never asks the monitor socket, because it accepts one client at a
+time: the emulator's pid is stored when it starts and checked with a process
+handle. Pause and resume are *verified* — the app reads `info status` after
+sending the command and only then updates the record, so the UI can never claim
+a state the machine is not in.
+
 ## How it works
 
 ```
@@ -243,6 +249,7 @@ Files are ordinary files on both sides — no image, no cache, no driver to brea
 | Terminal | ✅ real PTY; `uname`, `whoami` and full-screen apps work |
 | Per-machine console password | ✅ generated at creation, no shared default |
 | Suspend / resume | ✅ `VM status: paused`, resume back to running |
+| Suspend with a busy monitor | ✅ pid check replaces the racy probe; resume is verified with `info status` |
 | Starter kits | ✅ every package resolves in Ubuntu 24.04 |
 | Custom distro by ISO URL | ✅ added, listed, own page, removable |
 | Keyboard modifiers (Ctrl/Alt/Shift/Super) | ✅ after disabling QEMU's extended key events |

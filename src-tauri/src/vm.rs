@@ -14,8 +14,7 @@ pub struct VmView {
 }
 
 fn view(rec: store::VmRecord, state: &AppState) -> VmView {
-    let running = state.children.lock().unwrap().contains_key(&rec.id)
-        || (rec.monitor_port != 0 && monitor_alive(rec.monitor_port));
+    let running = state.children.lock().unwrap().contains_key(&rec.id) || record_alive(&rec);
     let ws_port = state.ws_ports.lock().unwrap().get(&rec.id).copied();
     VmView {
         record: rec,
@@ -24,9 +23,61 @@ fn view(rec: store::VmRecord, state: &AppState) -> VmView {
     }
 }
 
+/// Is the QEMU process for this machine still there?
+///
+/// Checking the pid matters: the HMP socket accepts one client at a time, and
+/// the sync loop plus the UI were probing it often enough that a connect could
+/// be refused — which made a suspended machine look dead and a resume do
+/// nothing. A process handle cannot be raced.
+#[cfg(target_os = "windows")]
+fn process_alive(pid: u32) -> bool {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut core::ffi::c_void;
+        fn GetExitCodeProcess(handle: *mut core::ffi::c_void, code: *mut u32) -> i32;
+        fn CloseHandle(handle: *mut core::ffi::c_void) -> i32;
+    }
+    const SYNCHRONIZE: u32 = 0x0010_0000;
+    const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+    const STILL_ACTIVE: u32 = 259;
+    let handle = unsafe {
+        OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid)
+    };
+    if handle.is_null() {
+        return false;
+    }
+    let mut code = 0u32;
+    let ok = unsafe { GetExitCodeProcess(handle, &mut code) };
+    unsafe {
+        CloseHandle(handle);
+    }
+    ok != 0 && code == STILL_ACTIVE
+}
+
+#[cfg(not(target_os = "windows"))]
+fn process_alive(_pid: u32) -> bool {
+    false
+}
+
+/// True when this machine's emulator is running, by pid when we know it and by
+/// monitor port for records written before pids were stored.
+pub(crate) fn record_alive(rec: &store::VmRecord) -> bool {
+    if rec.pid != 0 {
+        return process_alive(rec.pid);
+    }
+    rec.monitor_port != 0 && monitor_alive(rec.monitor_port)
+}
+
+/// Liveness for background work that only kept the port and pid.
+pub(crate) fn machine_alive(monitor_port: u16, pid: u32) -> bool {
+    if pid != 0 {
+        return process_alive(pid);
+    }
+    monitor_port != 0 && monitor_alive(monitor_port)
+}
+
 /// QEMU listens on its HMP monitor port for exactly as long as it lives, so a
-/// successful connect is a reliable liveness check — even for a machine that
-/// was started by a previous run of the app.
+/// successful connect is a reliable fallback liveness check.
 pub(crate) fn monitor_alive(port: u16) -> bool {
     std::net::TcpStream::connect_timeout(
         &std::net::SocketAddr::from(([127, 0, 0, 1], port)),
@@ -82,30 +133,42 @@ fn hmp_read(port: u16, cmd: &str) -> String {
     String::from_utf8_lossy(&buf).to_string()
 }
 
-/// Pause a machine's vCPUs and remember that it can be resumed.
+/// Pause a machine's vCPUs and remember that it can be resumed. The record is
+/// only marked suspended once QEMU confirms it, so a dropped monitor command
+/// cannot leave the UI claiming a state the machine is not in.
 fn suspend_record(rec: &store::VmRecord) -> bool {
-    if rec.monitor_port == 0 || !monitor_alive(rec.monitor_port) {
+    if !record_alive(rec) {
         return false;
     }
-    if !hmp(rec.monitor_port, "stop") {
-        return false;
+    for _ in 0..3 {
+        hmp(rec.monitor_port, "stop");
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        if hmp_read(rec.monitor_port, "info status").contains("paused") {
+            let mut updated = rec.clone();
+            updated.suspended = true;
+            let _ = store::save(&updated);
+            return true;
+        }
     }
-    let mut updated = rec.clone();
-    updated.suspended = true;
-    let _ = store::save(&updated);
-    true
+    false
 }
 
-/// Wake a paused machine up.
+/// Wake a paused machine up, and prove it woke.
 fn resume_record(rec: &store::VmRecord) -> bool {
-    if rec.monitor_port == 0 || !monitor_alive(rec.monitor_port) {
+    if !record_alive(rec) {
         return false;
     }
-    let _ = hmp(rec.monitor_port, "cont");
-    let mut updated = rec.clone();
-    updated.suspended = false;
-    let _ = store::save(&updated);
-    true
+    for _ in 0..3 {
+        hmp(rec.monitor_port, "cont");
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        if hmp_read(rec.monitor_port, "info status").contains("running") {
+            let mut updated = rec.clone();
+            updated.suspended = false;
+            let _ = store::save(&updated);
+            return true;
+        }
+    }
+    false
 }
 
 /// Pause every running machine. Called when the app closes so the next launch
@@ -115,7 +178,7 @@ pub fn suspend_all() {
         if rec.suspended {
             continue;
         }
-        if rec.monitor_port != 0 && monitor_alive(rec.monitor_port) {
+        if rec.monitor_port != 0 && record_alive(&rec) {
             suspend_record(&rec);
         }
     }
@@ -354,6 +417,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_machine_with_no_process_is_not_alive() {
+        assert!(!machine_alive(0, 0));
+        // A pid that cannot exist must not read as a running emulator.
+        assert!(!machine_alive(0, 0xFFFF_FFFE));
+    }
+
+    #[test]
     fn display_mode_keeps_the_screen_shape() {
         // 16:10 laptop-ish screen, rounded to the multiple of 8 the EDID wants.
         assert_eq!(display_mode(Some(1707), Some(1067)), (1704, 1064));
@@ -510,6 +580,7 @@ pub async fn create_vm(
         vnc_display: qemu::free_vnc_display(),
         ssh_port: qemu::free_port(),
         monitor_port: qemu::free_port(),
+        pid: 0,
         suspended: false,
         profile: req.profile,
         profile_done: false,
@@ -540,20 +611,20 @@ fn graceful_stop(child: &mut std::process::Child, monitor_port: u16) {
 }
 
 /// Stop a machine this app did not spawn (left over from a previous run).
-fn stop_orphan(monitor_port: u16) {
-    if monitor_port == 0 || !monitor_alive(monitor_port) {
+fn stop_orphan(monitor_port: u16, pid: u32) {
+    if !machine_alive(monitor_port, pid) {
         return;
     }
     hmp(monitor_port, "system_powerdown");
     for _ in 0..70 {
-        if !monitor_alive(monitor_port) {
+        if !machine_alive(monitor_port, pid) {
             return;
         }
         std::thread::sleep(std::time::Duration::from_millis(300));
     }
     hmp(monitor_port, "quit");
     for _ in 0..20 {
-        if !monitor_alive(monitor_port) {
+        if !machine_alive(monitor_port, pid) {
             return;
         }
         std::thread::sleep(std::time::Duration::from_millis(150));
@@ -585,9 +656,11 @@ pub fn start_vm(
     height: Option<u32>,
 ) -> Result<VmView, String> {
     let mut rec = store::load(&id).map_err(|e| e.to_string())?;
-    // A suspended flag is only meaningful while the process is alive.
-    if rec.suspended && !monitor_alive(rec.monitor_port) {
+    // A stale pid or suspended flag from an abrupt exit (the dev watcher kills
+    // the process tree) must not be trusted as a live machine.
+    if !record_alive(&rec) && (rec.suspended || rec.pid != 0) {
         rec.suspended = false;
+        rec.pid = 0;
         let _ = store::save(&rec);
     }
 
@@ -608,15 +681,20 @@ pub fn start_vm(
     if state.children.lock().unwrap().contains_key(&id) {
         // Resume also has to work for a machine this app is holding paused.
         if rec.suspended {
-            resume_record(&rec);
+            if !resume_record(&rec) {
+                return Err("The machine is paused and would not wake. Stop it, then start it again.".into());
+            }
             rec.suspended = false;
         }
         return Ok(view(rec, &state));
     }
     // A machine left running by a previous session is adopted, never duplicated.
-    if rec.monitor_port != 0 && monitor_alive(rec.monitor_port) {
+    if record_alive(&rec) {
         // Opening a machine that was suspended for us means waking it up.
-        resume_record(&rec);
+        if rec.suspended && !resume_record(&rec) {
+            return Err("The machine is paused and would not wake. Stop it, then start it again.".into());
+        }
+        rec.suspended = false;
         let vnc_port = 5900 + rec.vnc_display;
         if !state.ws_ports.lock().unwrap().contains_key(&id) {
             if let Ok(ws) = vnc::start_proxy(vnc_port) {
@@ -632,6 +710,7 @@ pub fn start_vm(
                 rec.agent_token.clone(),
                 host_dir,
                 rec.monitor_port,
+                rec.pid,
                 store::vm_dir(&id).join("sync-state.json"),
             ));
         }
@@ -745,6 +824,10 @@ pub fn start_vm(
 
     let child = cmd.spawn().map_err(|e| e.to_string())?;
     qemu::raise_priority(&child);
+    // Remember the pid: process handles are the only race-free way to tell a
+    // paused machine from a dead one, and the HMP socket is single-client.
+    rec.pid = child.id();
+    let _ = store::save(&rec);
     state.children.lock().unwrap().insert(id.clone(), child);
 
     // Prepare the folder inside the guest, install the agent, then keep the
@@ -754,6 +837,7 @@ pub fn start_vm(
     let agent_port = rec.agent_port;
     let agent_token = rec.agent_token.clone();
     let monitor_port = rec.monitor_port;
+    let pid = rec.pid;
     let host_dir = share.clone();
     let state_file = store::vm_dir(&id).join("sync-state.json");
     let sync_id = id.clone();
@@ -766,6 +850,7 @@ pub fn start_vm(
                 agent_token,
                 host_dir,
                 monitor_port,
+                pid,
                 state_file,
             ));
         }
@@ -1105,7 +1190,7 @@ pub(crate) fn ssh_script(port: u16, user: &str, script: &str, mut on_line: impl 
 #[tauri::command]
 pub fn provision_desktop(app: tauri::AppHandle, id: String) -> Result<(), String> {
     let rec = store::load(&id).map_err(|e| e.to_string())?;
-    if rec.monitor_port == 0 || !monitor_alive(rec.monitor_port) {
+    if !record_alive(&rec) {
         return Err("Start the machine first — the desktop is installed from inside it.".into());
     }
     let settings = settings::Settings::load();
@@ -1190,6 +1275,7 @@ pub async fn stop_vm(state: State<'_, AppState>, id: String) -> Result<(), Strin
 async fn stop_vm_inner(state: &AppState, id: &str) {
     let rec = store::load(id).ok();
     let monitor_port = rec.as_ref().map(|r| r.monitor_port).unwrap_or(0);
+    let pid = rec.as_ref().map(|r| r.pid).unwrap_or(0);
     let child = state.children.lock().unwrap().remove(id);
     state.ws_ports.lock().unwrap().remove(id);
 
@@ -1201,9 +1287,17 @@ async fn stop_vm_inner(state: &AppState, id: &str) {
 
     let _ = tauri::async_runtime::spawn_blocking(move || match child {
         Some(mut c) => graceful_stop(&mut c, monitor_port),
-        None => stop_orphan(monitor_port),
+        None => stop_orphan(monitor_port, pid),
     })
     .await;
+
+    // The process is gone: forget its pid and paused flag, so a recycled pid
+    // can never make a dead machine look alive on the next start.
+    if let Ok(mut r) = store::load(id) {
+        r.pid = 0;
+        r.suspended = false;
+        let _ = store::save(&r);
+    }
 }
 
 #[tauri::command]

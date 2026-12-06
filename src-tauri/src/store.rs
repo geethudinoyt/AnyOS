@@ -43,6 +43,9 @@ pub struct VmRecord {
     pub ssh_port: u16,
     #[serde(default)]
     pub monitor_port: u16,
+    /// The emulator's process id, used for a race-free liveness check.
+    #[serde(default)]
+    pub pid: u32,
     /// The machine is paused (not shut down) and can be resumed instantly.
     #[serde(default)]
     pub suspended: bool,

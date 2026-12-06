@@ -257,6 +257,7 @@ pub async fn sync_loop(
     token: String,
     host_dir: PathBuf,
     monitor_port: u16,
+    pid: u32,
     state_path: PathBuf,
 ) {
     if !sync_slots()
@@ -273,7 +274,7 @@ pub async fn sync_loop(
     let mut state = load_state(&state_path);
 
     loop {
-        if monitor_port == 0 || !crate::vm::monitor_alive(monitor_port) {
+        if !crate::vm::machine_alive(monitor_port, pid) {
             return;
         }
         std::thread::sleep(Duration::from_secs(3));
@@ -447,7 +448,7 @@ pub async fn agent_notices(id: String) -> Result<Option<AgentNotices>, String> {
 #[tauri::command]
 pub fn agent_reinstall(id: String) -> Result<(), String> {
     let rec = store::load(&id).map_err(|e| e.to_string())?;
-    if rec.monitor_port == 0 || !crate::vm::monitor_alive(rec.monitor_port) {
+    if !crate::vm::record_alive(&rec) {
         return Err("machine is not running".into());
     }
     if rec.agent_token.is_empty() || rec.agent_port == 0 {
@@ -459,6 +460,7 @@ pub fn agent_reinstall(id: String) -> Result<(), String> {
     let token = rec.agent_token.clone();
     let agent_port = rec.agent_port;
     let monitor = rec.monitor_port;
+    let pid = rec.pid;
     let host_dir = settings.share_dir_for(&rec.name);
     let state_path = store::vm_dir(&id).join("sync-state.json");
 
@@ -472,6 +474,7 @@ pub fn agent_reinstall(id: String) -> Result<(), String> {
             token,
             host_dir,
             monitor,
+            pid,
             state_path,
         ));
     });

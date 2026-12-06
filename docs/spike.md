@@ -503,3 +503,28 @@ to a multiple of 8, and the guest picks it as the preferred mode. On this
 1706x1066 screen the guest now advertises `1704x1064` first and fills the screen
 with no letterbox. A machine that has already saved a `monitors.xml` keeps its
 old mode; new machines get the correct one, which is the right trade.
+
+## 13. One monitor socket, many connections
+
+The HMP monitor is a chardev socket with a single client slot. Three callers
+were connecting to it: the pause/resume commands, `monitor_alive` as a liveness
+probe, and the folder-sync loop (every three seconds). When the probe and a
+command overlapped, QEMU refused one of them. The visible symptom was nasty and
+rare: a suspended machine looked alive, the Resume button did nothing, and the
+record still said "suspended" afterwards.
+
+The fix is not a longer timeout, it is not asking the socket the question:
+
+- The pid is stored when QEMU is spawned (`rec.pid`), and `record_alive` checks
+  the process with `OpenProcess` + `GetExitCodeProcess`. A handle cannot be
+  raced by anything else in the app.
+- Records written before pids had a value fall back to the TCP probe.
+- `stop` and `cont` are now *verified*: send, then read `info status` and only
+  write the record when it says `paused` or `running`. Three attempts, 80 ms
+  apart. A dropped command no longer leaves the UI claiming a state the machine
+  is not in.
+- Stop clears `pid` and `suspended`, so a recycled pid can never make a dead
+  machine look alive on the next launch.
+
+Measured after the change: stop -> `pid=0`, start -> `pid=45588`, suspend ->
+`VM status: paused`, resume -> `VM status: running`.
