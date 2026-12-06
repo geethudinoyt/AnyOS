@@ -19,6 +19,7 @@ interface Store {
   catalog: Distro[];
   profiles: DistroProfile[];
   health: Record<string, AgentHealth | null>;
+  diskWarned: Record<string, boolean>;
   qemu: QemuStatus | null;
   settings: Settings | null;
   ready: boolean;
@@ -54,6 +55,7 @@ export const useStore = create<Store>((set, get) => ({
   catalog: [],
   profiles: [],
   health: {},
+  diskWarned: {},
   qemu: null,
   settings: null,
   ready: false,
@@ -108,7 +110,22 @@ export const useStore = create<Store>((set, get) => ({
         next[v.id] = await api.agentHealth(v.id).catch(() => null);
       })
     );
-    set({ health: next });
+
+    // Warn once when a machine is genuinely short of space, and re-arm after
+    // it recovers so a second fill is noticed too.
+    const warned = { ...get().diskWarned };
+    for (const [id, h] of Object.entries(next)) {
+      if (!h) continue;
+      const gb = h.disk_free / 1024 ** 3;
+      const name = get().vms.find((v) => v.id === id)?.name ?? "a machine";
+      if (gb < 2 && !warned[id]) {
+        warned[id] = true;
+        get().toast(`${name} is low on disk — ${gb.toFixed(1)} GB left`, "error");
+      } else if (gb > 3 && warned[id]) {
+        delete warned[id];
+      }
+    }
+    set({ health: next, diskWarned: warned });
   },
 
   refreshVms: async () => {

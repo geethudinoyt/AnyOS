@@ -77,7 +77,10 @@ AnyOS  --HTTP on a forwarded loopback port-->  agent (as the normal user)
 ```
 
 - **Live shared folder**: the agent lists `~/AnyOS`; AnyOS mirrors it both ways
-  every three seconds, newest file wins, atomic writes.
+  every three seconds, newest file wins, atomic writes. **Deletions propagate**
+  (a file removed on either side is removed on the other), and timestamps are
+  preserved in both directions so the two sides settle instead of re-copying
+  forever.
 - **Real machine facts**: CPU load, memory, disk free and uptime come from the
   guest itself and appear on the machine card.
 - **No privilege**: the agent runs as the user, has no command endpoint, and
@@ -217,6 +220,8 @@ Files are ordinary files on both sides — no image, no cache, no driver to brea
 | GNOME 46 desktop inside the app | ✅ autologin, 1920×1080, 1:1 pixels |
 | One-click desktop install | ✅ live progress over SSH |
 | Shared folders (both directions) | ✅ live via the agent, send/collect as fallback |
+| Folder deletions | ✅ removed on one side, gone on the other within a tick |
+| Timestamp stability | ✅ identical mtimes on both sides, so copies settle |
 | Guest agent health | ✅ CPU/RAM/disk reported from inside the guest |
 | Terminal | ✅ real PTY; `uname`, `whoami` and full-screen apps work |
 | Per-machine console password | ✅ generated at creation, no shared default |

@@ -450,3 +450,26 @@ the app ships the *old* agent, because only `.rs` files trigger a rebuild and th
 Python is baked into the binary. Touch a Rust file (or bump a constant) when the
 agent changes; every boot reinstalls the embedded copy into the guest, so the
 upgrade path is automatic once the binary is right.
+
+## 11. File sync: two ways to get it wrong
+
+**Timestamps are the whole protocol.** Copy a file without preserving its mtime
+and the destination looks newer than the source on the next tick, so it copies
+back. Two machines, a three-second timer and a 4 GB workspace later, that is an
+infinite copy loop. Both directions preserve the timestamp: the host uses
+`File::set_times`, and the agent accepts `?m=<epoch>` on `PUT` and calls
+`os.utime`.
+
+```rust
+// host pull
+set_mtime(&target, e.mtime);
+// host push
+.query(&[("p", &e.p), ("m", &format!("{:.3}", e.mtime))])
+```
+
+**"Missing" is not "deleted".** A manifest that arrives empty — agent restarting,
+folder not created yet — looks exactly like "the user deleted everything". So
+deletions only run when both manifests are non-empty, only for paths recorded in
+a per-machine `sync-state.json`, and only while the surviving copy is unchanged
+(same size, not newer than last sync). An edited file that is then deleted is
+treated as an edit and restored, not destroyed.

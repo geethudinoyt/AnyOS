@@ -563,6 +563,7 @@ pub fn start_vm(
                 rec.agent_token.clone(),
                 host_dir,
                 rec.monitor_port,
+                store::vm_dir(&id).join("sync-state.json"),
             ));
         }
         return Ok(view(rec, &state));
@@ -666,6 +667,7 @@ pub fn start_vm(
     let agent_token = rec.agent_token.clone();
     let monitor_port = rec.monitor_port;
     let host_dir = share.clone();
+    let state_file = store::vm_dir(&id).join("sync-state.json");
     std::thread::spawn(move || {
         ensure_share(ssh_port, &user);
         if crate::agent::install(ssh_port, &user, &agent_token) {
@@ -674,6 +676,7 @@ pub fn start_vm(
                 agent_token,
                 host_dir,
                 monitor_port,
+                state_file,
             ));
         }
     });

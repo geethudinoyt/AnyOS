@@ -124,6 +124,40 @@ struct Manifest {
     files: Vec<Entry>,
 }
 
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
+struct Seen {
+    mtime: f64,
+    size: u64,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Default)]
+struct SyncState {
+    files: std::collections::HashMap<String, Seen>,
+}
+
+fn load_state(path: &Path) -> SyncState {
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+fn save_state(path: &Path, state: &SyncState) {
+    if let Ok(json) = serde_json::to_string(state) {
+        let _ = std::fs::write(path, json);
+    }
+}
+
+/// Give a pulled file the guest's timestamp, so neither side looks newer next
+/// tick (without this, every copy bounces back and forth forever).
+fn set_mtime(path: &Path, mtime: f64) {
+    use std::time::{Duration, UNIX_EPOCH};
+    let stamp = UNIX_EPOCH + Duration::from_secs_f64(mtime.max(0.0));
+    if let Ok(file) = std::fs::OpenOptions::new().write(true).open(path) {
+        let _ = file.set_times(std::fs::FileTimes::new().set_modified(stamp));
+    }
+}
+
 fn local_manifest(root: &Path) -> Vec<Entry> {
     let mut out = Vec::new();
     let mut stack = vec![root.to_path_buf()];
@@ -173,10 +207,12 @@ pub async fn sync_loop(
     token: String,
     host_dir: PathBuf,
     monitor_port: u16,
+    state_path: PathBuf,
 ) {
     let http = client();
     let base = format!("http://127.0.0.1:{agent_port}");
     let mut last_error = false;
+    let mut state = load_state(&state_path);
 
     loop {
         if monitor_port == 0 || !crate::vm::monitor_alive(monitor_port) {
@@ -213,6 +249,41 @@ pub async fn sync_loop(
             remote_by.insert(e.p.as_str(), e);
         }
 
+        // Deletions: a path we have seen before, now missing on one side while
+        // still present and untouched on the other, was deleted by the user.
+        // Unchanged means "same size and not newer than what we last synced" —
+        // an edited-then-deleted file is treated as an edit and resurrected.
+        if !state.files.is_empty() && !remote.is_empty() && !local.is_empty() {
+            let mut deleted = 0;
+            for (path, seen) in state.files.clone() {
+                if deleted >= 200 {
+                    break;
+                }
+                let l = local_by.get(path.as_str());
+                let r = remote_by.get(path.as_str());
+                let unchanged = |m: f64, size: u64| size == seen.size && m <= seen.mtime + 1.0;
+                match (l, r) {
+                    (Some(l), None) if unchanged(l.mtime, l.size) => {
+                        let target =
+                            host_dir.join(path.replace('/', std::path::MAIN_SEPARATOR_STR));
+                        if std::fs::remove_file(&target).is_ok() {
+                            deleted += 1;
+                        }
+                    }
+                    (None, Some(r)) if unchanged(r.mtime, r.size) => {
+                        let _ = http
+                            .delete(format!("{base}/file"))
+                            .query(&[("p", &path)])
+                            .bearer_auth(&token)
+                            .send()
+                            .await;
+                        deleted += 1;
+                    }
+                    _ => {}
+                }
+            }
+        }
+
         // Guest -> host
         for e in &remote {
             if e.size > 200 * 1024 * 1024 {
@@ -242,6 +313,7 @@ pub async fn sync_loop(
             let tmp = target.with_extension("anyos-tmp");
             if std::fs::write(&tmp, &bytes).is_ok() {
                 let _ = std::fs::rename(&tmp, &target);
+                set_mtime(&target, e.mtime);
             }
         }
 
@@ -263,12 +335,21 @@ pub async fn sync_loop(
             };
             let _ = http
                 .put(format!("{base}/file"))
-                .query(&[("p", &e.p)])
+                .query(&[("p", &e.p), ("m", &format!("{:.3}", e.mtime))])
                 .bearer_auth(&token)
                 .body(body)
                 .send()
                 .await;
         }
+
+        // Remember what both sides now hold, so the next tick can tell a
+        // deletion from a new file.
+        let after = local_manifest(&host_dir);
+        state.files = after
+            .into_iter()
+            .map(|e| (e.p.clone(), Seen { mtime: e.mtime, size: e.size }))
+            .collect();
+        save_state(&state_path, &state);
     }
 }
 

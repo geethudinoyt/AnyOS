@@ -161,6 +161,8 @@ class Handler(BaseHTTPRequestHandler):
             full = safe_path(self._rel())
         except ValueError as exc:
             return self._json(400, {"error": str(exc)})
+        query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        mtime = query.get("m", [""])[0]
         length = int(self.headers.get("Content-Length", "0"))
         if length > MAX_BODY:
             return self._json(413, {"error": "file too large"})
@@ -175,6 +177,13 @@ class Handler(BaseHTTPRequestHandler):
                 fh.write(chunk)
                 remaining -= len(chunk)
         os.replace(tmp, full)
+        # Keep the host's timestamp so the two sides do not ping-pong forever.
+        if mtime:
+            try:
+                stamp = float(mtime)
+                os.utime(full, (stamp, stamp))
+            except (ValueError, OSError):
+                pass
         return self._json(200, {"ok": True, "size": length})
 
     def do_DELETE(self):
