@@ -13,8 +13,26 @@ pub struct VmView {
     pub ws_port: Option<u16>,
 }
 
+/// Is a machine this app spawned still running? `try_wait` reaps the child the
+/// moment it exits, so a powered-off guest cannot linger in the map and make
+/// the UI (or the display) believe it is alive.
+fn child_running(state: &AppState, id: &str) -> bool {
+    let mut children = state.children.lock().unwrap();
+    if let Some(child) = children.get_mut(id) {
+        return match child.try_wait() {
+            Ok(Some(_)) => {
+                children.remove(id);
+                false
+            }
+            Ok(None) => true,
+            Err(_) => false,
+        };
+    }
+    false
+}
+
 fn view(rec: store::VmRecord, state: &AppState) -> VmView {
-    let running = state.children.lock().unwrap().contains_key(&rec.id) || record_alive(&rec);
+    let running = child_running(state, &rec.id) || record_alive(&rec);
     let ws_port = state.ws_ports.lock().unwrap().get(&rec.id).copied();
     VmView {
         record: rec,
@@ -31,9 +49,28 @@ fn view(rec: store::VmRecord, state: &AppState) -> VmView {
 /// nothing. A process handle cannot be raced.
 #[cfg(target_os = "windows")]
 fn process_alive(pid: u32) -> bool {
+    process_created(pid).is_some()
+}
+
+/// The process creation time (Windows FILETIME) for a pid, or None when the
+/// process is gone. Used as the identity behind a pid.
+#[cfg(target_os = "windows")]
+fn process_created(pid: u32) -> Option<u64> {
+    #[repr(C)]
+    struct FileTime {
+        low: u32,
+        high: u32,
+    }
     #[link(name = "kernel32")]
     extern "system" {
         fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut core::ffi::c_void;
+        fn GetProcessTimes(
+            handle: *mut core::ffi::c_void,
+            creation: *mut FileTime,
+            exit: *mut FileTime,
+            kernel: *mut FileTime,
+            user: *mut FileTime,
+        ) -> i32;
         fn GetExitCodeProcess(handle: *mut core::ffi::c_void, code: *mut u32) -> i32;
         fn CloseHandle(handle: *mut core::ffi::c_void) -> i32;
     }
@@ -44,34 +81,55 @@ fn process_alive(pid: u32) -> bool {
         OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid)
     };
     if handle.is_null() {
-        return false;
+        return None;
     }
+    let mut created = FileTime { low: 0, high: 0 };
+    let mut exit = FileTime { low: 0, high: 0 };
+    let mut kernel = FileTime { low: 0, high: 0 };
+    let mut user = FileTime { low: 0, high: 0 };
+    let ok = unsafe { GetProcessTimes(handle, &mut created, &mut exit, &mut kernel, &mut user) };
     let mut code = 0u32;
-    let ok = unsafe { GetExitCodeProcess(handle, &mut code) };
+    let running = unsafe { GetExitCodeProcess(handle, &mut code) };
     unsafe {
         CloseHandle(handle);
     }
-    ok != 0 && code == STILL_ACTIVE
+    if ok == 0 || running == 0 || code != STILL_ACTIVE {
+        return None;
+    }
+    Some(((created.high as u64) << 32) | created.low as u64)
+}
+
+/// Creation time for the emulator we are about to hand out.
+#[cfg(target_os = "windows")]
+pub fn process_start_time(child: &std::process::Child) -> u64 {
+    process_created(child.id()).unwrap_or(0)
 }
 
 #[cfg(not(target_os = "windows"))]
-fn process_alive(_pid: u32) -> bool {
-    false
+pub fn process_start_time(_child: &std::process::Child) -> u64 {
+    0
+}
+
+#[cfg(not(target_os = "windows"))]
+fn process_created(_pid: u32) -> Option<u64> {
+    None
 }
 
 /// True when this machine's emulator is running, by pid when we know it and by
 /// monitor port for records written before pids were stored.
 pub(crate) fn record_alive(rec: &store::VmRecord) -> bool {
-    if rec.pid != 0 {
-        return process_alive(rec.pid);
+    if rec.pid != 0 && rec.pid_start != 0 {
+        return process_created(rec.pid) == Some(rec.pid_start);
     }
+    // Older records have a pid but no creation time; a pid alone can be
+    // recycled, so fall back to the monitor port instead of trusting it.
     rec.monitor_port != 0 && monitor_alive(rec.monitor_port)
 }
 
 /// Liveness for background work that only kept the port and pid.
-pub(crate) fn machine_alive(monitor_port: u16, pid: u32) -> bool {
-    if pid != 0 {
-        return process_alive(pid);
+pub(crate) fn machine_alive(monitor_port: u16, pid: u32, pid_start: u64) -> bool {
+    if pid != 0 && pid_start != 0 {
+        return process_created(pid) == Some(pid_start);
     }
     monitor_port != 0 && monitor_alive(monitor_port)
 }
@@ -418,9 +476,9 @@ mod tests {
 
     #[test]
     fn a_machine_with_no_process_is_not_alive() {
-        assert!(!machine_alive(0, 0));
+        assert!(!machine_alive(0, 0, 0));
         // A pid that cannot exist must not read as a running emulator.
-        assert!(!machine_alive(0, 0xFFFF_FFFE));
+        assert!(!machine_alive(0, 0xFFFF_FFFE, 0));
     }
 
     #[test]
@@ -581,6 +639,7 @@ pub async fn create_vm(
         ssh_port: qemu::free_port(),
         monitor_port: qemu::free_port(),
         pid: 0,
+        pid_start: 0,
         suspended: false,
         profile: req.profile,
         profile_done: false,
@@ -611,20 +670,20 @@ fn graceful_stop(child: &mut std::process::Child, monitor_port: u16) {
 }
 
 /// Stop a machine this app did not spawn (left over from a previous run).
-fn stop_orphan(monitor_port: u16, pid: u32) {
-    if !machine_alive(monitor_port, pid) {
+fn stop_orphan(monitor_port: u16, pid: u32, pid_start: u64) {
+    if !machine_alive(monitor_port, pid, pid_start) {
         return;
     }
     hmp(monitor_port, "system_powerdown");
     for _ in 0..70 {
-        if !machine_alive(monitor_port, pid) {
+        if !machine_alive(monitor_port, pid, pid_start) {
             return;
         }
         std::thread::sleep(std::time::Duration::from_millis(300));
     }
     hmp(monitor_port, "quit");
     for _ in 0..20 {
-        if !machine_alive(monitor_port, pid) {
+        if !machine_alive(monitor_port, pid, pid_start) {
             return;
         }
         std::thread::sleep(std::time::Duration::from_millis(150));
@@ -661,6 +720,7 @@ pub fn start_vm(
     if !record_alive(&rec) && (rec.suspended || rec.pid != 0) {
         rec.suspended = false;
         rec.pid = 0;
+        rec.pid_start = 0;
         let _ = store::save(&rec);
     }
 
@@ -678,7 +738,7 @@ pub fn start_vm(
     }
     let _ = store::save(&rec);
 
-    if state.children.lock().unwrap().contains_key(&id) {
+    if child_running(&state, &id) {
         // Resume also has to work for a machine this app is holding paused.
         if rec.suspended {
             if !resume_record(&rec) {
@@ -711,6 +771,7 @@ pub fn start_vm(
                 host_dir,
                 rec.monitor_port,
                 rec.pid,
+                rec.pid_start,
                 store::vm_dir(&id).join("sync-state.json"),
             ));
         }
@@ -827,6 +888,7 @@ pub fn start_vm(
     // Remember the pid: process handles are the only race-free way to tell a
     // paused machine from a dead one, and the HMP socket is single-client.
     rec.pid = child.id();
+    rec.pid_start = process_start_time(&child);
     let _ = store::save(&rec);
     state.children.lock().unwrap().insert(id.clone(), child);
 
@@ -838,6 +900,7 @@ pub fn start_vm(
     let agent_token = rec.agent_token.clone();
     let monitor_port = rec.monitor_port;
     let pid = rec.pid;
+    let pid_start = rec.pid_start;
     let host_dir = share.clone();
     let state_file = store::vm_dir(&id).join("sync-state.json");
     let sync_id = id.clone();
@@ -851,6 +914,7 @@ pub fn start_vm(
                 host_dir,
                 monitor_port,
                 pid,
+                pid_start,
                 state_file,
             ));
         }
@@ -1276,6 +1340,7 @@ async fn stop_vm_inner(state: &AppState, id: &str) {
     let rec = store::load(id).ok();
     let monitor_port = rec.as_ref().map(|r| r.monitor_port).unwrap_or(0);
     let pid = rec.as_ref().map(|r| r.pid).unwrap_or(0);
+    let pid_start = rec.as_ref().map(|r| r.pid_start).unwrap_or(0);
     let child = state.children.lock().unwrap().remove(id);
     state.ws_ports.lock().unwrap().remove(id);
 
@@ -1287,7 +1352,7 @@ async fn stop_vm_inner(state: &AppState, id: &str) {
 
     let _ = tauri::async_runtime::spawn_blocking(move || match child {
         Some(mut c) => graceful_stop(&mut c, monitor_port),
-        None => stop_orphan(monitor_port, pid),
+        None => stop_orphan(monitor_port, pid, pid_start),
     })
     .await;
 
@@ -1295,6 +1360,7 @@ async fn stop_vm_inner(state: &AppState, id: &str) {
     // can never make a dead machine look alive on the next start.
     if let Ok(mut r) = store::load(id) {
         r.pid = 0;
+        r.pid_start = 0;
         r.suspended = false;
         let _ = store::save(&r);
     }

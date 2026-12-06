@@ -46,6 +46,11 @@ pub struct VmRecord {
     /// The emulator's process id, used for a race-free liveness check.
     #[serde(default)]
     pub pid: u32,
+    /// When that process was created (Windows FILETIME). A pid alone is not an
+    /// identity: Windows recycles them, and a dead machine looked alive the
+    /// first time a new process inherited its number.
+    #[serde(default)]
+    pub pid_start: u64,
     /// The machine is paused (not shut down) and can be resumed instantly.
     #[serde(default)]
     pub suspended: bool,

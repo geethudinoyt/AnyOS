@@ -62,6 +62,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             qemu::qemu_status,
             qemu::host_capacity,
+            qemu::gl_embed_probe,
             vm::list_vms,
             vm::get_vm,
             vm::create_vm,

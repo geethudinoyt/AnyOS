@@ -9,6 +9,7 @@ import {
   Pause,
   Power,
   Loader2,
+  Play,
   RefreshCw,
   Clipboard,
   TerminalSquare,
@@ -32,6 +33,8 @@ export function Display({ id }: { id: string }) {
   const [full, setFull] = useState(false);
   const [barShown, setBarShown] = useState(true);
   const [hint, setHint] = useState(false);
+  const [poweredOff, setPoweredOff] = useState(false);
+  const [everRan, setEverRan] = useState(false);
   // Stable identity: getCurrentWindow() returns a new object each call, and a
   // changing dependency would re-run the fullscreen effect on every render —
   // which fights the user's attempt to leave fullscreen.
@@ -105,15 +108,16 @@ export function Display({ id }: { id: string }) {
     };
   }, [id, attempt]);
 
-  // Auto-heal a dropped session a few times before asking the user.
+  // Auto-heal a dropped session a few times before asking the user — but never
+  // when the machine itself is gone.
   useEffect(() => {
-    if (status !== "lost" || attempt >= 4) return;
+    if (poweredOff || status !== "lost" || attempt >= 4) return;
     const t = setTimeout(() => {
       setStatus("connecting");
       setAttempt((a) => a + 1);
     }, 1200);
     return () => clearTimeout(t);
-  }, [status, attempt]);
+  }, [status, attempt, poweredOff]);
 
   const toggleFull = useCallback(async () => {
     try {
@@ -145,17 +149,26 @@ export function Display({ id }: { id: string }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.altKey && e.shiftKey && (e.key === "Q" || e.key === "q")) {
+        e.preventDefault();
+        e.stopPropagation();
+        closeDisplay();
+        return;
+      }
       // Ctrl+Alt+Shift+F, not Escape: Escape belongs to the guest (vim, games),
       // and a fullscreen desktop should not eat it.
       if (e.ctrlKey && e.altKey && e.shiftKey && (e.key === "F" || e.key === "f")) {
         e.preventDefault();
+        e.stopPropagation();
         toggleFull();
         return;
       }
       if (e.key === "Escape" && !full) closeDisplay();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // Capture phase: noVNC stops propagation of the keys it forwards, so a
+    // bubble-phase listener never sees our own shortcuts.
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [closeDisplay, full, toggleFull]);
 
   // In fullscreen the desktop owns the screen; the toolbar slides away and
@@ -211,6 +224,33 @@ export function Display({ id }: { id: string }) {
     const t = window.setTimeout(() => setHint(false), 6000);
     return () => window.clearTimeout(t);
   }, [full]);
+
+  // A machine that was running and then stops did so on purpose (poweroff,
+  // reboot, or a crash): say what happened and offer the way back instead of
+  // pretending the display simply dropped.
+  useEffect(() => {
+    if (!vm) return;
+    if (vm.running) {
+      setEverRan(true);
+      setPoweredOff(false);
+    } else if (everRan) {
+      setPoweredOff(true);
+    }
+  }, [vm, everRan]);
+
+  const restart = async () => {
+    setPoweredOff(false);
+    setEverRan(false);
+    setStatus("connecting");
+    try {
+      await useStore.getState().startVm(id);
+      // The new emulator has its own VNC display and bridge; force a fresh
+      // connection rather than reusing the dead one.
+      setAttempt((a) => a + 1);
+    } catch (e) {
+      toast(String(e), "error");
+    }
+  };
 
   const paste = async () => {
     try {
@@ -311,11 +351,31 @@ export function Display({ id }: { id: string }) {
 
         {hint && (
           <div className="display-hint-toast">
-            Pointer to the top edge shows the toolbar · Ctrl+Alt+Shift+F leaves fullscreen
+            Top edge: toolbar · Ctrl+Alt+Shift+F fullscreen · Ctrl+Alt+Shift+Q back to AnyOS
           </div>
         )}
 
-        {status === "lost" && attempt >= 4 && (
+        {poweredOff && (
+          <div className="display-overlay">
+            <div className="display-overlay-card">
+              <Power size={22} />
+              <div className="t">{vm?.name ?? "The machine"} has shut down</div>
+              <div className="s">
+                Anything you saved is on its disk. Start it again, or head back to AnyOS.
+              </div>
+              <div className="overlay-actions">
+                <button className="btn primary sm" onClick={restart}>
+                  <Play size={14} /> Start again
+                </button>
+                <button className="btn sm" onClick={closeDisplay}>
+                  <ArrowLeft size={14} /> Back to library
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {!poweredOff && status === "lost" && attempt >= 4 && (
           <div className="display-overlay">
             <div className="display-overlay-card">
               <RefreshCw size={22} />

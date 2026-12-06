@@ -169,6 +169,103 @@ pub fn qemu_status() -> QemuStatus {
     detect()
 }
 
+/// Spike probe: can a native QEMU window become a child of the app window?
+///
+/// Windows refuses SetParent between windows with different DPI awareness
+/// contexts, and the call has to come from a per-monitor-aware process like
+/// this one, not from a shell. Reports what actually happened instead of
+/// guessing.
+#[cfg(target_os = "windows")]
+#[tauri::command]
+pub fn gl_embed_probe(window: tauri::Window) -> Result<String, String> {
+    type Hwnd = *mut core::ffi::c_void;
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn EnumWindows(cb: extern "system" fn(Hwnd, isize) -> i32, l: isize) -> i32;
+        fn GetWindowTextW(h: Hwnd, buf: *mut u16, n: i32) -> i32;
+        fn GetClassNameW(h: Hwnd, buf: *mut u16, n: i32) -> i32;
+        fn SetParent(child: Hwnd, parent: Hwnd) -> Hwnd;
+        fn GetParent(h: Hwnd) -> Hwnd;
+        fn SetLastError(err: u32);
+        fn GetLastError() -> u32;
+        fn MoveWindow(h: Hwnd, x: i32, y: i32, w: i32, hh: i32, repaint: i32) -> i32;
+        fn IsWindowVisible(h: Hwnd) -> i32;
+        fn ShowWindow(h: Hwnd, cmd: i32) -> i32;
+        fn GetWindowLongW(h: Hwnd, index: i32) -> i32;
+        fn SetWindowLongW(h: Hwnd, index: i32, value: i32) -> i32;
+        fn GetClientRect(h: Hwnd, r: *mut [i32; 4]) -> i32;
+    }
+
+    static mut FOUND: isize = 0;
+    extern "system" fn visit(h: Hwnd, _l: isize) -> i32 {
+        let mut title = [0u16; 256];
+        let mut class = [0u16; 128];
+        unsafe {
+            GetWindowTextW(h, title.as_mut_ptr(), 256);
+            GetClassNameW(h, class.as_mut_ptr(), 128);
+        }
+        let class = String::from_utf16_lossy(&class).trim_end_matches('\0').to_string();
+        let title = String::from_utf16_lossy(&title).trim_end_matches('\0').to_string();
+        if class == "SDL_app" && title.contains("QEMU") {
+            unsafe { FOUND = h as isize };
+            return 0;
+        }
+        1
+    }
+
+    let host = match window.hwnd() {
+        Ok(h) => h.0 as Hwnd,
+        Err(e) => return Err(format!("no app window: {e}")),
+    };
+
+    // SAFETY: single-threaded call into Win32 with valid buffers.
+    unsafe {
+        FOUND = 0;
+        SetLastError(0);
+        EnumWindows(visit, 0);
+        let child = FOUND as Hwnd;
+        if child.is_null() {
+            return Err("no QEMU SDL window found".into());
+        }
+        let mut rect = [0i32; 4];
+        GetClientRect(host, &mut rect);
+        let (w, h) = (rect[2], rect[3]);
+        // Without WS_CHILD the window stays top-level: SetParent would store a
+        // parent but GetParent stays 0 and nothing is clipped or composited.
+        let style = GetWindowLongW(child, -16 /* GWL_STYLE */);
+        let child_style = (style & !0x8000_0000u32 as i32) | 0x4000_0000i32;
+        SetWindowLongW(child, -16, child_style);
+        SetLastError(0);
+        let previous = SetParent(child, host);
+        let err = GetLastError();
+        // SetParent returns the previous parent, which is NULL for a top-level
+        // window even when it succeeds; the error code is the real verdict.
+        if err != 0 {
+            return Err(format!(
+                "SetParent failed, GetLastError={err} (host={host:p}, child={child:p}, prev={previous:p})"
+            ));
+        }
+        ShowWindow(child, 5 /* SW_SHOW */);
+        MoveWindow(child, 0, 44, w, h - 44, 1);
+        Ok(format!(
+            "embedded: parent={:p} visible={} style={:#x} host={:p} child={:p} size={w}x{}",
+            GetParent(child),
+            IsWindowVisible(child),
+            GetWindowLongW(child, -16),
+            host,
+            child,
+            h - 44
+        ))
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+#[tauri::command]
+pub fn gl_embed_probe(_window: tauri::Window) -> Result<String, String> {
+    Err("windows only".into())
+}
+
 /// Grab a free localhost TCP port by binding to :0 and releasing it.
 pub fn free_port() -> u16 {
     TcpListener::bind("127.0.0.1:0")

@@ -45,6 +45,24 @@ await new Promise((r) => (ws.onopen = r));
 await send("Runtime.enable");
 await send("Log.enable");
 
+if (mode === "key") {
+  // Real key event through the browser input pipeline (not a synthetic DOM
+  // event), so the guest's noVNC handler sees it too.
+  const key = process.argv[3];
+  const modifiers = Number(process.argv[4] || 0);
+  await send("Input.dispatchKeyEvent", {
+    type: "rawKeyDown",
+    key,
+    code: key,
+    windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0),
+    modifiers,
+  });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key, modifiers });
+  console.log("sent", key, modifiers);
+  ws.close();
+  process.exit(0);
+}
+
 if (mode === "eval" || mode === "eval-file") {
   const r = await send("Runtime.evaluate", {
     expression: expr,

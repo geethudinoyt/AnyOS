@@ -258,6 +258,7 @@ pub async fn sync_loop(
     host_dir: PathBuf,
     monitor_port: u16,
     pid: u32,
+    pid_start: u64,
     state_path: PathBuf,
 ) {
     if !sync_slots()
@@ -274,7 +275,7 @@ pub async fn sync_loop(
     let mut state = load_state(&state_path);
 
     loop {
-        if !crate::vm::machine_alive(monitor_port, pid) {
+        if !crate::vm::machine_alive(monitor_port, pid, pid_start) {
             return;
         }
         std::thread::sleep(Duration::from_secs(3));
@@ -461,6 +462,7 @@ pub fn agent_reinstall(id: String) -> Result<(), String> {
     let agent_port = rec.agent_port;
     let monitor = rec.monitor_port;
     let pid = rec.pid;
+    let pid_start = rec.pid_start;
     let host_dir = settings.share_dir_for(&rec.name);
     let state_path = store::vm_dir(&id).join("sync-state.json");
 
@@ -475,6 +477,7 @@ pub fn agent_reinstall(id: String) -> Result<(), String> {
             host_dir,
             monitor,
             pid,
+            pid_start,
             state_path,
         ));
     });
