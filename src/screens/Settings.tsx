@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { openPath } from "@tauri-apps/plugin-opener";
 import { getVersion } from "@tauri-apps/api/app";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import {
@@ -253,7 +252,7 @@ export function Settings() {
                   collect. Stopping a machine collects its folder too.
                 </div>
               </div>
-              <button className="btn sm" onClick={() => openPath(shareRoot).catch(() => {})}>
+              <button className="btn sm" onClick={() => api.openTarget(shareRoot).catch(() => {})}>
                 <FolderOpen size={14} /> Open
               </button>
             </div>
@@ -269,7 +268,7 @@ export function Settings() {
                     onClick={() =>
                       api
                         .vmShareDir(vm.id)
-                        .then((p) => openPath(p))
+                        .then((p) => api.openTarget(p))
                         .catch(() => {})
                     }
                     title="Open this machine's shared folder"
@@ -331,7 +330,7 @@ export function Settings() {
                 <div className="k">Machine data</div>
                 <div className="s">Disks, cloud-init seeds, keys and machine config.</div>
               </div>
-              <button className="btn sm" onClick={() => openPath(dataDir).catch(() => {})}>
+              <button className="btn sm" onClick={() => api.openTarget(dataDir).catch(() => {})}>
                 <FolderOpen size={14} /> Open
               </button>
             </div>

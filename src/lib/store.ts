@@ -213,7 +213,14 @@ export const useStore = create<Store>((set, get) => ({
     set({ displayVm: id });
   },
   closeDisplay: () => set({ displayVm: null }),
-  openTerminal: (id) => set({ terminalVm: id }),
+  openTerminal: (id) => {
+    const vm = get().vms.find((v) => v.id === id);
+    if (vm && !vm.running) {
+      get().toast("Start the machine first — its shell only exists while it runs", "info");
+      return;
+    }
+    set({ terminalVm: id });
+  },
   closeTerminal: () => set({ terminalVm: null }),
 
   toast: (msg, kind = "info") => {

@@ -61,6 +61,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             qemu::qemu_status,
+            qemu::open_target,
             qemu::host_capacity,
             qemu::gl_attach,
             qemu::gl_detach,

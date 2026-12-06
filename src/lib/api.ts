@@ -13,6 +13,7 @@ import type {
 
 export const api = {
   qemuStatus: () => invoke<QemuStatus>("qemu_status"),
+  openTarget: (target: string) => invoke<void>("open_target", { target }),
   hostCapacity: () => invoke<HostCapacity>("host_capacity"),
   catalog: () => invoke<Distro[]>("get_catalog"),
   listVms: () => invoke<Vm[]>("list_vms"),

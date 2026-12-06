@@ -44,6 +44,15 @@ pub fn start_terminal(
     on_event: tauri::ipc::Channel<TerminalEvent>,
 ) -> Result<u32, String> {
     let rec = store::load(&id).map_err(|e| e.to_string())?;
+    // A shell only exists while the machine does, and its SSH port is only
+    // forwarded then. Say that, instead of letting ssh print "connection
+    // refused" at the person.
+    if !crate::vm::record_alive(&rec) {
+        return Err("This machine is not running. Start it to open a shell.".into());
+    }
+    if !crate::vm::ssh_ready(rec.ssh_port) {
+        return Err("The machine is still starting — give it a few seconds and try again.".into());
+    }
     let key = key_path().ok_or("No SSH key for this machine")?;
 
     let cols = cols.clamp(20, 400);

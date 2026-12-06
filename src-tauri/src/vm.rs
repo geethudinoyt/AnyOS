@@ -699,6 +699,17 @@ fn port_available(port: u16) -> bool {
     port != 0 && TcpListener::bind(("0.0.0.0", port)).is_ok()
 }
 
+/// Is something accepting connections on this local port? Used before opening
+/// a shell, so "still booting" and "not running" read differently.
+pub(crate) fn ssh_ready(port: u16) -> bool {
+    port != 0
+        && std::net::TcpStream::connect_timeout(
+            &std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+            std::time::Duration::from_millis(700),
+        )
+        .is_ok()
+}
+
 /// Rounds a requested screen into a guest mode: multiple of 8, sane bounds, and
 /// no more than ~3.7 megapixels. A 4K framebuffer rendered by llvmpipe is a
 /// slideshow, so an over-large screen is scaled down in proportion (no

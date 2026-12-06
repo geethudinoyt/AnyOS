@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -86,7 +85,7 @@ export function DistroScreen({
   };
 
   const open = (url: string) => {
-    openUrl(url).catch(() => window.open(url, "_blank"));
+    api.openTarget(url).catch(() => window.open(url, "_blank"));
   };
 
   const [hero, ...rest] = media.screenshots;

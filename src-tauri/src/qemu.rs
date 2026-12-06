@@ -164,6 +164,20 @@ pub fn detect() -> QemuStatus {
     }
 }
 
+/// Open a folder or a link with the system handler.
+///
+/// The opener plugin needs a path scope declared per capability, and getting
+/// that wrong is exactly the "not allowed to open path" error people hit. This
+/// is one command with a clear contract: it opens what the app itself points
+/// at, nothing from the web.
+#[tauri::command]
+pub fn open_target(target: String) -> Result<(), String> {
+    if target.trim().is_empty() {
+        return Err("Nothing to open".into());
+    }
+    open::that(&target).map_err(|e| format!("Could not open {target}: {e}"))
+}
+
 #[tauri::command]
 pub fn qemu_status() -> QemuStatus {
     detect()

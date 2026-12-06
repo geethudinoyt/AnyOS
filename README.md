@@ -32,7 +32,7 @@ AnyOS is the missing piece: **pick a distro, click once, get a desktop.** No ins
 - **Learn** — a reason-based distro chooser, the ten commands that cover most days, a glossary and reading that carries across every distro
 - **One-click boot** — download, verify, create and start in a single flow
 - **A desktop that opens like a PC** — full screen, screen-matched resolution, toolbar out of the way, `Ctrl+Alt+Shift+Q` back to AnyOS
-- **An honest exit** — shut the Linux machine down and AnyOS says so, with Start again or Back to library instead of a dead screen
+- **An honest exit** — shut the Linux machine down and AnyOS closes the desktop, returns to the library and says so, instead of leaving a black screen
 - **One-click desktop** — turn a server image into a GNOME desktop from inside the running machine
 - **Suspend instead of shutting down** — close AnyOS and your machines come back in a second, not after a cold boot
 - **Shared folders** — every machine gets `~/AnyOS` and a matching folder on Windows; a small guest agent keeps both sides in step automatically, with send/collect as a fallback
@@ -243,7 +243,7 @@ Files are ordinary files on both sides — no image, no cache, no driver to brea
 | Hyper-V clock and spinlocks | ✅ guest runs on `hyperv_clocksource_tsc_page` |
 | Self-healing agent | ✅ stopped inside the guest, back online within 12 s |
 | Leave the desktop | ✅ Ctrl+Alt+Shift+Q returns to the library (real key event) |
-| Guest poweroff | ✅ "has shut down" card, Start again reconnects |
+| Guest poweroff | ✅ desktop closes, library returns with a notice |
 | Recycled pid | ✅ liveness compares process creation time, not just the number |
 | virgl vs llvmpipe | ✅ glmark2 129 vs 63 (2.05×), terrain 3 → 57 FPS |
 | GL presenter (owned overlay) | ✅ GPU-rendered console inside AnyOS, hides on back, QEMU keeps running |

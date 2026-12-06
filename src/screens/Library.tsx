@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { openPath } from "@tauri-apps/plugin-opener";
 import {
   Play,
   Square,
@@ -288,7 +287,7 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                       onClick={() =>
                         api
                           .vmShareDir(vm.id)
-                          .then((p) => openPath(p))
+                          .then((p) => api.openTarget(p))
                           .catch((e) => toast(String(e), "error"))
                       }
                     >
