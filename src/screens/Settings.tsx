@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { openPath } from "@tauri-apps/plugin-opener";
+import { getVersion } from "@tauri-apps/api/app";
+import { check, type Update } from "@tauri-apps/plugin-updater";
 import {
   CheckCircle2,
   XCircle,
@@ -9,6 +11,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   HardDrive,
+  RefreshCw,
 } from "lucide-react";
 import { useStore } from "../lib/store";
 import { api } from "../lib/api";
@@ -25,13 +28,62 @@ export function Settings() {
   const [saving, setSaving] = useState(false);
   const [shareRoot, setShareRoot] = useState("");
   const [dataDir, setDataDir] = useState("");
+  const [version, setVersion] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [available, setAvailable] = useState<Update | null>(null);
+  const [note, setNote] = useState("Check for a newer build.");
+  const [updatePct, setUpdatePct] = useState<number | null>(null);
 
   useEffect(() => setForm(settings), [settings]);
 
   useEffect(() => {
     api.shareRoot().then(setShareRoot).catch(() => {});
     api.dataDir().then(setDataDir).catch(() => {});
+    getVersion().then(setVersion).catch(() => {});
   }, []);
+
+  const checkUpdates = async () => {
+    setChecking(true);
+    setAvailable(null);
+    setNote("Checking…");
+    try {
+      const found = await check();
+      if (found) {
+        setAvailable(found);
+        setNote(`Version ${found.version} is available.`);
+      } else {
+        setNote("You're on the latest version.");
+      }
+    } catch (e) {
+      setNote(`Could not reach the update server — ${String(e).slice(0, 120)}`);
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const installUpdate = async () => {
+    if (!available) return;
+    try {
+      let total = 0;
+      let done = 0;
+      setUpdatePct(0);
+      await available.downloadAndInstall((event) => {
+        if (event.event === "Started") {
+          total = event.data.contentLength ?? 0;
+        } else if (event.event === "Progress") {
+          done += event.data.chunkLength;
+          setUpdatePct(total > 0 ? Math.min(100, (done / total) * 100) : 0);
+        } else if (event.event === "Finished") {
+          setUpdatePct(100);
+          setNote("Installed — restart AnyOS to finish.");
+        }
+      });
+      setNote("Installed — restart AnyOS to finish.");
+    } catch (e) {
+      setUpdatePct(null);
+      toast(String(e), "error");
+    }
+  };
 
   const set = <K extends keyof AppSettings>(key: K, value: AppSettings[K]) =>
     setForm((f) => (f ? { ...f, [key]: value } : f));
@@ -262,11 +314,42 @@ export function Settings() {
             </div>
           </div>
 
+          <div className="section-label">
+            <RefreshCw size={13} /> Updates
+          </div>
+          <div className="card settings-card">
+            <div className="settings-row">
+              <div className="settings-label">
+                <div className="k">AnyOS {version || "0.1.0"}</div>
+                <div className="s">{note}</div>
+                {updatePct !== null && (
+                  <div className="progress" style={{ marginTop: 10 }}>
+                    <div style={{ width: `${updatePct}%` }} />
+                  </div>
+                )}
+              </div>
+              {available ? (
+                <button className="btn sm primary" onClick={installUpdate}>
+                  Install {available.version}
+                </button>
+              ) : (
+                <button className="btn sm" onClick={checkUpdates} disabled={checking}>
+                  {checking ? <RefreshCw size={14} className="spin" /> : <RefreshCw size={14} />}
+                  Check
+                </button>
+              )}
+            </div>
+            <div className="settings-note" style={{ paddingBottom: 16 }}>
+              Updates are signed with a minisign key; AnyOS refuses anything that does not
+              verify. Nothing is downloaded until you press Install.
+            </div>
+          </div>
+
           <div className="settings-save">
             <button className="btn primary" onClick={save} disabled={!dirty || saving}>
               <Save size={15} /> {saving ? "Saving…" : dirty ? "Save changes" : "Saved"}
             </button>
-            <span className="version">AnyOS 0.1.0</span>
+            <span className="version">AnyOS {version || "0.1.0"}</span>
           </div>
         </>
       )}

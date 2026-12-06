@@ -39,6 +39,15 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "resources": []
+    "resources": [],
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://github.com/your-org/anyos/releases/latest/download/latest.json"
+      ],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM3NkNCNTQ2NEQxNzIxNjkKUldScElSZE5SclZzTjRzLy9hRjFQa25sZHB0VGV1cElVTDJleHpWM0lmZVhnY3AxbHhHenJwcTEK"
+    }
   }
 }
