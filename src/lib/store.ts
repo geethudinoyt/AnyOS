@@ -1,7 +1,15 @@
 ﻿import { create } from "zustand";
 import { listen } from "@tauri-apps/api/event";
 import { api } from "./api";
-import type { AgentHealth, Distro, DistroProfile, QemuStatus, Settings, Vm } from "../types";
+import type {
+  AgentHealth,
+  AgentNotices,
+  Distro,
+  DistroProfile,
+  QemuStatus,
+  Settings,
+  Vm,
+} from "../types";
 
 export interface Toast {
   id: number;
@@ -19,6 +27,8 @@ interface Store {
   catalog: Distro[];
   profiles: DistroProfile[];
   health: Record<string, AgentHealth | null>;
+  notices: Record<string, AgentNotices | null>;
+  noticesAt: number;
   diskWarned: Record<string, boolean>;
   qemu: QemuStatus | null;
   settings: Settings | null;
@@ -33,6 +43,7 @@ interface Store {
   init: () => Promise<void>;
   refreshCatalog: () => Promise<void>;
   refreshHealth: () => Promise<void>;
+  refreshNotices: () => Promise<void>;
   refreshVms: () => Promise<void>;
   saveSettings: (s: Settings) => Promise<void>;
   openDisplay: (id: string) => void;
@@ -55,6 +66,8 @@ export const useStore = create<Store>((set, get) => ({
   catalog: [],
   profiles: [],
   health: {},
+  notices: {},
+  noticesAt: 0,
   diskWarned: {},
   qemu: null,
   settings: null,
@@ -126,6 +139,20 @@ export const useStore = create<Store>((set, get) => ({
       }
     }
     set({ health: next, diskWarned: warned });
+  },
+
+  refreshNotices: async () => {
+    // Updates and failed units change slowly; once every 30 s is plenty.
+    const now = Date.now();
+    if (now - get().noticesAt < 30_000) return;
+    const running = get().vms.filter((v) => v.running);
+    const next: Record<string, AgentNotices | null> = {};
+    await Promise.all(
+      running.map(async (v) => {
+        next[v.id] = await api.agentNotices(v.id).catch(() => null);
+      })
+    );
+    set({ notices: next, noticesAt: now });
   },
 
   refreshVms: async () => {

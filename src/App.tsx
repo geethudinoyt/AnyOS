@@ -34,6 +34,7 @@ export default function App() {
     const tick = () => {
       useStore.getState().refreshVms();
       useStore.getState().refreshHealth();
+      useStore.getState().refreshNotices();
     };
     const t = setInterval(tick, 4000);
     return () => clearInterval(t);

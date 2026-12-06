@@ -36,6 +36,7 @@ AnyOS is the missing piece: **pick a distro, click once, get a desktop.** No ins
 - **Shared folders** — every machine gets `~/AnyOS` and a matching folder on Windows; a small guest agent keeps both sides in step automatically, with send/collect as a fallback
 - **A real terminal** — open a shell inside the machine with a proper PTY; vim, htop and less all behave
 - **Machine health** — CPU, memory and free disk straight from inside the guest, not guessed from the host
+- **Guest notices** — pending updates, a required restart, failed services and low disk, shown on the machine card
 - **Settings that matter** — the account created inside new machines, default RAM/CPU/disk, and where files live
 - **1920×1080 guest display** through a QEMU EDID, not an upscaled 1280×800
 - **Keyboard and clipboard that behave** — Ctrl, Alt, Shift and Super reach the guest, and cut text goes both ways
@@ -83,6 +84,9 @@ AnyOS  --HTTP on a forwarded loopback port-->  agent (as the normal user)
   forever.
 - **Real machine facts**: CPU load, memory, disk free and uptime come from the
   guest itself and appear on the machine card.
+- **Notices**: pending package updates, `/var/run/reboot-required`, failed systemd
+  units and low disk, computed inside the guest (cached a minute) and surfaced on
+  the card instead of being buried in a terminal.
 - **No privilege**: the agent runs as the user, has no command endpoint, and
   cannot read outside `~/AnyOS`.
 - **Safe by construction**: it listens on the guest's QEMU NAT interface only
@@ -223,6 +227,7 @@ Files are ordinary files on both sides — no image, no cache, no driver to brea
 | Folder deletions | ✅ removed on one side, gone on the other within a tick |
 | Timestamp stability | ✅ identical mtimes on both sides, so copies settle |
 | Guest agent health | ✅ CPU/RAM/disk reported from inside the guest |
+| Guest notices | ✅ "43 updates" read from the guest's own state |
 | Terminal | ✅ real PTY; `uname`, `whoami` and full-screen apps work |
 | Per-machine console password | ✅ generated at creation, no shared default |
 | Suspend / resume | ✅ `VM status: paused`, resume back to running |

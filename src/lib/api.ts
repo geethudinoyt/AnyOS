@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   AgentHealth,
+  AgentNotices,
   CreateVmRequest,
   Distro,
   DistroProfile,
@@ -33,6 +34,7 @@ export const api = {
   suspendVm: (id: string) => invoke<void>("suspend_vm", { id }),
   resumeVm: (id: string) => invoke<void>("resume_vm", { id }),
   agentHealth: (id: string) => invoke<AgentHealth | null>("agent_health", { id }),
+  agentNotices: (id: string) => invoke<AgentNotices | null>("agent_notices", { id }),
   profiles: () => invoke<DistroProfile[]>("get_profiles"),
   addCustomDistro: (distro: Distro) =>
     invoke<Distro>("add_custom_distro", { distro }),

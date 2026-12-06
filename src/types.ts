@@ -66,6 +66,12 @@ export interface AgentHealth {
   disk_free: number;
 }
 
+export interface AgentNotices {
+  reboot_required: boolean;
+  updates: number;
+  failed_units: number;
+}
+
 export interface DistroProfile {
   id: string;
   name: string;

@@ -32,6 +32,7 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
   const busy = useStore((s) => s.busy);
   const provision = useStore((s) => s.provision);
   const health = useStore((s) => s.health);
+  const notices = useStore((s) => s.notices);
   const settings = useStore((s) => s.settings);
   const toast = useStore((s) => s.toast);
   // Deleting a machine throws away a disk, so it takes two clicks. An inline
@@ -141,6 +142,29 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                         RAM {(used / 1024 ** 3).toFixed(1)}/{(h.mem_total / 1024 ** 3).toFixed(1)} GB
                       </span>
                       <span>{free.toFixed(0)} GB free</span>
+                      {(() => {
+                        const n = notices[vm.id];
+                        if (!n) return null;
+                        return (
+                          <>
+                            {n.updates > 0 && (
+                              <span className="notice" title="Package updates are waiting inside the machine">
+                                {n.updates} updates
+                              </span>
+                            )}
+                            {n.reboot_required && (
+                              <span className="notice" title="The machine wants a restart">
+                                restart required
+                              </span>
+                            )}
+                            {n.failed_units > 0 && (
+                              <span className="notice bad" title="systemd units have failed">
+                                {n.failed_units} failed
+                              </span>
+                            )}
+                          </>
+                        );
+                      })()}
                     </div>
                   );
                 })()}

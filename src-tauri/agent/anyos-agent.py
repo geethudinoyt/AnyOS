@@ -23,6 +23,7 @@ import json
 import os
 import shutil
 import socket
+import subprocess
 import sys
 import time
 import urllib.parse
@@ -101,6 +102,59 @@ def health():
     }
 
 
+_NOTICE_CACHE = {"at": 0.0, "data": {}}
+
+
+def _count_failed_units():
+    try:
+        out = subprocess.run(
+            ["systemctl", "--failed", "--no-legend", "--plain"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        ).stdout
+        return sum(1 for line in out.splitlines() if line.strip())
+    except Exception:
+        return 0
+
+
+def _count_updates():
+    # Ubuntu keeps a plain-text summary; fall back to a simulation elsewhere.
+    try:
+        with open("/var/lib/update-notifier/updates-available", "r", encoding="utf-8") as fh:
+            first = fh.readline()
+        digits = "".join(ch if ch.isdigit() else " " for ch in first).split()
+        if digits:
+            return int(digits[0])
+    except OSError:
+        pass
+    try:
+        out = subprocess.run(
+            ["apt-get", "-s", "-o", "Debug::NoLocking=1", "upgrade"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        ).stdout
+        return sum(1 for line in out.splitlines() if line.startswith("Inst "))
+    except Exception:
+        return 0
+
+
+def notices():
+    """Things the person should probably know, cheaply and cached."""
+    now = time.time()
+    if now - _NOTICE_CACHE["at"] < 60 and _NOTICE_CACHE["data"]:
+        return _NOTICE_CACHE["data"]
+    data = {
+        "reboot_required": os.path.exists("/var/run/reboot-required"),
+        "updates": _count_updates(),
+        "failed_units": _count_failed_units(),
+    }
+    _NOTICE_CACHE["at"] = now
+    _NOTICE_CACHE["data"] = data
+    return data
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "AnyOSAgent/" + VERSION
     protocol_version = "HTTP/1.1"
@@ -133,6 +187,8 @@ class Handler(BaseHTTPRequestHandler):
         route = urllib.parse.urlparse(self.path).path
         if route == "/health":
             return self._json(200, health())
+        if route == "/notices":
+            return self._json(200, notices())
         if route == "/sync":
             return self._json(200, {"files": manifest()})
         if route == "/file":

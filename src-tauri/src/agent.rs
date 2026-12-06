@@ -353,6 +353,37 @@ pub async fn sync_loop(
     }
 }
 
+#[derive(Serialize, serde::Deserialize, Clone, Debug, Default)]
+pub struct AgentNotices {
+    #[serde(default)]
+    pub reboot_required: bool,
+    #[serde(default)]
+    pub updates: u32,
+    #[serde(default)]
+    pub failed_units: u32,
+}
+
+pub async fn notices(port: u16, token: &str) -> Option<AgentNotices> {
+    let res = client()
+        .get(format!("http://127.0.0.1:{port}/notices"))
+        .bearer_auth(token)
+        .send()
+        .await
+        .ok()?
+        .error_for_status()
+        .ok()?;
+    res.json::<AgentNotices>().await.ok()
+}
+
+#[tauri::command]
+pub async fn agent_notices(id: String) -> Result<Option<AgentNotices>, String> {
+    let rec = store::load(&id).map_err(|e| e.to_string())?;
+    if rec.agent_port == 0 || rec.agent_token.is_empty() {
+        return Ok(None);
+    }
+    Ok(notices(rec.agent_port, &rec.agent_token).await)
+}
+
 #[tauri::command]
 pub async fn agent_health(id: String) -> Result<Option<AgentHealth>, String> {
     let rec = store::load(&id).map_err(|e| e.to_string())?;
