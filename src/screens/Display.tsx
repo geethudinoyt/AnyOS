@@ -329,7 +329,7 @@ export function Display({ id }: { id: string }) {
   return (
     <div className={`display-screen ${full ? "full" : ""}`}>
       <div className={`display-bar ${full && !gl ? "floating" : ""} ${barShown ? "" : "hidden"}`}>
-        <button className="btn sm ghost" onClick={closeDisplay} title="Back to library">
+        <button className="btn sm ghost" onClick={closeDisplay} title="Back to library (Ctrl+Alt+Shift+Q)">
           <ArrowLeft size={15} />
         </button>
         <span className="name">{vm?.name ?? "Virtual machine"}</span>
