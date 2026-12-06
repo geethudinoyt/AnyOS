@@ -9,7 +9,6 @@ import {
   Pause,
   Power,
   Loader2,
-  Play,
   RefreshCw,
   Clipboard,
   TerminalSquare,

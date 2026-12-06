@@ -120,6 +120,13 @@ pub fn remove_custom_distro(id: String) -> Result<(), String> {
     save_custom(&custom)
 }
 
+/// Drop every distro the person added. Used by the full reset.
+pub fn clear_custom() -> Result<usize, String> {
+    let list = load_custom();
+    save_custom(&[])?;
+    Ok(list.len())
+}
+
 #[derive(Serialize, Clone)]
 pub struct Progress {
     pub filename: String,

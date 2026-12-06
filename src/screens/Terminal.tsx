@@ -3,7 +3,8 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
-import { ArrowLeft, Loader2, TerminalSquare } from "lucide-react";
+import { ArrowLeft, Loader2, RefreshCw, ShieldCheck, TerminalSquare, X } from "lucide-react";
+import { api } from "../lib/api";
 import { useStore } from "../lib/store";
 
 interface TerminalEvent {
@@ -35,7 +36,13 @@ export function TerminalScreen({ id }: { id: string }) {
   const host = useRef<HTMLDivElement>(null);
   const close = useStore((s) => s.closeTerminal);
   const vm = useStore((s) => s.vms.find((v) => v.id === id));
+  const toast = useStore((s) => s.toast);
+  const [tips, setTips] = useState(() => localStorage.getItem("anyos.terminal-tip") !== "hidden");
+
   const [status, setStatus] = useState<"connecting" | "live" | "ended">("connecting");
+  // Reconnect remounts the shell, which is what a person needs when the
+  // machine was still booting the first time.
+  const [generation, setGeneration] = useState(0);
 
   useEffect(() => {
     const node = host.current;
@@ -130,7 +137,7 @@ export function TerminalScreen({ id }: { id: string }) {
       if (session !== null) invoke("close_terminal", { session }).catch(() => {});
       term.dispose();
     };
-  }, [id]);
+  }, [id, generation]);
 
   return (
     <div className="terminal-screen">
@@ -153,10 +160,37 @@ export function TerminalScreen({ id }: { id: string }) {
           )}
         </span>
         <div className="grow" />
+        {status === "ended" && (
+          <button className="btn sm" onClick={() => setGeneration((g) => g + 1)}>
+            <RefreshCw size={13} /> Reconnect
+          </button>
+        )}
         <button className="btn sm ghost" onClick={close} title="Close terminal">
           Close
         </button>
       </div>
+      {tips && (
+        <div className="terminal-tip">
+          <ShieldCheck size={15} />
+          <div>
+            <b>Pasting commands from the internet can break this machine.</b>
+            <span>
+              If it breaks, power it off and use Go back on its card to return to your
+              last restore point.
+            </span>
+          </div>
+          <button
+            className="btn sm ghost"
+            onClick={() => {
+              localStorage.setItem("anyos.terminal-tip", "hidden");
+              setTips(false);
+            }}
+            title="Hide this tip"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
       <div className="terminal-host" ref={host} />
     </div>
   );

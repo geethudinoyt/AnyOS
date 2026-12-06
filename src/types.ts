@@ -72,6 +72,18 @@ export interface HostCapacity {
   memory_mb: number;
 }
 
+export interface RestorePoint {
+  exists: boolean;
+  when: string | null;
+  running: boolean;
+}
+
+export interface ResetReport {
+  machines: number;
+  custom_distros: number;
+  images: number;
+}
+
 export interface AgentNotices {
   reboot_required: boolean;
   updates: number;

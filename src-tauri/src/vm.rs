@@ -141,7 +141,7 @@ pub(crate) fn monitor_alive(port: u16) -> bool {
 
 /// Send one HMP command. The reply is read so QEMU has actually processed it
 /// before the socket closes — writing and closing immediately loses commands.
-fn hmp(port: u16, cmd: &str) -> bool {
+pub(crate) fn hmp(port: u16, cmd: &str) -> bool {
     !hmp_read(port, cmd).is_empty()
 }
 
@@ -150,7 +150,14 @@ fn hmp(port: u16, cmd: &str) -> bool {
 /// The monitor prints its banner and prompt the moment you connect, so reading
 /// until the first "(qemu) " would return before the command ran. This drains
 /// the socket until it goes quiet instead.
-fn hmp_read(port: u16, cmd: &str) -> String {
+pub(crate) fn hmp_read(port: u16, cmd: &str) -> String {
+    hmp_read_for(port, cmd, std::time::Duration::from_millis(2500))
+}
+
+/// Same, for commands that take their time: `savevm` writes the whole RAM
+/// image to the disk before it answers, which is tens of seconds on a 4 GB
+/// machine and would otherwise look like a failure.
+pub(crate) fn hmp_read_for(port: u16, cmd: &str, limit: std::time::Duration) -> String {
     use std::io::Read;
     let Ok(mut s) = TcpStream::connect(("127.0.0.1", port)) else {
         return String::new();
@@ -175,7 +182,7 @@ fn hmp_read(port: u16, cmd: &str) -> String {
                     || e.kind() == std::io::ErrorKind::TimedOut =>
             {
                 if last_data.elapsed() > std::time::Duration::from_millis(160)
-                    || started.elapsed() > std::time::Duration::from_millis(2500)
+                    || started.elapsed() > limit
                 {
                     break;
                 }
@@ -1398,7 +1405,7 @@ pub async fn stop_vm(state: State<'_, AppState>, id: String) -> Result<(), Strin
     Ok(())
 }
 
-async fn stop_vm_inner(state: &AppState, id: &str) {
+pub(crate) async fn stop_vm_inner(state: &AppState, id: &str) {
     let rec = store::load(id).ok();
     let monitor_port = rec.as_ref().map(|r| r.monitor_port).unwrap_or(0);
     let pid = rec.as_ref().map(|r| r.pid).unwrap_or(0);

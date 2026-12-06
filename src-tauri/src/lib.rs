@@ -3,6 +3,7 @@ mod catalog;
 mod keys;
 mod profiles;
 mod qemu;
+mod safety;
 mod seed;
 mod settings;
 mod store;
@@ -62,6 +63,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             qemu::qemu_status,
             qemu::open_target,
+            safety::restore_point,
+            safety::save_restore_point,
+            safety::go_back,
+            safety::reset_all,
             qemu::host_capacity,
             qemu::gl_attach,
             qemu::gl_detach,

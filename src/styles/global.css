@@ -806,3 +806,39 @@ a { color: inherit; text-decoration: none; }
   display: flex; gap: 8px; margin-top: 14px; justify-content: center;
 }
 .gl-surface { position: absolute; inset: 0; background: #000; }
+/* Beginner safety strip above the shell */
+.terminal-tip {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 16px; background: var(--amber-soft, rgba(245, 181, 68, 0.08));
+  border-bottom: 1px solid var(--border); color: var(--text-2); font-size: 12.5px;
+}
+.terminal-tip > svg { color: var(--amber); flex: none; }
+.terminal-tip > div { flex: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.terminal-tip b { color: var(--text); font-weight: 560; }
+/* Beginner welcome */
+.welcome { max-width: 600px; margin: 7vh auto 0; text-align: center; }
+.welcome-head h3 { margin: 18px 0 8px; font-size: 24px; font-weight: 600; letter-spacing: -0.02em; }
+.welcome-head p { margin: 0 auto; max-width: 460px; color: var(--text-2); font-size: 13.5px; line-height: 1.6; }
+.welcome-steps { display: flex; flex-direction: column; gap: 10px; margin: 28px 0; text-align: left; }
+.welcome-step { display: flex; gap: 14px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.welcome-step .num { width: 26px; height: 26px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 12px; color: var(--text-2); background: rgba(255, 255, 255, 0.06); }
+.welcome-step b { display: block; font-size: 13px; font-weight: 560; margin-bottom: 2px; }
+.welcome-step span { font-size: 12.5px; color: var(--text-3); }
+.welcome-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+/* Reset dialog */
+.danger-orb { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: rgba(248, 113, 113, 0.12); color: var(--red); }
+.reset-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 7px; color: var(--text-2); font-size: 13px; line-height: 1.5; }
+.reset-list b { color: var(--text); font-weight: 560; }
+
+/* Micro-motion: buttons press, cards lift; all of it respects reduced motion. */
+.btn { transition: transform 120ms ease, background 160ms ease, border-color 160ms ease, color 160ms ease; }
+.btn:hover:not(:disabled) { transform: translateY(-1px); }
+.btn:active:not(:disabled) { transform: translateY(0) scale(0.975); }
+.vm-card { transition: border-color 180ms ease, transform 180ms ease, box-shadow 180ms ease; }
+.vm-card:hover { transform: translateY(-2px); }
+.nav-item { transition: background 150ms ease, color 150ms ease; }
+@media (prefers-reduced-motion: reduce) {
+  .btn, .vm-card, .nav-item { transition: none; }
+  .btn:hover, .btn:active, .vm-card:hover { transform: none; }
+}

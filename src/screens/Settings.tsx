@@ -11,8 +11,11 @@ import {
   SlidersHorizontal,
   HardDrive,
   RefreshCw,
+  RotateCcw,
+  Trash2,
 } from "lucide-react";
 import { useStore } from "../lib/store";
+import { navigate } from "../lib/router";
 import { api } from "../lib/api";
 import type { Settings as AppSettings } from "../types";
 
@@ -29,6 +32,33 @@ export function Settings() {
   const [dataDir, setDataDir] = useState("");
   const [version, setVersion] = useState("");
   const [checking, setChecking] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const catalog = useStore((s) => s.catalog);
+  const customCount = catalog.filter((d) => d.id.startsWith("custom-")).length;
+
+  const doReset = async (machines: boolean) => {
+    setResetting(true);
+    try {
+      const report = await api.resetAll(machines);
+      const fresh = await api.getSettings();
+      useStore.setState({ settings: fresh });
+      await useStore.getState().refreshVms();
+      await useStore.getState().refreshCatalog();
+      setConfirmReset(false);
+      toast(
+        report.machines > 0
+          ? `Reset complete — ${report.machines} machine(s) removed`
+          : "Reset complete",
+        "success",
+      );
+      navigate({ name: "library" });
+    } catch (e) {
+      toast(String(e), "error");
+    } finally {
+      setResetting(false);
+    }
+  };
   const [available, setAvailable] = useState<Update | null>(null);
   const [note, setNote] = useState("Check for a newer build.");
   const [updatePct, setUpdatePct] = useState<number | null>(null);
@@ -376,7 +406,70 @@ export function Settings() {
             </button>
             <span className="version">AnyOS {version || "0.1.0"}</span>
           </div>
+
+          <div className="section-label" style={{ color: "var(--red)" }}>
+            <Trash2 size={13} /> Start over
+          </div>
+          <div className="card settings-card">
+            <div className="settings-row">
+              <div className="settings-label">
+                <div className="k">Reset AnyOS</div>
+                <div className="s">
+                  Removes every machine and its disk, the downloaded images and any
+                  distros you added, then puts the settings back to their defaults.
+                  The folders in Documents\AnyOS are kept — those are your files.
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button className="btn sm" onClick={() => doReset(false)} disabled={resetting}>
+                  <RotateCcw size={14} /> Settings only
+                </button>
+                <button className="btn sm danger" onClick={() => setConfirmReset(true)}>
+                  <Trash2 size={14} /> Erase everything…
+                </button>
+              </div>
+            </div>
+          </div>
         </>
+      )}
+
+      {confirmReset && (
+        <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && setConfirmReset(false)}>
+          <div className="modal fade-in" style={{ maxWidth: 460 }}>
+            <div className="modal-head">
+              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                <div className="danger-orb"><Trash2 size={20} /></div>
+                <div>
+                  <div className="modal-title">Reset AnyOS?</div>
+                  <div className="modal-sub">This cannot be undone.</div>
+                </div>
+              </div>
+            </div>
+            <div className="modal-body">
+              <ul className="reset-list">
+                <li><b>{vms.length}</b> machine{vms.length === 1 ? "" : "s"} and their disks</li>
+                <li><b>{customCount}</b> custom distro{customCount === 1 ? "" : "s"} you added</li>
+                <li>every downloaded image (they re-download when needed)</li>
+                <li>settings, back to their defaults</li>
+              </ul>
+              <div className="field" style={{ marginTop: 14 }}>
+                <label>Kept</label>
+                <div className="settings-note" style={{ paddingBottom: 0 }}>
+                  Your shared folders in Documents\AnyOS, and your SSH keys.
+                </div>
+              </div>
+            </div>
+            <div className="modal-foot">
+              <button className="btn ghost" onClick={() => setConfirmReset(false)}>
+                Cancel
+              </button>
+              <button className="btn danger" onClick={() => doReset(true)} disabled={resetting}>
+                {resetting ? <RefreshCw size={14} className="spin" /> : <Trash2 size={14} />}
+                {resetting ? "Resetting…" : "Erase everything"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

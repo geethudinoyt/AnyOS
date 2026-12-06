@@ -7,6 +7,8 @@ import type {
   DistroProfile,
   HostCapacity,
   QemuStatus,
+  ResetReport,
+  RestorePoint,
   Settings,
   Vm,
 } from "../types";
@@ -14,6 +16,10 @@ import type {
 export const api = {
   qemuStatus: () => invoke<QemuStatus>("qemu_status"),
   openTarget: (target: string) => invoke<void>("open_target", { target }),
+  restorePoint: (id: string) => invoke<RestorePoint>("restore_point", { id }),
+  saveRestorePoint: (id: string) => invoke<RestorePoint>("save_restore_point", { id }),
+  goBack: (id: string) => invoke<RestorePoint>("go_back", { id }),
+  resetAll: (machines: boolean) => invoke<ResetReport>("reset_all", { machines }),
   hostCapacity: () => invoke<HostCapacity>("host_capacity"),
   catalog: () => invoke<Distro[]>("get_catalog"),
   listVms: () => invoke<Vm[]>("list_vms"),

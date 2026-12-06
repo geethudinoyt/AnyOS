@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Play,
   Square,
@@ -6,6 +6,9 @@ import {
   MemoryStick,
   Cpu,
   HardDrive,
+  Camera,
+  GraduationCap,
+  History,
   MonitorPlay,
   MonitorSmartphone,
   TerminalSquare,
@@ -16,7 +19,9 @@ import {
   Compass,
 } from "lucide-react";
 import { useStore } from "../lib/store";
+import { ask } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
+import { navigate } from "../lib/router";
 import { DistroOrb } from "../components/DistroOrb";
 import type { Vm } from "../types";
 
@@ -33,6 +38,42 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
   const health = useStore((s) => s.health);
   const settings = useStore((s) => s.settings);
   const toast = useStore((s) => s.toast);
+  const [points, setPoints] = useState<Record<string, boolean>>({});
+
+  // Ask once per stopped machine whether it already has a restore point, so
+  // the Go back button only appears when there is something to go back to.
+  useEffect(() => {
+    const stopped = vms.filter((v) => !v.running && points[v.id] === undefined);
+    if (!stopped.length) return;
+    stopped.forEach(async (v) => {
+      const rp = await api.restorePoint(v.id).catch(() => null);
+      setPoints((p) => ({ ...p, [v.id]: rp?.exists ?? false }));
+    });
+  }, [vms, points]);
+
+  const savePoint = async (vm: Vm) => {
+    try {
+      await api.saveRestorePoint(vm.id);
+      setPoints((p) => ({ ...p, [vm.id]: true }));
+      toast("Restore point saved — use Go back if something breaks", "success");
+    } catch (e) {
+      toast(String(e), "error");
+    }
+  };
+
+  const goBack = async (vm: Vm) => {
+    const yes = await ask(
+      `Go back to the restore point on ${vm.name}? Anything changed since then will be lost.`,
+      { title: "Go back", kind: "warning" },
+    );
+    if (!yes) return;
+    try {
+      await api.goBack(vm.id);
+      toast("Machine restored to the restore point", "success");
+    } catch (e) {
+      toast(String(e), "error");
+    }
+  };
   // Deleting a machine throws away a disk, so it takes two clicks. An inline
   // confirmation keeps the gesture on the card instead of throwing up a dialog.
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -47,19 +88,49 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
 
   if (vms.length === 0) {
     return (
-      <div className="page">
-        <div className="empty">
-          <div className="empty-orb">
-            <MonitorPlay size={36} strokeWidth={1.4} />
+      <div className="page fade-in">
+        <div className="welcome">
+          <div className="welcome-head">
+            <div className="empty-orb">
+              <MonitorPlay size={34} strokeWidth={1.4} />
+            </div>
+            <h3>Your first Linux machine</h3>
+            <p>
+              AnyOS downloads a real Linux system, boots it, and hands you a desktop
+              in one click. Nothing is installed on Windows, and nothing can break it.
+            </p>
           </div>
-          <h3>No machines yet</h3>
-          <p>
-            Pick a Linux distro and AnyOS downloads it, boots it, and hands you a
-            running desktop. No installers. No config files.
-          </p>
-          <button className="btn primary" onClick={onBrowse}>
-            <Compass size={16} /> Browse distros
-          </button>
+          <div className="welcome-steps">
+            <div className="welcome-step">
+              <span className="num">1</span>
+              <div>
+                <b>Pick a distro</b>
+                <span>Ubuntu is the easiest first one — most guides online assume it.</span>
+              </div>
+            </div>
+            <div className="welcome-step">
+              <span className="num">2</span>
+              <div>
+                <b>It downloads once, then boots</b>
+                <span>The image is cached, so later machines start in seconds.</span>
+              </div>
+            </div>
+            <div className="welcome-step">
+              <span className="num">3</span>
+              <div>
+                <b>Experiment without fear</b>
+                <span>Save a restore point in the desktop toolbar and undo anything.</span>
+              </div>
+            </div>
+          </div>
+          <div className="welcome-actions">
+            <button className="btn primary" onClick={onBrowse}>
+              <Compass size={16} /> Find your first distro
+            </button>
+            <button className="btn" onClick={() => navigate({ name: "learn" })}>
+              <GraduationCap size={15} /> What is Linux?
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -235,6 +306,27 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                     )}
 
                     <div style={{ flex: 1 }} />
+
+                    {!vm.running && (
+                      <>
+                        <button
+                          className="btn sm ghost"
+                          title="Save a restore point — taken while the machine is off"
+                          onClick={() => savePoint(vm)}
+                        >
+                          <Camera size={13} />
+                        </button>
+                        {points[vm.id] && (
+                          <button
+                            className="btn sm ghost"
+                            title="Go back to the restore point"
+                            onClick={() => goBack(vm)}
+                          >
+                            <History size={13} />
+                          </button>
+                        )}
+                      </>
+                    )}
 
                     <button
                       className="btn sm ghost"
