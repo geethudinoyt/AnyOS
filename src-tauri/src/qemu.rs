@@ -183,20 +183,27 @@ mod win32 {
         pub fn EnumWindows(cb: extern "system" fn(Hwnd, isize) -> i32, l: isize) -> i32;
         pub fn GetWindowTextW(h: Hwnd, buf: *mut u16, n: i32) -> i32;
         pub fn GetClassNameW(h: Hwnd, buf: *mut u16, n: i32) -> i32;
-        pub fn SetParent(child: Hwnd, parent: Hwnd) -> Hwnd;
-        pub fn GetParent(h: Hwnd) -> Hwnd;
         pub fn SetLastError(err: u32);
         pub fn GetLastError() -> u32;
         pub fn MoveWindow(h: Hwnd, x: i32, y: i32, w: i32, hh: i32, repaint: i32) -> i32;
         pub fn ShowWindow(h: Hwnd, cmd: i32) -> i32;
         pub fn GetWindowLongW(h: Hwnd, index: i32) -> i32;
         pub fn SetWindowLongW(h: Hwnd, index: i32, value: i32) -> i32;
+        pub fn SetWindowLongPtrW(h: Hwnd, index: i32, value: Hwnd) -> Hwnd;
         pub fn IsWindowVisible(h: Hwnd) -> i32;
     }
 
     pub const GWL_STYLE: i32 = -16;
+    pub const GWL_EXSTYLE: i32 = -20;
+    pub const GWLP_HWNDPARENT: i32 = -8;
     pub const WS_CHILD: i32 = 0x4000_0000;
     pub const WS_POPUP: i32 = 0x8000_0000u32 as i32;
+    pub const WS_CAPTION: i32 = 0x00C0_0000;
+    pub const WS_THICKFRAME: i32 = 0x0004_0000;
+    pub const WS_SYSMENU: i32 = 0x0008_0000;
+    pub const WS_MINIMIZEBOX: i32 = 0x0002_0000;
+    pub const WS_MAXIMIZEBOX: i32 = 0x0001_0000;
+    pub const WS_EX_TOOLWINDOW: i32 = 0x0000_0080;
     pub const SW_HIDE: i32 = 0;
     pub const SW_SHOW: i32 = 5;
 
@@ -250,25 +257,27 @@ mod win32 {
         }
     }
 
+    /// Position the guest window over the app as an owned, borderless window.
+    ///
+    /// It is deliberately NOT a child: D3D stops presenting when the window
+    /// becomes one. An owned top-level window stays above the app, follows it
+    /// when minimized, and keeps presenting.
     pub fn embed(child: Hwnd, host: Hwnd, x: i32, y: i32, w: i32, h: i32) -> Result<(), String> {
         unsafe {
+            let ex = GetWindowLongW(child, GWL_EXSTYLE);
+            SetWindowLongW(child, GWL_EXSTYLE, ex | WS_EX_TOOLWINDOW);
             let style = GetWindowLongW(child, GWL_STYLE);
-            // WS_CHILD is what actually makes it a child; without it SetParent
-            // stores a parent that GetParent never reports. Give the window a
-            // chance to be shown first: a hidden window can fail the call.
-            ShowWindow(child, SW_SHOW);
-            SetWindowLongW(child, GWL_STYLE, (style & !WS_POPUP) | WS_CHILD);
+            let borderless = (style
+                & !(WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_CHILD))
+                | WS_POPUP;
+            SetWindowLongW(child, GWL_STYLE, borderless);
             SetLastError(0);
-            SetParent(child, host);
+            SetWindowLongPtrW(child, GWLP_HWNDPARENT, host);
             let err = GetLastError();
             if err != 0 {
-                // Put the style back, or the window becomes an unparented
-                // WS_CHILD: invisible, skipped by EnumWindows, and impossible
-                // to find again on the next attempt.
-                SetWindowLongW(child, GWL_STYLE, style);
-                SetParent(child, std::ptr::null_mut());
-                return Err(format!("SetParent failed: {err}"));
+                return Err(format!("SetWindowLongPtr(owner) failed: {err}"));
             }
+            ShowWindow(child, SW_SHOW);
             MoveWindow(child, x, y, w, h, 1);
         }
         Ok(())
@@ -279,9 +288,6 @@ mod win32 {
             if hide {
                 ShowWindow(child, SW_HIDE);
             }
-            let style = GetWindowLongW(child, GWL_STYLE);
-            SetWindowLongW(child, GWL_STYLE, (style & !WS_CHILD) | WS_POPUP);
-            SetParent(child, std::ptr::null_mut());
         }
     }
 }

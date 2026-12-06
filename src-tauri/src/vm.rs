@@ -47,11 +47,6 @@ fn view(rec: store::VmRecord, state: &AppState) -> VmView {
 /// the sync loop plus the UI were probing it often enough that a connect could
 /// be refused — which made a suspended machine look dead and a resume do
 /// nothing. A process handle cannot be raced.
-#[cfg(target_os = "windows")]
-fn process_alive(pid: u32) -> bool {
-    process_created(pid).is_some()
-}
-
 /// The process creation time (Windows FILETIME) for a pid, or None when the
 /// process is gone. Used as the identity behind a pid.
 #[cfg(target_os = "windows")]

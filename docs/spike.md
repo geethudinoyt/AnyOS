@@ -592,3 +592,21 @@ the remaining paths are:
 3. a QEMU build with a Windows-friendly GL backend.
 
 Option 1 is the cheapest next experiment.
+
+### The fix: an owned top-level window, not a child
+
+The child-window route was the mistake. A window that is **owned** by the app
+(`GWLP_HWNDPARENT`), borderless and marked `WS_EX_TOOLWINDOW`, stays above the
+app, follows it, stays out of Alt+Tab — and keeps presenting, because it is
+still a top-level window.
+
+Verified in the app with `ANYOS_GL_PRESENTER=1`: the toolbar reads
+`Ubuntu Clean · Hardware 3D · Power off` and below it the guest's own console
+(`Ubuntu 24.04.5 LTS anyos tty1`, `anyos login:`) is rendered by the GPU, no
+VNC involved. Leaving the desktop hides both SDL windows and leaves QEMU
+running, so reopening is instant.
+
+What still differs from VNC, and why the flag stays for now: the guest owns the
+keyboard while its window has focus, so app shortcuts only work from the
+toolbar; and clipboard sharing is VNC-only. Both need a native bridge before
+Hardware 3D can be a normal setting.
