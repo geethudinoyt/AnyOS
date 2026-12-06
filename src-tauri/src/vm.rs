@@ -1,7 +1,7 @@
 use crate::{keys, qemu, seed, settings, store, vnc, AppState};
 use serde::{Deserialize, Serialize};
 use std::io::Write;
-use std::net::TcpStream;
+use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use tauri::State;
 
@@ -197,6 +197,11 @@ fn hmp_read(port: u16, cmd: &str) -> String {
 fn suspend_record(rec: &store::VmRecord) -> bool {
     if !record_alive(rec) {
         return false;
+    }
+    // A GL window lives on the desktop outside the app: hide it before the
+    // app goes away so a paused machine does not leave a floating screen.
+    if rec.use_gl {
+        qemu::hide_gl_window(&rec.name);
     }
     for _ in 0..3 {
         hmp(rec.monitor_port, "stop");
@@ -622,6 +627,7 @@ pub async fn create_vm(
         seed_path = Some(sp.display().to_string());
     }
 
+    let use_gl = false; // native presenter is not shippable yet; see start_vm
     let rec = store::VmRecord {
         id: id.clone(),
         name: req.name,
@@ -640,6 +646,7 @@ pub async fn create_vm(
         monitor_port: qemu::free_port(),
         pid: 0,
         pid_start: 0,
+        use_gl,
         suspended: false,
         profile: req.profile,
         profile_done: false,
@@ -690,7 +697,14 @@ fn stop_orphan(monitor_port: u16, pid: u32, pid_start: u64) {
     }
 }
 
-/// Round a requested screen into a guest mode: multiple of 8, sane bounds, and
+/// Can we listen on this port right now? A port left in TIME_WAIT by a
+/// previous run cannot be forwarded again, and QEMU exits with a hostfwd
+/// error instead of starting.
+fn port_available(port: u16) -> bool {
+    port != 0 && TcpListener::bind(("0.0.0.0", port)).is_ok()
+}
+
+/// Rounds a requested screen into a guest mode: multiple of 8, sane bounds, and
 /// no more than ~3.7 megapixels. A 4K framebuffer rendered by llvmpipe is a
 /// slideshow, so an over-large screen is scaled down in proportion (no
 /// letterbox) rather than accepted literally.
@@ -715,6 +729,15 @@ pub fn start_vm(
     height: Option<u32>,
 ) -> Result<VmView, String> {
     let mut rec = store::load(&id).map_err(|e| e.to_string())?;
+    // The native GL presenter is an experiment, not a shipped path: the window
+    // parents correctly, but ANGLE's D3D swap chain stops presenting once that
+    // window becomes a child, so the screen stays black. Only honour the flag
+    // when a developer asks for it, and fall back to VNC otherwise.
+    let gl_wanted = rec.use_gl && std::env::var("ANYOS_GL_PRESENTER").ok().as_deref() == Some("1");
+    if rec.use_gl != gl_wanted {
+        rec.use_gl = gl_wanted;
+        let _ = store::save(&rec);
+    }
     // A stale pid or suspended flag from an abrupt exit (the dev watcher kills
     // the process tree) must not be trusted as a live machine.
     if !record_alive(&rec) && (rec.suspended || rec.pid != 0) {
@@ -736,6 +759,20 @@ pub fn start_vm(
         // Machines created before per-machine passwords used this default.
         rec.guest_password = "anyos".into();
     }
+    // A port left behind by the previous run (TIME_WAIT) would make QEMU exit
+    // with "could not set up host forwarding rule" before it ever boots.
+    if !port_available(rec.ssh_port) {
+        rec.ssh_port = qemu::free_port();
+    }
+    if !port_available(rec.agent_port) {
+        rec.agent_port = qemu::free_port();
+    }
+    if !port_available(rec.monitor_port) {
+        rec.monitor_port = qemu::free_port();
+    }
+    if !rec.use_gl && !port_available(5900 + rec.vnc_display) {
+        rec.vnc_display = qemu::free_vnc_display();
+    }
     let _ = store::save(&rec);
 
     if child_running(&state, &id) {
@@ -756,7 +793,7 @@ pub fn start_vm(
         }
         rec.suspended = false;
         let vnc_port = 5900 + rec.vnc_display;
-        if !state.ws_ports.lock().unwrap().contains_key(&id) {
+        if !rec.use_gl && !state.ws_ports.lock().unwrap().contains_key(&id) {
             if let Ok(ws) = vnc::start_proxy(vnc_port) {
                 state.ws_ports.lock().unwrap().insert(id.clone(), ws);
             }
@@ -841,11 +878,11 @@ pub fn start_vm(
         // resolution that matches this screen, instead of the 1280x800 fallback
         // (soft upscaling) or 16:9 on a 16:10 display (black bars).
         "-device",
-        &vga_mode,
-        "-vnc",
-        &format!("127.0.0.1:{}", rec.vnc_display),
-        "-display",
-        "none",
+        &if rec.use_gl {
+            "virtio-vga-gl".to_string()
+        } else {
+            vga_mode
+        },
         "-serial",
         &format!("file:{}", log.display()),
         "-monitor",
@@ -853,6 +890,22 @@ pub fn start_vm(
         "-name",
         &rec.name,
     ]);
+
+    // Two display paths: the native GL window (embedded in the app, hardware
+    // 3D) or the VNC stream (works everywhere and carries clipboard nicely).
+    if rec.use_gl {
+        cmd.args(["-display", "sdl,gl=on"]);
+        // SDL defaults to DPI-unaware, and Windows refuses SetParent between
+        // windows with different awareness. Match the app so it can embed.
+        cmd.env("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2");
+    } else {
+        cmd.args([
+            "-vnc",
+            &format!("127.0.0.1:{}", rec.vnc_display),
+            "-display",
+            "none",
+        ]);
+    }
 
     if let Some(iso) = &rec.iso_path {
         if Path::new(iso).exists() {
@@ -932,16 +985,19 @@ pub fn start_vm(
     }
 
     // QEMU needs a moment to bind the VNC socket; never let the UI race it.
-    let vnc_port = 5900 + rec.vnc_display;
-    for _ in 0..80 {
-        if TcpStream::connect(("127.0.0.1", vnc_port)).is_ok() {
-            break;
+    // The GL presenter has no VNC socket: its window is embedded instead.
+    if !rec.use_gl {
+        let vnc_port = 5900 + rec.vnc_display;
+        for _ in 0..80 {
+            if TcpStream::connect(("127.0.0.1", vnc_port)).is_ok() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
         }
-        std::thread::sleep(std::time::Duration::from_millis(100));
-    }
 
-    let ws = vnc::start_proxy(vnc_port).map_err(|e| e.to_string())?;
-    state.ws_ports.lock().unwrap().insert(id.clone(), ws);
+        let ws = vnc::start_proxy(vnc_port).map_err(|e| e.to_string())?;
+        state.ws_ports.lock().unwrap().insert(id.clone(), ws);
+    }
 
     Ok(view(rec, &state))
 }

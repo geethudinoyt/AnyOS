@@ -169,102 +169,206 @@ pub fn qemu_status() -> QemuStatus {
     detect()
 }
 
-/// Spike probe: can a native QEMU window become a child of the app window?
+/// Win32 window plumbing for the GL presenter.
 ///
-/// Windows refuses SetParent between windows with different DPI awareness
-/// contexts, and the call has to come from a per-monitor-aware process like
-/// this one, not from a shell. Reports what actually happened instead of
-/// guessing.
+/// The guest can render with virgl and show its screen in a native QEMU window,
+/// which is roughly twice as fast as the VNC path. That window is made a child
+/// of the AnyOS window so it looks like part of the app.
 #[cfg(target_os = "windows")]
-#[tauri::command]
-pub fn gl_embed_probe(window: tauri::Window) -> Result<String, String> {
-    type Hwnd = *mut core::ffi::c_void;
+mod win32 {
+    pub type Hwnd = *mut core::ffi::c_void;
 
     #[link(name = "user32")]
     extern "system" {
-        fn EnumWindows(cb: extern "system" fn(Hwnd, isize) -> i32, l: isize) -> i32;
-        fn GetWindowTextW(h: Hwnd, buf: *mut u16, n: i32) -> i32;
-        fn GetClassNameW(h: Hwnd, buf: *mut u16, n: i32) -> i32;
-        fn SetParent(child: Hwnd, parent: Hwnd) -> Hwnd;
-        fn GetParent(h: Hwnd) -> Hwnd;
-        fn SetLastError(err: u32);
-        fn GetLastError() -> u32;
-        fn MoveWindow(h: Hwnd, x: i32, y: i32, w: i32, hh: i32, repaint: i32) -> i32;
-        fn IsWindowVisible(h: Hwnd) -> i32;
-        fn ShowWindow(h: Hwnd, cmd: i32) -> i32;
-        fn GetWindowLongW(h: Hwnd, index: i32) -> i32;
-        fn SetWindowLongW(h: Hwnd, index: i32, value: i32) -> i32;
-        fn GetClientRect(h: Hwnd, r: *mut [i32; 4]) -> i32;
+        pub fn EnumWindows(cb: extern "system" fn(Hwnd, isize) -> i32, l: isize) -> i32;
+        pub fn GetWindowTextW(h: Hwnd, buf: *mut u16, n: i32) -> i32;
+        pub fn GetClassNameW(h: Hwnd, buf: *mut u16, n: i32) -> i32;
+        pub fn SetParent(child: Hwnd, parent: Hwnd) -> Hwnd;
+        pub fn GetParent(h: Hwnd) -> Hwnd;
+        pub fn SetLastError(err: u32);
+        pub fn GetLastError() -> u32;
+        pub fn MoveWindow(h: Hwnd, x: i32, y: i32, w: i32, hh: i32, repaint: i32) -> i32;
+        pub fn ShowWindow(h: Hwnd, cmd: i32) -> i32;
+        pub fn GetWindowLongW(h: Hwnd, index: i32) -> i32;
+        pub fn SetWindowLongW(h: Hwnd, index: i32, value: i32) -> i32;
+        pub fn IsWindowVisible(h: Hwnd) -> i32;
     }
 
+    pub const GWL_STYLE: i32 = -16;
+    pub const WS_CHILD: i32 = 0x4000_0000;
+    pub const WS_POPUP: i32 = 0x8000_0000u32 as i32;
+    pub const SW_HIDE: i32 = 0;
+    pub const SW_SHOW: i32 = 5;
+
     static mut FOUND: isize = 0;
+    static mut NEEDLE: *const u8 = std::ptr::null();
+    static mut NEEDLE_LEN: usize = 0;
+
     extern "system" fn visit(h: Hwnd, _l: isize) -> i32 {
-        let mut title = [0u16; 256];
         let mut class = [0u16; 128];
-        unsafe {
-            GetWindowTextW(h, title.as_mut_ptr(), 256);
-            GetClassNameW(h, class.as_mut_ptr(), 128);
-        }
-        let class = String::from_utf16_lossy(&class).trim_end_matches('\0').to_string();
-        let title = String::from_utf16_lossy(&title).trim_end_matches('\0').to_string();
-        if class == "SDL_app" && title.contains("QEMU") {
-            unsafe { FOUND = h as isize };
-            return 0;
+        let mut title = [0u16; 256];
+        let (class_len, title_len) = unsafe {
+            (
+                GetClassNameW(h, class.as_mut_ptr(), 128),
+                GetWindowTextW(h, title.as_mut_ptr(), 256),
+            )
+        };
+        let class = String::from_utf16_lossy(&class[..class_len.max(0) as usize]);
+        let title = String::from_utf16_lossy(&title[..title_len.max(0) as usize]);
+        if class == "SDL_app" {
+            let needle = unsafe {
+                std::slice::from_raw_parts(NEEDLE, NEEDLE_LEN)
+            };
+            let needle = String::from_utf8_lossy(needle);
+            if title.contains(needle.as_ref()) {
+                // SDL keeps a hidden helper window with the same title; only
+                // the visible one is the guest's screen.
+                if unsafe { IsWindowVisible(h) } != 0 {
+                    unsafe { FOUND = h as isize };
+                    return 0;
+                }
+                if unsafe { FOUND } == 0 {
+                    unsafe { FOUND = h as isize };
+                }
+            }
         }
         1
     }
 
-    let host = match window.hwnd() {
-        Ok(h) => h.0 as Hwnd,
-        Err(e) => return Err(format!("no app window: {e}")),
-    };
+    /// The SDL window whose title contains this machine name.
+    pub fn find(name: &str) -> Option<Hwnd> {
+        unsafe {
+            NEEDLE = name.as_ptr();
+            NEEDLE_LEN = name.len();
+            FOUND = 0;
+            EnumWindows(visit, 0);
+            if FOUND == 0 {
+                None
+            } else {
+                Some(FOUND as Hwnd)
+            }
+        }
+    }
 
-    // SAFETY: single-threaded call into Win32 with valid buffers.
-    unsafe {
-        FOUND = 0;
-        SetLastError(0);
-        EnumWindows(visit, 0);
-        let child = FOUND as Hwnd;
-        if child.is_null() {
-            return Err("no QEMU SDL window found".into());
+    pub fn embed(child: Hwnd, host: Hwnd, x: i32, y: i32, w: i32, h: i32) -> Result<(), String> {
+        unsafe {
+            let style = GetWindowLongW(child, GWL_STYLE);
+            // WS_CHILD is what actually makes it a child; without it SetParent
+            // stores a parent that GetParent never reports. Give the window a
+            // chance to be shown first: a hidden window can fail the call.
+            ShowWindow(child, SW_SHOW);
+            SetWindowLongW(child, GWL_STYLE, (style & !WS_POPUP) | WS_CHILD);
+            SetLastError(0);
+            SetParent(child, host);
+            let err = GetLastError();
+            if err != 0 {
+                // Put the style back, or the window becomes an unparented
+                // WS_CHILD: invisible, skipped by EnumWindows, and impossible
+                // to find again on the next attempt.
+                SetWindowLongW(child, GWL_STYLE, style);
+                SetParent(child, std::ptr::null_mut());
+                return Err(format!("SetParent failed: {err}"));
+            }
+            MoveWindow(child, x, y, w, h, 1);
         }
-        let mut rect = [0i32; 4];
-        GetClientRect(host, &mut rect);
-        let (w, h) = (rect[2], rect[3]);
-        // Without WS_CHILD the window stays top-level: SetParent would store a
-        // parent but GetParent stays 0 and nothing is clipped or composited.
-        let style = GetWindowLongW(child, -16 /* GWL_STYLE */);
-        let child_style = (style & !0x8000_0000u32 as i32) | 0x4000_0000i32;
-        SetWindowLongW(child, -16, child_style);
-        SetLastError(0);
-        let previous = SetParent(child, host);
-        let err = GetLastError();
-        // SetParent returns the previous parent, which is NULL for a top-level
-        // window even when it succeeds; the error code is the real verdict.
-        if err != 0 {
-            return Err(format!(
-                "SetParent failed, GetLastError={err} (host={host:p}, child={child:p}, prev={previous:p})"
-            ));
+        Ok(())
+    }
+
+    pub fn detach(child: Hwnd, hide: bool) {
+        unsafe {
+            if hide {
+                ShowWindow(child, SW_HIDE);
+            }
+            let style = GetWindowLongW(child, GWL_STYLE);
+            SetWindowLongW(child, GWL_STYLE, (style & !WS_CHILD) | WS_POPUP);
+            SetParent(child, std::ptr::null_mut());
         }
-        ShowWindow(child, 5 /* SW_SHOW */);
-        MoveWindow(child, 0, 44, w, h - 44, 1);
-        Ok(format!(
-            "embedded: parent={:p} visible={} style={:#x} host={:p} child={:p} size={w}x{}",
-            GetParent(child),
-            IsWindowVisible(child),
-            GetWindowLongW(child, -16),
-            host,
-            child,
-            h - 44
-        ))
+    }
+}
+
+/// Hide and release the GL window for a machine (used when pausing or closing).
+#[cfg(target_os = "windows")]
+pub fn hide_gl_window(name: &str) {
+    if let Some(h) = win32::find(name) {
+        win32::detach(h, true);
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn hide_gl_window(_name: &str) {}
+
+fn gl_record(id: &str) -> Result<crate::store::VmRecord, String> {
+    let rec = crate::store::load(id).map_err(|e| e.to_string())?;
+    if !rec.use_gl {
+        return Err("this machine does not use the GL presenter".into());
+    }
+    Ok(rec)
+}
+
+/// Parent the machine's GL window into the app at the given physical pixels.
+#[cfg(target_os = "windows")]
+#[tauri::command]
+pub fn gl_attach(
+    window: tauri::Window,
+    id: String,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+) -> Result<String, String> {
+    let rec = gl_record(&id)?;
+    let host = window.hwnd().map_err(|e| e.to_string())?.0 as win32::Hwnd;
+    let child = win32::find(&rec.name).ok_or("the GL window is not ready yet")?;
+    win32::embed(child, host, x as i32, y as i32, w as i32, h as i32)?;
+    Ok(format!("{w}x{h}"))
+}
+
+#[cfg(not(target_os = "windows"))]
+#[tauri::command]
+pub fn gl_attach(
+    _window: tauri::Window,
+    _id: String,
+    _x: f64,
+    _y: f64,
+    _w: f64,
+    _h: f64,
+) -> Result<String, String> {
+    Err("windows only".into())
+}
+
+/// Give the window back to the desktop and hide it.
+#[cfg(target_os = "windows")]
+#[tauri::command]
+pub fn gl_detach(id: String) -> Result<(), String> {
+    let rec = crate::store::load(&id).map_err(|e| e.to_string())?;
+    if let Some(h) = win32::find(&rec.name) {
+        win32::detach(h, true);
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
+#[tauri::command]
+pub fn gl_detach(_id: String) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+#[tauri::command]
+pub fn gl_resize(id: String, x: f64, y: f64, w: f64, h: f64) {
+    if let Ok(rec) = crate::store::load(&id) {
+        if let Some(child) = win32::find(&rec.name) {
+            unsafe {
+                win32::MoveWindow(child, x as i32, y as i32, w.max(1.0) as i32, h.max(1.0) as i32, 1);
+            }
+        }
     }
 }
 
 #[cfg(not(target_os = "windows"))]
 #[tauri::command]
-pub fn gl_embed_probe(_window: tauri::Window) -> Result<String, String> {
-    Err("windows only".into())
-}
+pub fn gl_resize(_id: String, _x: f64, _y: f64, _w: f64, _h: f64) {}
+
 
 /// Grab a free localhost TCP port by binding to :0 and releasing it.
 pub fn free_port() -> u16 {

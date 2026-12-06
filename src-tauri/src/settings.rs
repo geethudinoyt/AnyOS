@@ -16,6 +16,11 @@ pub struct Settings {
     /// Open a machine's display fullscreen, the way a PC boots to its desktop.
     #[serde(default = "default_fullscreen")]
     pub fullscreen_on_open: bool,
+    /// Present the desktop through a native GL window (virgl) instead of VNC.
+    /// Experimental: faster 3D, but the toolbar stays visible and the guest
+    /// window is embedded rather than streamed.
+    #[serde(default)]
+    pub use_gl_presenter: bool,
 }
 
 fn default_fullscreen() -> bool {
@@ -32,6 +37,7 @@ impl Default for Settings {
             default_disk_gb: 20,
             share_root: String::new(),
             fullscreen_on_open: true,
+            use_gl_presenter: false,
         }
     }
 }

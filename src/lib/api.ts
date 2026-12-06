@@ -39,6 +39,11 @@ export const api = {
   agentHealth: (id: string) => invoke<AgentHealth | null>("agent_health", { id }),
   agentNotices: (id: string) => invoke<AgentNotices | null>("agent_notices", { id }),
   agentReinstall: (id: string) => invoke<void>("agent_reinstall", { id }),
+  glAttach: (id: string, x: number, y: number, w: number, h: number) =>
+    invoke<string>("gl_attach", { id, x, y, w, h }),
+  glDetach: (id: string) => invoke<void>("gl_detach", { id }),
+  glResize: (id: string, x: number, y: number, w: number, h: number) =>
+    invoke<void>("gl_resize", { id, x, y, w, h }),
   profiles: () => invoke<DistroProfile[]>("get_profiles"),
   addCustomDistro: (distro: Distro) =>
     invoke<Distro>("add_custom_distro", { distro }),

@@ -805,3 +805,4 @@ a { color: inherit; text-decoration: none; }
 .display-overlay-card .overlay-actions {
   display: flex; gap: 8px; margin-top: 14px; justify-content: center;
 }
+.gl-surface { position: absolute; inset: 0; background: #000; }

@@ -22,8 +22,10 @@ type Status = "connecting" | "connected" | "lost";
 
 export function Display({ id }: { id: string }) {
   const target = useRef<HTMLDivElement>(null);
+  const glSurface = useRef<HTMLDivElement>(null);
   const rfb = useRef<RFB | null>(null);
   const vm = useStore((s) => s.vms.find((v) => v.id === id));
+  const gl = vm?.use_gl ?? false;
   const closeDisplay = useStore((s) => s.closeDisplay);
   const stopVm = useStore((s) => s.stopVm);
   const toast = useStore((s) => s.toast);
@@ -43,6 +45,11 @@ export function Display({ id }: { id: string }) {
   const [session, setSession] = useState<string | null>(null);
 
   useEffect(() => {
+    if (gl) {
+      // The native GL window is the screen; there is no VNC stream to connect.
+      setStatus("connected");
+      return;
+    }
     let dead = false;
     let client: RFB | null = null;
 
@@ -106,7 +113,7 @@ export function Display({ id }: { id: string }) {
       }
       rfb.current = null;
     };
-  }, [id, attempt]);
+  }, [id, attempt, gl]);
 
   // Auto-heal a dropped session a few times before asking the user — but never
   // when the machine itself is gone.
@@ -176,7 +183,7 @@ export function Display({ id }: { id: string }) {
   // matters: the guest's own top bar lives there, and a passing pointer must
   // not eat clicks meant for its clock or quick settings.
   useEffect(() => {
-    if (!full) {
+    if (!full || gl) {
       setBarShown(true);
       return;
     }
@@ -213,17 +220,70 @@ export function Display({ id }: { id: string }) {
       if (hideTimer) window.clearTimeout(hideTimer);
       if (showTimer) window.clearTimeout(showTimer);
     };
-  }, [full]);
+  }, [full, gl]);
 
   // One-time pointer hint, so a hidden toolbar never feels like a trap.
   useEffect(() => {
-    if (!full) return;
+    if (!full || gl) return;
     if (localStorage.getItem("anyos.fullscreen-hint")) return;
     localStorage.setItem("anyos.fullscreen-hint", "1");
     setHint(true);
     const t = window.setTimeout(() => setHint(false), 6000);
     return () => window.clearTimeout(t);
-  }, [full]);
+  }, [full, gl]);
+
+  // The GL presenter is a native child window, so it has to be told where to
+  // sit whenever the layout changes. Attach retries while QEMU is still
+  // creating its window on boot.
+  useEffect(() => {
+    if (!gl) return;
+    let tries = 0;
+    let raf = 0;
+    let cancelled = false;
+
+    const rect = () => {
+      const el = glSurface.current;
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      return {
+        x: Math.round(r.left * dpr),
+        y: Math.round(r.top * dpr),
+        w: Math.max(1, Math.round(r.width * dpr)),
+        h: Math.max(1, Math.round(r.height * dpr)),
+      };
+    };
+
+    const attach = () => {
+      if (cancelled) return;
+      const box = rect();
+      if (!box) return;
+      api
+        .glAttach(id, box.x, box.y, box.w, box.h)
+        .then(() => {
+          if (!cancelled) setStatus("connected");
+        })
+        .catch(() => {
+          if (!cancelled && ++tries < 30) window.setTimeout(attach, 700);
+        });
+    };
+
+    attach();
+    const onResize = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const box = rect();
+        if (box) api.glResize(id, box.x, box.y, box.w, box.h).catch(() => {});
+      });
+    };
+    window.addEventListener("resize", onResize);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("resize", onResize);
+      cancelAnimationFrame(raf);
+      api.glDetach(id).catch(() => {});
+    };
+  }, [gl, id]);
 
   // A machine that was running and then stops did so on purpose (poweroff,
   // reboot, or a crash): say what happened and offer the way back instead of
@@ -268,7 +328,7 @@ export function Display({ id }: { id: string }) {
 
   return (
     <div className={`display-screen ${full ? "full" : ""}`}>
-      <div className={`display-bar ${full ? "floating" : ""} ${barShown ? "" : "hidden"}`}>
+      <div className={`display-bar ${full && !gl ? "floating" : ""} ${barShown ? "" : "hidden"}`}>
         <button className="btn sm ghost" onClick={closeDisplay} title="Back to library">
           <ArrowLeft size={15} />
         </button>
@@ -279,8 +339,8 @@ export function Display({ id }: { id: string }) {
           </span>
         )}
         {status === "connected" && (
-          <span className="status-pill running">
-            <span className="dot" /> Live
+          <span className={`status-pill running${gl ? " gl" : ""}`}>
+            <span className="dot" /> {gl ? "Hardware 3D" : "Live"}
           </span>
         )}
         {status === "lost" && (
@@ -295,9 +355,11 @@ export function Display({ id }: { id: string }) {
         )}
         <div className="grow" />
         {session && <span className="display-hint">{session}</span>}
-        <button className="btn sm ghost" onClick={paste} title="Clipboard">
-          <Clipboard size={15} />
-        </button>
+        {!gl && (
+          <button className="btn sm ghost" onClick={paste} title="Clipboard">
+            <Clipboard size={15} />
+          </button>
+        )}
         <button
           className="btn sm ghost"
           onClick={() => rfb.current?.sendCtrlAltDel()}
@@ -338,7 +400,8 @@ export function Display({ id }: { id: string }) {
       </div>
 
       <div className="canvas-wrap">
-        <div ref={target} className="rfb-target" />
+        <div ref={target} className="rfb-target" style={gl ? { display: "none" } : undefined} />
+        <div ref={glSurface} className="gl-surface" style={gl ? undefined : { display: "none" }} />
         {provision?.status === "running" && (
           <div className="display-toast">
             <Loader2 size={15} className="spin" />

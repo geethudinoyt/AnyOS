@@ -572,3 +572,23 @@ The presenter is proven but not wired: a setting, attach/detach on open/close,
 resize on window changes, hiding the child when the desktop is closed, and a
 fallback to VNC for machines created before the flag. Until that lands, the
 shipped default stays VNC and the GL path is an experiment with a probe.
+
+### The fourth check failed on presentation
+
+Parenting succeeds — the window tree says `parent=<app hwnd>`, visible, sized to
+the display area — but the guest renders **black** once embedded. Forcing a
+swap-chain resize does not help; a fresh start with a single window does not
+help either. ANGLE's D3D11 flip-model swap chain stops presenting when its
+window becomes a child.
+
+That makes the current design a no-go, and it is why Hardware 3D is not a
+shipped setting: the presenter is kept behind `ANYOS_GL_PRESENTER=1` and every
+machine falls back to VNC. The measurements stand (2.05x, 19x on terrain), and
+the remaining paths are:
+
+1. a **borderless top-level window** positioned over the app (no reparenting,
+   so D3D keeps presenting; own the z-order and focus),
+2. a custom presenter that blits the guest scanout into the app's own device,
+3. a QEMU build with a Windows-friendly GL backend.
+
+Option 1 is the cheapest next experiment.

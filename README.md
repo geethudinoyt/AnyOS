@@ -246,7 +246,7 @@ Files are ordinary files on both sides — no image, no cache, no driver to brea
 | Guest poweroff | ✅ "has shut down" card, Start again reconnects |
 | Recycled pid | ✅ liveness compares process creation time, not just the number |
 | virgl vs llvmpipe | ✅ glmark2 129 vs 63 (2.05×), terrain 3 → 57 FPS |
-| Embedding a GL window | ✅ SetParent + WS_CHILD, parent verified |
+| Embedding a GL window | ⚠️ parents correctly, but D3D presentation stops on a child window |
 | 400 MB SHA-256 inside the guest | ✅ 1.87 s on 4 vCPU |
 | One-click desktop install | ✅ live progress over SSH |
 | Shared folders (both directions) | ✅ live via the agent, send/collect as fallback |
@@ -272,12 +272,14 @@ guest does report `+virgl`, but every GL command fails
 (`virtio_gpu_virgl_process_cmd: ctrl 0x103, error 0x1203`) and QEMU can no longer
 even `screendump` the framebuffer — so neither VNC nor the guest gets usable 3D.
 
-**Update:** a native GL presenter is now proven on this machine. With
+**Update:** a native GL presenter is proven *faster* on this machine. With
 `-device virtio-vga-gl -display gtk,gl=on`, the guest runs on `+virgl` and
-glmark2 scores **129 against 63 on llvmpipe (2.05x)** — terrain alone goes from
-3 FPS to 57. The QEMU window can be reparented into AnyOS (`WS_CHILD` +
-matching DPI awareness), so the path exists; it is not wired behind a setting
-yet, and the shipped default is still VNC. See `docs/spike.md` §14.
+glmark2 scores **129 against 63 on llvmpipe (2.05×)** — terrain alone goes from
+3 FPS to 57. The QEMU window also parents into AnyOS correctly, but its D3D swap
+chain stops presenting once it is a child window, so the embedded screen is
+black. Hardware 3D therefore stays behind an explicit developer flag until the
+presenter uses a top-level overlay or a custom renderer; the shipped default is
+VNC. See `docs/spike.md` §14.
 
 Until then, AnyOS makes software rendering as fast as the hardware allows:
 every core in one socket, Hyper-V paravirtual clocks, spinlocks and time,

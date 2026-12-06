@@ -42,6 +42,7 @@ export interface Vm {
   agent_port: number;
   guest_password: string;
   ws_port: number | null;
+  use_gl?: boolean;
 }
 
 export interface QemuStatus {
@@ -92,6 +93,7 @@ export interface Settings {
   default_disk_gb: number;
   share_root: string;
   fullscreen_on_open: boolean;
+  use_gl_presenter: boolean;
 }
 
 export interface CreateVmRequest {

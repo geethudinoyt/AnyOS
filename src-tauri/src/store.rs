@@ -51,6 +51,9 @@ pub struct VmRecord {
     /// first time a new process inherited its number.
     #[serde(default)]
     pub pid_start: u64,
+    /// This machine's desktop is a native GL window instead of a VNC stream.
+    #[serde(default)]
+    pub use_gl: bool,
     /// The machine is paused (not shut down) and can be resumed instantly.
     #[serde(default)]
     pub suspended: bool,

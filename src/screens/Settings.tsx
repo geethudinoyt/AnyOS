@@ -226,6 +226,17 @@ export function Settings() {
                 onChange={(e) => set("fullscreen_on_open", e.target.checked)}
               />
             </div>
+            <div className="settings-row">
+              <div className="settings-label">
+                <div className="k">Hardware 3D</div>
+                <div className="s">
+                  Coming in the next engine milestone: the desktop rendered by the GPU
+                  instead of by software. Measured at about twice the frame rate, but the
+                  Windows presenter needs a different integration before it can ship.
+                </div>
+              </div>
+              <span className="status-pill">In progress</span>
+            </div>
           </div>
 
           <div className="section-label">
