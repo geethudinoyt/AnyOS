@@ -102,6 +102,17 @@ sudo -n tee /etc/dconf/db/local.d/00-anyos-performance >/dev/null <<'ANYOS_DCONF
 enable-animations=false
 ANYOS_DCONF_EOF
 sudo -n dconf update >/dev/null 2>&1 || true
+# The system dconf only applies at the next login, and a user's own dconf can
+# override it. Apply the same settings to the session that is running now, so
+# an existing machine stops dimming and locking without a reinstall.
+BUS="/run/user/$(id -u)/bus"
+if [ -S "$BUS" ]; then
+  export DBUS_SESSION_BUS_ADDRESS="unix:path=$BUS"
+  gsettings set org.gnome.settings-daemon.plugins.power idle-dim false >/dev/null 2>&1 || true
+  gsettings set org.gnome.desktop.session idle-delay 0 >/dev/null 2>&1 || true
+  gsettings set org.gnome.desktop.screensaver lock-enabled false >/dev/null 2>&1 || true
+  gsettings set org.gnome.desktop.interface enable-animations false >/dev/null 2>&1 || true
+fi
 for q in /sys/block/vd*/queue/scheduler /sys/block/vd*/queue/nr_requests /sys/block/vd*/queue/read_ahead_kb; do
   [ -w "$q" ] || continue
   case "$q" in
