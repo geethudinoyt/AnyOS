@@ -1,4 +1,5 @@
 mod agent;
+mod apps;
 mod catalog;
 mod keys;
 mod profiles;
@@ -63,6 +64,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             qemu::qemu_status,
             qemu::open_target,
+            apps::list_apps,
+            apps::install_app,
             safety::restore_point,
             safety::save_restore_point,
             safety::go_back,

@@ -1,0 +1,536 @@
+[
+  {
+    "id": "firefox",
+    "name": "Firefox",
+    "category": "Browsers",
+    "description": "Mozilla's browser. Private by default, and the one most guides assume.",
+    "packages": [
+      "firefox"
+    ],
+    "website": "https://www.mozilla.org/firefox/"
+  },
+  {
+    "id": "chromium",
+    "name": "Chromium",
+    "category": "Browsers",
+    "description": "The open-source base of Chrome, without Google's extras.",
+    "packages": [
+      "chromium-browser"
+    ],
+    "website": "https://www.chromium.org"
+  },
+  {
+    "id": "epiphany",
+    "name": "GNOME Web",
+    "category": "Browsers",
+    "description": "A light, native browser for the GNOME desktop.",
+    "packages": [
+      "epiphany-browser"
+    ],
+    "website": "https://apps.gnome.org/Epiphany/"
+  },
+  {
+    "id": "qutebrowser",
+    "name": "qutebrowser",
+    "category": "Browsers",
+    "description": "Keyboard-driven browser for people who like vim.",
+    "packages": [
+      "qutebrowser"
+    ],
+    "website": "https://qutebrowser.org"
+  },
+  {
+    "id": "libreoffice",
+    "name": "LibreOffice",
+    "category": "Office",
+    "description": "Writer, Calc, Impress: the full office suite, compatible with Office files.",
+    "packages": [
+      "libreoffice"
+    ],
+    "website": "https://www.libreoffice.org"
+  },
+  {
+    "id": "thunderbird",
+    "name": "Thunderbird",
+    "category": "Office",
+    "description": "Email, calendar and contacts in one app.",
+    "packages": [
+      "thunderbird"
+    ],
+    "website": "https://www.thunderbird.net"
+  },
+  {
+    "id": "calibre",
+    "name": "Calibre",
+    "category": "Office",
+    "description": "E-book library and converter for EPUB, PDF and Kindle formats.",
+    "packages": [
+      "calibre"
+    ],
+    "website": "https://calibre-ebook.com"
+  },
+  {
+    "id": "okular",
+    "name": "Okular",
+    "category": "Office",
+    "description": "A PDF and document reader that can annotate.",
+    "packages": [
+      "okular"
+    ],
+    "website": "https://okular.kde.org"
+  },
+  {
+    "id": "git",
+    "name": "Git",
+    "category": "Development",
+    "description": "Version control. The first tool to install on any dev machine.",
+    "packages": [
+      "git"
+    ],
+    "website": "https://git-scm.com"
+  },
+  {
+    "id": "build-essential",
+    "name": "C/C++ toolchain",
+    "category": "Development",
+    "description": "gcc, g++, make and headers — everything needed to compile code.",
+    "packages": [
+      "build-essential"
+    ],
+    "website": "https://gcc.gnu.org"
+  },
+  {
+    "id": "python",
+    "name": "Python + pip",
+    "category": "Development",
+    "description": "Python 3 with pip and venv for scripts, data and automation.",
+    "packages": [
+      "python3",
+      "python3-pip",
+      "python3-venv"
+    ],
+    "website": "https://www.python.org"
+  },
+  {
+    "id": "nodejs",
+    "name": "Node.js",
+    "category": "Development",
+    "description": "JavaScript runtime with npm for web apps and tooling.",
+    "packages": [
+      "nodejs",
+      "npm"
+    ],
+    "website": "https://nodejs.org"
+  },
+  {
+    "id": "docker",
+    "name": "Docker",
+    "category": "Development",
+    "description": "Containers, for running services without installing them on the host.",
+    "packages": [
+      "docker.io"
+    ],
+    "website": "https://www.docker.com"
+  },
+  {
+    "id": "sqlitebrowser",
+    "name": "DB Browser for SQLite",
+    "category": "Development",
+    "description": "Look inside SQLite databases without writing SQL.",
+    "packages": [
+      "sqlitebrowser"
+    ],
+    "website": "https://sqlitebrowser.org"
+  },
+  {
+    "id": "meld",
+    "name": "Meld",
+    "category": "Development",
+    "description": "Visual diff and merge for files and folders.",
+    "packages": [
+      "meld"
+    ],
+    "website": "https://meldmerge.org"
+  },
+  {
+    "id": "vim",
+    "name": "Vim",
+    "category": "Development",
+    "description": "The editor you will find on every server. Worth ten minutes.",
+    "packages": [
+      "vim"
+    ],
+    "website": "https://www.vim.org"
+  },
+  {
+    "id": "gcompris",
+    "name": "GCompris",
+    "category": "Education",
+    "description": "Hundreds of small activities for children learning with a computer.",
+    "packages": [
+      "gcompris-qt"
+    ],
+    "website": "https://gcompris.net"
+  },
+  {
+    "id": "tuxpaint",
+    "name": "Tux Paint",
+    "category": "Education",
+    "description": "Drawing program made for young children.",
+    "packages": [
+      "tuxpaint"
+    ],
+    "website": "https://tuxpaint.org"
+  },
+  {
+    "id": "kgeography",
+    "name": "KGeography",
+    "category": "Education",
+    "description": "Learn countries, capitals and flags by playing with maps.",
+    "packages": [
+      "kgeography"
+    ],
+    "website": "https://apps.kde.org/kgeography/"
+  },
+  {
+    "id": "kalzium",
+    "name": "Kalzium",
+    "category": "Education",
+    "description": "The periodic table with facts, trends and a molecule viewer.",
+    "packages": [
+      "kalzium"
+    ],
+    "website": "https://apps.kde.org/kalzium/"
+  },
+  {
+    "id": "stellarium",
+    "name": "Stellarium",
+    "category": "Education",
+    "description": "A planetarium for your screen: the sky at any date and place.",
+    "packages": [
+      "stellarium"
+    ],
+    "website": "https://stellarium.org"
+  },
+  {
+    "id": "anki",
+    "name": "Anki",
+    "category": "Education",
+    "description": "Flashcards with spaced repetition — the study tool that actually works.",
+    "packages": [
+      "anki"
+    ],
+    "website": "https://apps.ankiweb.net"
+  },
+  {
+    "id": "blender",
+    "name": "Blender",
+    "category": "Science",
+    "description": "3D modelling, animation and rendering. Heavy; give the machine RAM.",
+    "packages": [
+      "blender"
+    ],
+    "website": "https://www.blender.org"
+  },
+  {
+    "id": "kicad",
+    "name": "KiCad",
+    "category": "Science",
+    "description": "Design schematics and printed circuit boards.",
+    "packages": [
+      "kicad"
+    ],
+    "website": "https://www.kicad.org"
+  },
+  {
+    "id": "qgis",
+    "name": "QGIS",
+    "category": "Science",
+    "description": "Geographic information system: maps, layers and spatial data.",
+    "packages": [
+      "qgis"
+    ],
+    "website": "https://qgis.org"
+  },
+  {
+    "id": "octave",
+    "name": "GNU Octave",
+    "category": "Science",
+    "description": "MATLAB-compatible maths and matrix programming.",
+    "packages": [
+      "octave"
+    ],
+    "website": "https://octave.org"
+  },
+  {
+    "id": "openscad",
+    "name": "OpenSCAD",
+    "category": "Science",
+    "description": "Write code that becomes a 3D model, for 3D printing.",
+    "packages": [
+      "openscad"
+    ],
+    "website": "https://openscad.org"
+  },
+  {
+    "id": "jupyter",
+    "name": "Jupyter Notebook",
+    "category": "Science",
+    "description": "Notebooks mixing code, maths and plots — the data-science default.",
+    "packages": [
+      "jupyter-notebook"
+    ],
+    "website": "https://jupyter.org"
+  },
+  {
+    "id": "vlc",
+    "name": "VLC",
+    "category": "Media",
+    "description": "Plays almost every video and audio format, no codecs needed.",
+    "packages": [
+      "vlc"
+    ],
+    "website": "https://www.videolan.org/vlc/"
+  },
+  {
+    "id": "gimp",
+    "name": "GIMP",
+    "category": "Media",
+    "description": "Photo editing and image manipulation.",
+    "packages": [
+      "gimp"
+    ],
+    "website": "https://www.gimp.org"
+  },
+  {
+    "id": "inkscape",
+    "name": "Inkscape",
+    "category": "Media",
+    "description": "Vector drawing for logos, icons and SVG.",
+    "packages": [
+      "inkscape"
+    ],
+    "website": "https://inkscape.org"
+  },
+  {
+    "id": "krita",
+    "name": "Krita",
+    "category": "Media",
+    "description": "Digital painting and illustration with a real brush engine.",
+    "packages": [
+      "krita"
+    ],
+    "website": "https://krita.org"
+  },
+  {
+    "id": "audacity",
+    "name": "Audacity",
+    "category": "Media",
+    "description": "Record and edit audio: podcasts, music, voice-overs.",
+    "packages": [
+      "audacity"
+    ],
+    "website": "https://www.audacityteam.org"
+  },
+  {
+    "id": "obs",
+    "name": "OBS Studio",
+    "category": "Media",
+    "description": "Record the screen and stream, with scenes and sources.",
+    "packages": [
+      "obs-studio"
+    ],
+    "website": "https://obsproject.com"
+  },
+  {
+    "id": "kdenlive",
+    "name": "Kdenlive",
+    "category": "Media",
+    "description": "Video editor with multi-track timelines and effects.",
+    "packages": [
+      "kdenlive"
+    ],
+    "website": "https://kdenlive.org"
+  },
+  {
+    "id": "handbrake",
+    "name": "HandBrake",
+    "category": "Media",
+    "description": "Convert video to smaller files for phones and the web.",
+    "packages": [
+      "handbrake"
+    ],
+    "website": "https://handbrake.fr"
+  },
+  {
+    "id": "steam",
+    "name": "Steam",
+    "category": "Games",
+    "description": "Game store and launcher (installs the Steam client). Needs a machine with a GPU for real games.",
+    "packages": [
+      "steam-installer"
+    ],
+    "website": "https://store.steampowered.com"
+  },
+  {
+    "id": "supertuxkart",
+    "name": "SuperTuxKart",
+    "category": "Games",
+    "description": "A polished kart racer, runs on almost anything.",
+    "packages": [
+      "supertuxkart"
+    ],
+    "website": "https://supertuxkart.net"
+  },
+  {
+    "id": "zero-ad",
+    "name": "0 A.D.",
+    "category": "Games",
+    "description": "Free, open-source real-time strategy in the ancient world.",
+    "packages": [
+      "0ad"
+    ],
+    "website": "https://play0ad.com"
+  },
+  {
+    "id": "minetest",
+    "name": "Luanti (Minetest)",
+    "category": "Games",
+    "description": "An open voxel world you can mod, easy on older hardware.",
+    "packages": [
+      "minetest"
+    ],
+    "website": "https://www.luanti.org"
+  },
+  {
+    "id": "xiphos",
+    "name": "Xiphos",
+    "category": "Study & religion",
+    "description": "Bible study with commentaries, dictionaries and original languages.",
+    "packages": [
+      "xiphos"
+    ],
+    "website": "https://xiphos.org"
+  },
+  {
+    "id": "bibletime",
+    "name": "BibleTime",
+    "category": "Study & religion",
+    "description": "A study Bible with parallel translations and search.",
+    "packages": [
+      "bibletime"
+    ],
+    "website": "https://bibletime.info"
+  },
+  {
+    "id": "sword-text-kjv",
+    "name": "KJV study texts",
+    "category": "Study & religion",
+    "description": "The King James text and modules for Xiphos and BibleTime.",
+    "packages": [
+      "sword-text-kjv"
+    ],
+    "website": "https://crosswire.org"
+  },
+  {
+    "id": "timeshift",
+    "name": "Timeshift",
+    "category": "Utilities",
+    "description": "System snapshots inside the machine, like a restore point for the OS.",
+    "packages": [
+      "timeshift"
+    ],
+    "website": "https://github.com/linuxmint/timeshift"
+  },
+  {
+    "id": "gparted",
+    "name": "GParted",
+    "category": "Utilities",
+    "description": "Inspect and edit disks and partitions. Powerful; read before clicking.",
+    "packages": [
+      "gparted"
+    ],
+    "website": "https://gparted.org"
+  },
+  {
+    "id": "flameshot",
+    "name": "Flameshot",
+    "category": "Utilities",
+    "description": "Screenshot with arrows, boxes and blur — for notes and bug reports.",
+    "packages": [
+      "flameshot"
+    ],
+    "website": "https://flameshot.org"
+  },
+  {
+    "id": "filezilla",
+    "name": "FileZilla",
+    "category": "Utilities",
+    "description": "Transfer files over SFTP and FTP with a two-pane view.",
+    "packages": [
+      "filezilla"
+    ],
+    "website": "https://filezilla-project.org"
+  },
+  {
+    "id": "remmina",
+    "name": "Remmina",
+    "category": "Utilities",
+    "description": "Remote desktop client for RDP, VNC and SSH.",
+    "packages": [
+      "remmina"
+    ],
+    "website": "https://remmina.org"
+  },
+  {
+    "id": "keepassxc",
+    "name": "KeePassXC",
+    "category": "Security",
+    "description": "Offline password manager with one encrypted database.",
+    "packages": [
+      "keepassxc"
+    ],
+    "website": "https://keepassxc.org"
+  },
+  {
+    "id": "wireshark",
+    "name": "Wireshark",
+    "category": "Security",
+    "description": "See what is actually on the network, packet by packet.",
+    "packages": [
+      "wireshark"
+    ],
+    "website": "https://www.wireshark.org"
+  },
+  {
+    "id": "nmap",
+    "name": "Nmap",
+    "category": "Security",
+    "description": "Scan a network to find hosts and open services. Use on your own.",
+    "packages": [
+      "nmap"
+    ],
+    "website": "https://nmap.org"
+  },
+  {
+    "id": "gufw",
+    "name": "Firewall (ufw)",
+    "category": "Security",
+    "description": "A simple firewall with a friendly window around it.",
+    "packages": [
+      "ufw",
+      "gufw"
+    ],
+    "website": "https://costela.net/projects/gufw/"
+  },
+  {
+    "id": "clamtk",
+    "name": "ClamTk",
+    "category": "Security",
+    "description": "Scan files for malware with the ClamAV engine.",
+    "packages": [
+      "clamtk"
+    ],
+    "website": "https://gitlab.com/dave_m/clamtk"
+  }
+]

@@ -6,6 +6,7 @@ import { Library } from "./screens/Library";
 import { Catalog } from "./screens/Catalog";
 import { DistroScreen } from "./screens/Distro";
 import { Learn } from "./screens/Learn";
+import { Apps } from "./screens/Apps";
 import { Settings } from "./screens/Settings";
 import { CreateModal } from "./screens/CreateModal";
 import { Display } from "./screens/Display";
@@ -104,6 +105,7 @@ export default function App() {
             ))}
           {route.name === "settings" && <Settings />}
           {route.name === "learn" && <Learn />}
+        {route.name === "apps" && <Apps />}
         </main>
       </div>
 

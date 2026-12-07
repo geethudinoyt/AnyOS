@@ -72,6 +72,21 @@ export interface HostCapacity {
   memory_mb: number;
 }
 
+export interface AppEntry {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  packages: string[];
+  website?: string;
+}
+
+export interface AppEvent {
+  line: string;
+  done: boolean;
+  ok: boolean;
+}
+
 export interface RestorePoint {
   exists: boolean;
   when: string | null;

@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
   AgentHealth,
   AgentNotices,
@@ -7,6 +7,8 @@ import type {
   DistroProfile,
   HostCapacity,
   QemuStatus,
+  AppEntry,
+  AppEvent,
   ResetReport,
   RestorePoint,
   Settings,
@@ -20,6 +22,9 @@ export const api = {
   saveRestorePoint: (id: string) => invoke<RestorePoint>("save_restore_point", { id }),
   goBack: (id: string) => invoke<RestorePoint>("go_back", { id }),
   resetAll: (machines: boolean) => invoke<ResetReport>("reset_all", { machines }),
+  listApps: () => invoke<AppEntry[]>("list_apps"),
+  installApp: (id: string, appId: string, onEvent: Channel<AppEvent>) =>
+    invoke<void>("install_app", { id, appId, onEvent }),
   hostCapacity: () => invoke<HostCapacity>("host_capacity"),
   catalog: () => invoke<Distro[]>("get_catalog"),
   listVms: () => invoke<Vm[]>("list_vms"),
