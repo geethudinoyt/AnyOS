@@ -1,11 +1,11 @@
-# Releasing AnyOS
+﻿# Releasing AnyOS
 
 Two different signatures are involved, and they solve different problems.
 
 | | What it proves | Status |
 |---|---|---|
 | **Update signature** (minisign) | the update you download was built by you, not swapped in transit | wired, key generated, artifacts signed |
-| **Authenticode** (Windows code signing) | Windows trusts the publisher, so SmartScreen stops warning | **not done** — needs a certificate you buy |
+| **Authenticode** (Windows code signing) | Windows trusts the publisher, so SmartScreen stops warning | **not done** â€” needs a certificate you buy |
 
 The updater will refuse an update whose minisign signature does not match, even
 if the file is served over HTTPS. That is the important one for safety. The
@@ -19,12 +19,12 @@ npx tauri signer generate -w $env:USERPROFILE\.tauri\anyos.key
 
 That produces:
 
-- `%USERPROFILE%\.tauri\anyos.key` — **private**, never commit, never upload
-- `%USERPROFILE%\.tauri\anyos.key.pub` — public, already in `tauri.conf.json`
+- `%USERPROFILE%\.tauri\anyos.key` â€” **private**, never commit, never upload
+- `%USERPROFILE%\.tauri\anyos.key.pub` â€” public, already in `tauri.conf.json`
 - the password for the key is stored beside it in `anyos.key.password`
 
 **Back both files up offline.** If the key or password is lost, existing installs
-can never be updated again — they will reject every future build.
+can never be updated again â€” they will reject every future build.
 
 For CI, set:
 
@@ -64,11 +64,11 @@ TAURI_SIGNING_PRIVATE_KEY_PASSWORD # its password
      "platforms": {
        "windows-x86_64": {
          "signature": "<contents of AnyOS_0.2.0_x64-setup.exe.sig>",
-         "url": "https://github.com/your-org/anyos/releases/download/v0.2.0/AnyOS_0.2.0_x64-setup.exe"
+         "url": "https://github.com/geethudinoyt/CDVG/releases/download/v0.2.0/AnyOS_0.2.0_x64-setup.exe"
        },
        "windows-x86_64-msi": {
          "signature": "<contents of AnyOS_0.2.0_x64_en-US.msi.sig>",
-         "url": "https://github.com/your-org/anyos/releases/download/v0.2.0/AnyOS_0.2.0_x64_en-US.msi"
+         "url": "https://github.com/geethudinoyt/CDVG/releases/download/v0.2.0/AnyOS_0.2.0_x64_en-US.msi"
        }
      }
    }
@@ -81,7 +81,7 @@ TAURI_SIGNING_PRIVATE_KEY_PASSWORD # its password
    archives, the `.sig` files and `latest.json`.
 
 6. The app checks
-   `https://github.com/your-org/anyos/releases/latest/download/latest.json`
+   `https://github.com/geethudinoyt/CDVG/releases/latest/download/latest.json`
    (already configured in `tauri.conf.json`). Change that endpoint in one place
    if you host releases elsewhere.
 
@@ -99,3 +99,4 @@ whose `url` points at the good installer.
 - **CI.** The release steps above are manual today. A workflow that runs
   `cargo test`, `tsc`, `vite build` and the signed bundle on a tag is the next
   step, and it is the only way the key stays out of a laptop.
+
