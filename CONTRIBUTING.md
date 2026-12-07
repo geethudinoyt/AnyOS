@@ -1,4 +1,4 @@
-﻿# Contributing to AnyOS (CDVG)
+# Contributing to AnyOS (CDVG)
 
 Thanks for helping. This is a Windows desktop app (Tauri 2 + React + Rust) that
 runs Linux machines through QEMU/WHPX.

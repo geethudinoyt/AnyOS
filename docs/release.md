@@ -1,4 +1,4 @@
-﻿# Releasing AnyOS
+# Releasing AnyOS
 
 Two different signatures are involved, and they solve different problems.
 
