@@ -6,11 +6,18 @@
 
 A fast, native, one-click Linux machine for Windows — built on QEMU, wrapped in an interface that feels like it belongs on your desktop.
 
+[![CI](https://github.com/geethudinoyt/CDVG/actions/workflows/ci.yml/badge.svg)](https://github.com/geethudinoyt/CDVG/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-3fb950.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-8a8a93.svg)](#requirements)
+
 <img src="docs/media/desktop.png" alt="A GNOME desktop running inside AnyOS" width="100%">
 
 </div>
 
 ---
+
+> Contributing? Start with [CONTRIBUTING.md](CONTRIBUTING.md). Security issues go
+> through [private reporting](SECURITY.md), never a public issue.
 
 ## Why
 
