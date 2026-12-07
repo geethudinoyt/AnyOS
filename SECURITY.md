@@ -6,7 +6,7 @@ Please **do not** open a public issue for a security problem.
 
 Use GitHub's private reporting for this repository:
 **Security → Advisories → Report a vulnerability**
-(https://github.com/geethudinoyt/CDVG/security/advisories/new)
+(https://github.com/geethudinoyt/AnyOS/security/advisories/new)
 
 Include what you did, what happened, and the version from **Settings → Updates**
 or the About box. You should hear back within a few days.

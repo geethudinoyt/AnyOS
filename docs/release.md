@@ -64,11 +64,11 @@ TAURI_SIGNING_PRIVATE_KEY_PASSWORD # its password
      "platforms": {
        "windows-x86_64": {
          "signature": "<contents of AnyOS_0.2.0_x64-setup.exe.sig>",
-         "url": "https://github.com/geethudinoyt/CDVG/releases/download/v0.2.0/AnyOS_0.2.0_x64-setup.exe"
+         "url": "https://github.com/geethudinoyt/AnyOS/releases/download/v0.2.0/AnyOS_0.2.0_x64-setup.exe"
        },
        "windows-x86_64-msi": {
          "signature": "<contents of AnyOS_0.2.0_x64_en-US.msi.sig>",
-         "url": "https://github.com/geethudinoyt/CDVG/releases/download/v0.2.0/AnyOS_0.2.0_x64_en-US.msi"
+         "url": "https://github.com/geethudinoyt/AnyOS/releases/download/v0.2.0/AnyOS_0.2.0_x64_en-US.msi"
        }
      }
    }
@@ -81,7 +81,7 @@ TAURI_SIGNING_PRIVATE_KEY_PASSWORD # its password
    archives, the `.sig` files and `latest.json`.
 
 6. The app checks
-   `https://github.com/geethudinoyt/CDVG/releases/latest/download/latest.json`
+   `https://github.com/geethudinoyt/AnyOS/releases/latest/download/latest.json`
    (already configured in `tauri.conf.json`). Change that endpoint in one place
    if you host releases elsewhere.
 
