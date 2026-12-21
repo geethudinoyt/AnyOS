@@ -13,7 +13,8 @@ use tauri::State;
 pub const TAG: &str = "anyos-restore";
 
 fn img(disk: &std::path::Path, args: &[&str]) -> Result<String, String> {
-    let qemu_img = qemu::find_qemu_img().ok_or("qemu-img not found")?;
+    let qemu_img = qemu::find_qemu_img()
+        .ok_or("qemu-img is missing. Open Settings and press Install QEMU, then try again.")?;
     let out = qemu::hidden_command(&qemu_img)
         .args(args)
         .arg(disk.display().to_string())

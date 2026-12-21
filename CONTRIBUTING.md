@@ -6,7 +6,9 @@ runs Linux machines through QEMU/WHPX.
 ## Getting set up
 
 - Windows 10/11, Node 20+, Rust stable
-- QEMU 11.x installed (`C:\Program Files\qemu`) or `ANYOS_QEMU` pointing at it
+- QEMU is optional for development: install it from the app (Settings →
+  Install QEMU), point `ANYOS_QEMU` at a build, or run
+  `scripts/bundle-qemu.ps1` to ship one inside the app
 - `npm install`, then `npm run tauri dev`
 
 ## Before you open a pull request

@@ -3,7 +3,6 @@ import { getVersion } from "@tauri-apps/api/app";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import {
   CheckCircle2,
-  XCircle,
   Cpu,
   FolderOpen,
   Save,
@@ -13,6 +12,7 @@ import {
   RefreshCw,
   RotateCcw,
   Trash2,
+  Download,
 } from "lucide-react";
 import { useStore } from "../lib/store";
 import { navigate } from "../lib/router";
@@ -21,6 +21,9 @@ import type { Settings as AppSettings } from "../types";
 
 export function Settings() {
   const qemu = useStore((s) => s.qemu);
+  const installQemu = useStore((s) => s.installQemu);
+  const installingQemu = useStore((s) => s.installingQemu);
+  const refreshQemu = useStore((s) => s.refreshQemu);
   const toast = useStore((s) => s.toast);
   const settings = useStore((s) => s.settings);
   const saveSettings = useStore((s) => s.saveSettings);
@@ -317,19 +320,32 @@ export function Settings() {
             <div className="settings-row" style={{ paddingTop: 0 }}>
               <div className="settings-label">
                 <div className="k">QEMU</div>
-                <div className="s">{qemu?.version ?? "Not detected"}</div>
+                <div className="s">
+                  {qemu?.version ?? "Not detected — AnyOS needs QEMU to run machines."}
+                </div>
               </div>
               {qemu?.found ? (
-                <span className="status-pill running">
-                  <CheckCircle2 size={13} /> Ready
-                </span>
+                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  <span className="status-pill running">
+                    <CheckCircle2 size={13} /> Ready
+                  </span>
+                  <button className="btn sm" onClick={() => refreshQemu()}>
+                    <RefreshCw size={13} /> Re-scan
+                  </button>
+                </div>
               ) : (
-                <span
-                  className="status-pill"
-                  style={{ color: "var(--red)", background: "rgba(248,113,113,.1)" }}
+                <button
+                  className="btn sm primary"
+                  onClick={() => installQemu()}
+                  disabled={installingQemu}
                 >
-                  <XCircle size={13} /> Missing
-                </span>
+                  {installingQemu ? (
+                    <RefreshCw size={14} className="spin" />
+                  ) : (
+                    <Download size={14} />
+                  )}
+                  {installingQemu ? "Installing…" : "Install QEMU"}
+                </button>
               )}
             </div>
             <div className="mini-facts">
@@ -342,6 +358,10 @@ export function Settings() {
                 <b>{(qemu?.accelerators ?? []).join(", ") || "—"}</b>
               </div>
               <div>
+                <span>Source</span>
+                <b>{qemu?.source ?? "Not found"}</b>
+              </div>
+              <div>
                 <span>Rendering</span>
                 <b>virtio · software 3D</b>
               </div>
@@ -349,6 +369,44 @@ export function Settings() {
             <div className="path-line" title={qemu?.path ?? ""}>
               {qemu?.path ?? "QEMU not found"}
             </div>
+
+            {!qemu?.found && (
+              <div className="settings-note" style={{ paddingBottom: 16 }}>
+                Install QEMU once and every machine works. The button uses winget, which
+                ships with Windows 10/11; Windows may ask for permission. If that fails,
+                download a build from{" "}
+                <a
+                  href="#"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    api.openTarget("https://qemu.weilnetz.de/w64/").catch(() => {});
+                  }}
+                >
+                  qemu.weilnetz.de/w64
+                </a>{" "}
+                and restart AnyOS.
+              </div>
+            )}
+
+            {qemu?.found && !qemu.whpx && (
+              <div
+                className="settings-note"
+                style={{ paddingBottom: 16, color: "var(--amber)" }}
+              >
+                Hardware acceleration is off, so machines will be slow. Turn on
+                “Windows Hypervisor Platform” in Windows features, then restart Windows.{" "}
+                <button
+                  className="btn sm"
+                  style={{ marginLeft: 8 }}
+                  onClick={() => {
+                    toast("Look for “Windows Hypervisor Platform” in the list", "info");
+                    api.openTarget("optionalfeatures.exe").catch(() => {});
+                  }}
+                >
+                  Open Windows features
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="section-label">

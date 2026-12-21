@@ -1,7 +1,8 @@
 use serde::Serialize;
 use std::net::TcpListener;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 
 #[derive(Serialize, Clone, Default)]
 pub struct QemuStatus {
@@ -11,6 +12,84 @@ pub struct QemuStatus {
     pub whpx: bool,
     pub accelerators: Vec<String>,
     pub qemu_img: Option<String>,
+    /// "Bundled" when the copy shipped inside AnyOS was used, "System" when it
+    /// came from an install on this PC.
+    pub source: Option<String>,
+}
+
+/// Where Tauri unpacked the app's bundled resources, set once at startup.
+/// A release can drop QEMU into `resources/qemu` and it will be preferred over
+/// anything installed on the machine, so the exe works on a fresh PC.
+static RESOURCE_DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
+
+pub fn set_resource_dir(dir: Option<PathBuf>) {
+    let _ = RESOURCE_DIR.set(dir);
+}
+
+fn push_unique(dirs: &mut Vec<PathBuf>, dir: PathBuf) {
+    if !dirs.iter().any(|d| d == &dir) {
+        dirs.push(dir);
+    }
+}
+
+const QEMU_NAMES: [&str; 2] = ["qemu-system-x86_64.exe", "qemu-system-x86_64"];
+const QEMU_IMG_NAMES: [&str; 2] = ["qemu-img.exe", "qemu-img"];
+
+fn find_in(dir: &Path) -> Option<PathBuf> {
+    QEMU_NAMES
+        .iter()
+        .map(|name| dir.join(name))
+        .find(|p| p.is_file())
+}
+
+/// Every folder that might hold qemu-system-x86_64.exe, most specific first:
+/// a copy bundled with AnyOS, then the usual Windows install locations.
+fn qemu_dirs() -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    if let Some(dir) = RESOURCE_DIR.get().and_then(|d| d.clone()) {
+        push_unique(&mut dirs, dir.join("qemu"));
+        push_unique(&mut dirs, dir.join("resources").join("qemu"));
+        push_unique(&mut dirs, dir.clone());
+    }
+    // Portable builds and a QEMU folder dropped next to the exe.
+    if let Some(root) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
+        push_unique(&mut dirs, root.join("qemu"));
+        push_unique(&mut dirs, root.join("resources").join("qemu"));
+    }
+    for var in ["ProgramFiles", "ProgramFiles(x86)"] {
+        if let Ok(base) = std::env::var(var) {
+            push_unique(&mut dirs, PathBuf::from(base).join("qemu"));
+        }
+    }
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        // winget's per-user MSI default, and its shim folder for portable packages.
+        push_unique(&mut dirs, PathBuf::from(&local).join("Programs").join("qemu"));
+        push_unique(
+            &mut dirs,
+            PathBuf::from(&local).join("Microsoft").join("WinGet").join("Links"),
+        );
+    }
+    if let Ok(home) = std::env::var("USERPROFILE") {
+        push_unique(
+            &mut dirs,
+            PathBuf::from(&home).join("scoop").join("apps").join("qemu").join("current"),
+        );
+    }
+    push_unique(&mut dirs, PathBuf::from(r"C:\ProgramData\chocolatey\bin"));
+    push_unique(&mut dirs, PathBuf::from(r"C:\Program Files\qemu"));
+    dirs
+}
+
+/// True when this path lives inside the copy bundled with the app.
+fn is_bundled(path: &Path) -> bool {
+    let mut roots: Vec<PathBuf> = Vec::new();
+    if let Some(dir) = RESOURCE_DIR.get().and_then(|d| d.clone()) {
+        roots.push(dir);
+    }
+    if let Some(root) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
+        roots.push(root);
+    }
+    roots.iter().any(|root| path.starts_with(root))
 }
 
 pub fn hidden_command(program: &PathBuf) -> Command {
@@ -101,30 +180,54 @@ pub fn host_capacity() -> HostCapacity {
 }
 
 pub fn find_qemu() -> Option<PathBuf> {
-    let mut candidates: Vec<PathBuf> = Vec::new();
-    if let Ok(p) = std::env::var("ANYOS_QEMU") {
-        candidates.push(PathBuf::from(p));
-    }
-    candidates.push(PathBuf::from(r"C:\Program Files\qemu\qemu-system-x86_64.exe"));
-    candidates.push(PathBuf::from(r"C:\Program Files\qemu\qemu-system-x86_64"));
-
-    if let Ok(path) = std::env::var("PATH") {
-        for dir in std::env::split_paths(&path) {
-            candidates.push(dir.join("qemu-system-x86_64.exe"));
-            candidates.push(dir.join("qemu-system-x86_64"));
+    // An explicit override always wins: a dev testing a new build should not
+    // have to wonder which copy the app picked.
+    if let Ok(value) = std::env::var("ANYOS_QEMU") {
+        let p = PathBuf::from(value);
+        if p.is_dir() {
+            if let Some(qemu) = find_in(&p) {
+                return Some(qemu);
+            }
+        } else if p.is_file() {
+            return Some(p);
         }
     }
 
-    candidates.into_iter().find(|p| p.is_file())
+    for dir in qemu_dirs() {
+        if let Some(p) = find_in(&dir) {
+            return Some(p);
+        }
+    }
+
+    if let Ok(path) = std::env::var("PATH") {
+        for dir in std::env::split_paths(&path) {
+            if let Some(p) = find_in(&dir) {
+                return Some(p);
+            }
+        }
+    }
+    None
 }
 
 pub fn find_qemu_img() -> Option<PathBuf> {
-    let qemu = find_qemu()?;
-    let dir = qemu.parent()?;
-    for name in ["qemu-img.exe", "qemu-img"] {
-        let p = dir.join(name);
-        if p.is_file() {
-            return Some(p);
+    if let Some(qemu) = find_qemu() {
+        if let Some(dir) = qemu.parent() {
+            for name in QEMU_IMG_NAMES {
+                let p = dir.join(name);
+                if p.is_file() {
+                    return Some(p);
+                }
+            }
+        }
+    }
+    if let Ok(path) = std::env::var("PATH") {
+        for dir in std::env::split_paths(&path) {
+            for name in QEMU_IMG_NAMES {
+                let p = dir.join(name);
+                if p.is_file() {
+                    return Some(p);
+                }
+            }
         }
     }
     None
@@ -156,6 +259,14 @@ pub fn detect() -> QemuStatus {
 
     QemuStatus {
         found: true,
+        source: Some(
+            if is_bundled(&path) {
+                "Bundled with AnyOS"
+            } else {
+                "Installed on this PC"
+            }
+            .to_string(),
+        ),
         path: Some(path.display().to_string()),
         version,
         whpx,
@@ -181,6 +292,98 @@ pub fn open_target(target: String) -> Result<(), String> {
 #[tauri::command]
 pub fn qemu_status() -> QemuStatus {
     detect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tail_keeps_the_last_lines() {
+        assert_eq!(tail("one\r\ntwo\n\nthree\nfour", 2), "three\nfour");
+    }
+
+    #[test]
+    fn tail_of_empty_output_is_empty() {
+        assert_eq!(tail("", 5), "");
+    }
+
+    #[test]
+    fn qemu_dirs_has_no_duplicates() {
+        let dirs = qemu_dirs();
+        assert!(!dirs.is_empty());
+        let mut unique = dirs.clone();
+        unique.sort();
+        unique.dedup();
+        assert_eq!(unique.len(), dirs.len());
+    }
+}
+
+/// Last meaningful lines of installer output, for an error a person can read.
+fn tail(text: &str, lines: usize) -> String {
+    let normalized = text.replace('\r', "\n");
+    let all: Vec<&str> = normalized
+        .lines()
+        .map(|l| l.trim())
+        .filter(|l| !l.is_empty())
+        .collect();
+    all[all.len().saturating_sub(lines)..].join("\n")
+}
+
+/// Install QEMU with winget, the package manager that ships with Windows 10/11.
+/// The process is hidden; the UI shows a spinner and gets the result when the
+/// installer (and its UAC prompt, if Windows asks) finishes.
+fn install_via_winget() -> Result<(), String> {
+    let mut cmd = Command::new("winget");
+    cmd.args([
+        "install",
+        "--id",
+        "SoftwareFreedomConservancy.QEMU",
+        "-e",
+        "--accept-package-agreements",
+        "--accept-source-agreements",
+    ]);
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    let out = cmd
+        .output()
+        .map_err(|e| format!("winget could not be started: {e}"))?;
+    if out.status.success() {
+        return Ok(());
+    }
+    let text = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    Err(format!(
+        "winget could not install QEMU. You can install it yourself from https://qemu.weilnetz.de/w64/ and restart AnyOS.\n\n{}",
+        tail(&text, 8)
+    ))
+}
+
+/// One-click QEMU install. Prefers a copy bundled with AnyOS (nothing to do),
+/// then installs through winget, then re-scans the known locations.
+#[tauri::command]
+pub async fn install_qemu() -> Result<QemuStatus, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let before = detect();
+        if before.found {
+            return Ok(before);
+        }
+        install_via_winget()?;
+        let after = detect();
+        if after.found {
+            Ok(after)
+        } else {
+            Err("QEMU was installed, but AnyOS still cannot find it. Restart AnyOS and try again, or set ANYOS_QEMU to the QEMU folder.".into())
+        }
+    })
+    .await
+    .map_err(|e| format!("The QEMU install stopped unexpectedly: {e}"))?
 }
 
 /// Win32 window plumbing for the GL presenter.

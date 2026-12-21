@@ -58,11 +58,17 @@ pub fn run() {
                     let _ = window_vibrancy::apply_mica(&window, Some(true));
                 }
             }
+            // A release can ship QEMU inside the app; tell the locator where
+            // Tauri unpacked resources so it finds that copy first.
+            if let Ok(dir) = app.path().resource_dir() {
+                qemu::set_resource_dir(Some(dir));
+            }
             let _ = store::ensure_dirs();
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             qemu::qemu_status,
+            qemu::install_qemu,
             qemu::open_target,
             apps::list_apps,
             apps::install_app,

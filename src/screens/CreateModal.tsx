@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, Rocket, TerminalSquare, MonitorSmartphone } from "lucide-react";
+import {
+  AlertTriangle,
+  Download,
+  Loader2,
+  Rocket,
+  TerminalSquare,
+  MonitorSmartphone,
+} from "lucide-react";
 import { api } from "../lib/api";
 import { useStore } from "../lib/store";
 import { DistroOrb } from "../components/DistroOrb";
@@ -15,6 +22,9 @@ export function CreateModal({
   onClose: () => void;
 }) {
   const settings = useStore((s) => s.settings);
+  const qemu = useStore((s) => s.qemu);
+  const installQemu = useStore((s) => s.installQemu);
+  const installingQemu = useStore((s) => s.installingQemu);
   const [name, setName] = useState(`${distro.name} ${distro.version}`);
   const [ram, setRam] = useState(settings?.default_memory_mb ?? distro.memory_mb);
   const [cpus, setCpus] = useState(
@@ -116,6 +126,42 @@ export function CreateModal({
         </div>
 
         <div className="modal-body">
+          {qemu?.found === false && (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 11,
+                padding: "11px 13px",
+                marginBottom: 16,
+                borderRadius: 10,
+                border: "1px solid rgba(251,191,36,0.3)",
+                background: "rgba(251,191,36,0.06)",
+                fontSize: 12.5,
+              }}
+            >
+              <AlertTriangle size={16} style={{ color: "var(--amber)", flex: "none" }} />
+              <div style={{ flex: 1 }}>
+                <b style={{ fontWeight: 600 }}>QEMU is missing.</b>{" "}
+                <span style={{ color: "var(--text-2)" }}>
+                  Install it once and this dialog can create the machine.
+                </span>
+              </div>
+              <button
+                className="btn sm primary"
+                onClick={() => installQemu()}
+                disabled={installingQemu}
+              >
+                {installingQemu ? (
+                  <Loader2 size={13} className="spin" />
+                ) : (
+                  <Download size={13} />
+                )}
+                {installingQemu ? "Installing…" : "Install QEMU"}
+              </button>
+            </div>
+          )}
+
           <div className="field">
             <label>Name</label>
             <input className="input" value={name} onChange={(e) => setName(e.target.value)} />
@@ -259,7 +305,11 @@ export function CreateModal({
           <button className="btn ghost" onClick={onClose} disabled={creating}>
             Cancel
           </button>
-          <button className="btn primary" onClick={create} disabled={creating}>
+          <button
+            className="btn primary"
+            onClick={create}
+            disabled={creating || qemu?.found === false}
+          >
             {creating ? <Loader2 size={15} className="spin" /> : <Rocket size={15} />}
             {creating ? "Creating…" : "Create & Start"}
           </button>

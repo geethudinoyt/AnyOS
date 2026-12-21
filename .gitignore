@@ -13,3 +13,7 @@ Thumbs.db
 public/distros/**/*-thumb.jpg
 *.tmp
 .vite/
+
+# QEMU binaries copied in for release builds (see scripts/bundle-qemu.ps1)
+src-tauri/resources/qemu/*
+!src-tauri/resources/qemu/README.md

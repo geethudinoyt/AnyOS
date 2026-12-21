@@ -5,6 +5,7 @@ import { navigate, useRoute, type Route } from "../lib/router";
 export function Sidebar({ onNew }: { onNew: () => void }) {
   const route = useRoute();
   const vms = useStore((s) => s.vms);
+  const qemu = useStore((s) => s.qemu);
 
   const items: { id: Route["name"]; label: string; icon: typeof LayoutGrid; route: Route }[] = [
     { id: "library", label: "Library", icon: LayoutGrid, route: { name: "library" } },
@@ -35,6 +36,22 @@ export function Sidebar({ onNew }: { onNew: () => void }) {
           {id === "library" && vms.length > 0 && <span className="count">{vms.length}</span>}
         </button>
       ))}
+
+      <div className="sidebar-foot">
+        <button
+          className="qemu-chip"
+          style={{ width: "100%", textAlign: "left", cursor: "pointer" }}
+          onClick={() => navigate({ name: "settings" })}
+          title={qemu?.path ?? "QEMU was not found on this PC"}
+        >
+          <span className={`dot ${qemu?.found ? "ok" : "bad"}`} />
+          {qemu?.found
+            ? qemu.whpx
+              ? "QEMU ready · hardware acceleration"
+              : "QEMU ready · software only"
+            : "QEMU missing — install it"}
+        </button>
+      </div>
     </aside>
   );
 }

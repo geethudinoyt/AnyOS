@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, ArrowLeft, CheckCircle2, Info, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, Download, Info, Loader2, X } from "lucide-react";
 import { TitleBar } from "./components/TitleBar";
 import { Sidebar } from "./components/Sidebar";
 import { Library } from "./screens/Library";
@@ -12,6 +12,7 @@ import { CreateModal } from "./screens/CreateModal";
 import { Display } from "./screens/Display";
 import { TerminalScreen } from "./screens/Terminal";
 import { useStore } from "./lib/store";
+import { api } from "./lib/api";
 import { navigate, useRoute } from "./lib/router";
 import type { Distro } from "./types";
 
@@ -20,6 +21,8 @@ export default function App() {
   const init = useStore((s) => s.init);
   const catalog = useStore((s) => s.catalog);
   const qemu = useStore((s) => s.qemu);
+  const installQemu = useStore((s) => s.installQemu);
+  const installingQemu = useStore((s) => s.installingQemu);
   const displayVm = useStore((s) => s.displayVm);
   const terminalVm = useStore((s) => s.terminalVm);
   const toasts = useStore((s) => s.toasts);
@@ -56,34 +59,80 @@ export default function App() {
       <div className="shell">
         <Sidebar onNew={() => navigate({ name: "distros" })} />
         <main className="main">
-          {qemu && !qemu.found && route.name !== "settings" && (
-            <div style={{ padding: "18px 40px 0" }}>
-              <div
-                className="card"
-                style={{
-                  padding: "13px 16px",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 11,
-                  borderColor: "rgba(251,191,36,0.3)",
-                  background: "rgba(251,191,36,0.06)",
-                }}
-              >
-                <AlertTriangle size={17} style={{ color: "var(--amber)" }} />
-                <div style={{ flex: 1, fontSize: 13 }}>
-                  <strong style={{ fontWeight: 600 }}>QEMU is not installed.</strong>{" "}
-                  <span style={{ color: "var(--text-2)" }}>
-                    AnyOS needs it to run machines. Install it with{" "}
-                    <code style={{ fontFamily: "ui-monospace, monospace", fontSize: 12 }}>
-                      winget install QEMU
-                    </code>
-                    .
-                  </span>
+          {route.name !== "settings" && (
+            <div style={{ padding: "18px 40px 0", display: "grid", gap: 10 }}>
+              {qemu && !qemu.found && (
+                <div
+                  className="card"
+                  style={{
+                    padding: "13px 16px",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 11,
+                    borderColor: "rgba(251,191,36,0.3)",
+                    background: "rgba(251,191,36,0.06)",
+                  }}
+                >
+                  <AlertTriangle size={17} style={{ color: "var(--amber)", flex: "none" }} />
+                  <div style={{ flex: 1, fontSize: 13 }}>
+                    <strong style={{ fontWeight: 600 }}>QEMU is not installed.</strong>{" "}
+                    <span style={{ color: "var(--text-2)" }}>
+                      AnyOS needs it to run machines. Install it once here and this PC is
+                      ready.
+                    </span>
+                  </div>
+                  <button className="btn sm" onClick={() => navigate({ name: "settings" })}>
+                    Details
+                  </button>
+                  <button
+                    className="btn sm primary"
+                    onClick={installQemu}
+                    disabled={installingQemu}
+                  >
+                    {installingQemu ? (
+                      <Loader2 size={13} className="spin" />
+                    ) : (
+                      <Download size={13} />
+                    )}
+                    {installingQemu ? "Installing…" : "Install QEMU"}
+                  </button>
                 </div>
-                <button className="btn sm" onClick={() => navigate({ name: "settings" })}>
-                  Details
-                </button>
-              </div>
+              )}
+
+              {qemu?.found && !qemu.whpx && (
+                <div
+                  className="card"
+                  style={{
+                    padding: "13px 16px",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 11,
+                    borderColor: "rgba(251,191,36,0.3)",
+                    background: "rgba(251,191,36,0.06)",
+                  }}
+                >
+                  <AlertTriangle size={17} style={{ color: "var(--amber)", flex: "none" }} />
+                  <div style={{ flex: 1, fontSize: 13 }}>
+                    <strong style={{ fontWeight: 600 }}>Hardware acceleration is off.</strong>{" "}
+                    <span style={{ color: "var(--text-2)" }}>
+                      Machines will run, but slowly. Turn on “Windows Hypervisor Platform”
+                      in Windows features, then restart Windows.
+                    </span>
+                  </div>
+                  <button
+                    className="btn sm"
+                    onClick={() => {
+                      useStore.getState().toast(
+                        "Look for “Windows Hypervisor Platform” in the list",
+                        "info",
+                      );
+                      api.openTarget("optionalfeatures.exe").catch(() => {});
+                    }}
+                  >
+                    Open Windows features
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

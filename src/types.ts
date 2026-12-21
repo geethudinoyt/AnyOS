@@ -52,6 +52,7 @@ export interface QemuStatus {
   whpx: boolean;
   accelerators: string[];
   qemu_img: string | null;
+  source: string | null;
 }
 
 export interface AgentHealth {

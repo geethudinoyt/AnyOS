@@ -169,7 +169,7 @@ a state the machine is not in.
 | CPU | x86_64 with virtualization enabled |
 | RAM | 8 GB minimum, 16 GB recommended |
 | Disk | ~2 GB for the app, plus 10â€“40 GB per machine |
-| QEMU | `winget install SoftwareFreedomConservancy.QEMU`, or place it on `PATH` |
+| QEMU | Not needed up front: AnyOS installs it in one click (winget). A release can also bundle it, and `ANYOS_QEMU` overrides the copy that is used |
 
 > WHPX must be available. Check with `qemu-system-x86_64 -accel help`.
 

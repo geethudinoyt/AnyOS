@@ -150,6 +150,107 @@ Then open http://127.0.0.1:8888 from inside the machine's browser.
 Press the down-arrow on the machine card to bring this folder to Windows.
 "#,
     },
+    Kit {
+        id: "media",
+        name: "Media and design",
+        blurb: "GIMP, Inkscape, Krita, ImageMagick and ffmpeg for images, art and video.",
+        packages: &["gimp", "inkscape", "krita", "imagemagick", "ffmpeg"],
+        readme: r#"# Start here — media and design
+
+GIMP (photos), Inkscape (vectors), Krita (drawing), ImageMagick and ffmpeg are installed.
+
+## Try these
+```bash
+gimp                    # edit a photo
+inkscape                # draw a logo or diagram
+ffmpeg -i in.mp4 out.gif # convert video to a GIF
+convert photo.jpg -resize 50% small.jpg
+```
+
+## Where to go next
+- GIMP basics: https://www.gimp.org/learn/
+- Inkscape tutorials: https://inkscape.org/learn/
+- ffmpeg recipes: https://ffmpeg.guide/
+- Krita manual: https://docs.krita.org/
+
+Press the down-arrow on the machine card to bring this folder to Windows.
+"#,
+    },
+    Kit {
+        id: "gamedev",
+        name: "Game development",
+        blurb: "Godot, a C/C++ toolchain, SDL2 and OpenAL for making games.",
+        packages: &[
+            "godot3",
+            "build-essential",
+            "cmake",
+            "git",
+            "python3-pip",
+            "libsdl2-dev",
+            "libopenal-dev",
+            "libgl1-mesa-dev",
+        ],
+        readme: r#"# Start here — game development
+
+Godot and the native build toolchain (SDL2, OpenAL, OpenGL headers) are installed.
+
+## Try this
+```bash
+godot --version
+mkdir my-game && cd my-game
+# In Godot: New Project, then pick "2D" and create a scene.
+```
+
+## Where to go next
+- Godot docs: https://docs.godotengine.org/
+- Learn C with SDL2: https://lazyfoo.net/tutorials/SDL/
+- LÖVE (Lua games): https://love2d.org/wiki/Getting_Started
+- itch.io for publishing: https://itch.io/
+
+Note: this machine renders 3D in software, so keep scenes simple and give it more vCPUs in Settings.
+"#,
+    },
+    Kit {
+        id: "server",
+        name: "Home server and self-hosting",
+        blurb: "Docker, nginx, a firewall and the tools to host real services.",
+        packages: &[
+            "docker.io",
+            "docker-compose-v2",
+            "nginx",
+            "git",
+            "curl",
+            "htop",
+            "ufw",
+        ],
+        readme: r#"# Start here — home server
+
+Docker, Docker Compose, nginx, ufw and htop are installed.
+
+## Try this
+```bash
+sudo usermod -aG docker $USER   # then log out and back in
+docker run --rm hello-world
+sudo systemctl status nginx
+```
+
+## A first real service
+```bash
+mkdir ~/stack && cd ~/stack
+# Put a docker-compose.yml here, then:
+docker compose up -d
+```
+
+## Where to go next
+- Docker getting started: https://docs.docker.com/get-started/
+- Compose file reference: https://docs.docker.com/compose/
+- Nginx beginner's guide: https://nginx.org/en/docs/beginners_guide.html
+- Self-hosted app list: https://awesome-selfhosted.net/
+- Secure it: https://www.digitalocean.com/community/tutorials/initial-server-setup-with-ubuntu
+
+The machine is behind AnyOS's own network, so it is not reachable from your LAN.
+"#,
+    },
 ];
 
 pub fn list() -> Vec<Profile> {
@@ -171,9 +272,19 @@ pub fn script(id: &str, user: &str) -> Option<String> {
     Some(format!(
         r#"set -e
 export DEBIAN_FRONTEND=noninteractive
+if ! command -v apt-get >/dev/null 2>&1; then
+  echo "This starter kit installs packages with apt, which this distro does not use."
+  echo "Use Ubuntu, Debian or Mint for the one-click kit, or install these tools with your package manager: {packages}"
+  exit 1
+fi
 echo "Preparing {name}…"
 sudo -n apt-get update -y
-sudo -n apt-get install -y {packages}
+if ! sudo -n apt-get install -y {packages}; then
+  echo "One package was unavailable; installing the rest one at a time…"
+  for pkg in {packages}; do
+    sudo -n apt-get install -y "$pkg" || echo "Skipped $pkg (not available here)"
+  done
+fi
 mkdir -p "/home/{user}/AnyOS"
 cat > "/home/{user}/AnyOS/START-HERE.md" <<'ANYOS_README'
 {readme}ANYOS_README

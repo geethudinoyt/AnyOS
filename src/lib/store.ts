@@ -33,6 +33,7 @@ interface Store {
   healthRepairAt: Record<string, number>;
   diskWarned: Record<string, boolean>;
   qemu: QemuStatus | null;
+  installingQemu: boolean;
   settings: Settings | null;
   ready: boolean;
   displayVm: string | null;
@@ -43,6 +44,8 @@ interface Store {
   provision: Record<string, { status: "running" | "done" | "failed"; message: string }>;
 
   init: () => Promise<void>;
+  refreshQemu: () => Promise<void>;
+  installQemu: () => Promise<void>;
   refreshCatalog: () => Promise<void>;
   refreshHealth: () => Promise<void>;
   refreshNotices: () => Promise<void>;
@@ -74,6 +77,7 @@ export const useStore = create<Store>((set, get) => ({
   healthRepairAt: {},
   diskWarned: {},
   qemu: null,
+  installingQemu: false,
   settings: null,
   ready: false,
   displayVm: null,
@@ -112,6 +116,31 @@ export const useStore = create<Store>((set, get) => ({
         if (status === "failed") get().toast(message || "Desktop install failed", "error");
       }
     );
+  },
+
+  refreshQemu: async () => {
+    const qemu = await api.qemuStatus().catch(() => get().qemu);
+    set({ qemu });
+  },
+
+  installQemu: async () => {
+    if (get().installingQemu) return;
+    set({ installingQemu: true });
+    get().toast("Installing QEMU — Windows may ask for permission…", "info");
+    try {
+      const qemu = await api.installQemu();
+      set({ qemu });
+      get().toast(
+        qemu.whpx ? "QEMU is ready with hardware acceleration" : "QEMU is ready",
+        "success",
+      );
+    } catch (e) {
+      const msg = String(e);
+      get().toast(msg.length > 420 ? `${msg.slice(0, 420)}…` : msg, "error");
+      await get().refreshQemu();
+    } finally {
+      set({ installingQemu: false });
+    }
   },
 
   refreshCatalog: async () => {

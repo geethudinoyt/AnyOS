@@ -3,6 +3,7 @@ import {
   ArrowRight,
   BookOpen,
   Check,
+  Clock,
   Cpu,
   ExternalLink,
   GraduationCap,
@@ -135,6 +136,30 @@ const COMMANDS = [
   { cmd: "htop", what: "See what is using the CPU and memory." },
 ];
 
+/** The five things that make a first session go well, in order. */
+const FIRST_HOUR = [
+  {
+    t: "Make your first machine",
+    w: "Pick Ubuntu in Distros, keep the Everyday preset, press Create & Start. The download is cached, so the second machine is fast.",
+  },
+  {
+    t: "Learn three commands",
+    w: "pwd shows where you are, ls shows what is there, cd moves. Everything else builds on those.",
+  },
+  {
+    t: "Install something",
+    w: "In a terminal: sudo apt update, then sudo apt install htop, then htop. That is the package story on Debian and Ubuntu.",
+  },
+  {
+    t: "Experiment without fear",
+    w: "Stop the machine and press the camera button on its card to save a restore point. The history button goes back to it.",
+  },
+  {
+    t: "Move files both ways",
+    w: "~/AnyOS inside the machine is C:\\Users\\<you>\\AnyOS on Windows. Copy in either place and the other side catches up.",
+  },
+];
+
 const READING = [
   {
     title: "Linux Journey",
@@ -170,6 +195,7 @@ const READING = [
 
 export function Learn() {
   const catalog = useStore((s) => s.catalog);
+  const profiles = useStore((s) => s.profiles);
   const [goal, setGoal] = useState<string>("start");
 
   const active = GOALS.find((g) => g.id === goal) ?? GOALS[0];
@@ -232,6 +258,21 @@ export function Learn() {
       </div>
 
       <div className="section-label">
+        <Clock size={13} /> Your first hour
+      </div>
+      <div className="welcome-steps" style={{ marginTop: 0 }}>
+        {FIRST_HOUR.map((step, i) => (
+          <div className="welcome-step" key={step.t}>
+            <span className="num">{i + 1}</span>
+            <div>
+              <b>{step.t}</b>
+              <span>{step.w}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="section-label">
         <Terminal size={13} /> Ten commands that cover most days
       </div>
       <div className="card command-card">
@@ -268,6 +309,22 @@ export function Learn() {
           </a>
         ))}
       </div>
+
+      {profiles.length > 0 && (
+        <>
+          <div className="section-label">
+            <Boxes size={13} /> Starter kits, by project
+          </div>
+          <div className="glossary">
+            {profiles.map((p) => (
+              <div className="glossary-item" key={p.id}>
+                <div className="t">{p.name}</div>
+                <div className="w">{p.blurb}</div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
 
       <div className="learn-foot">
         <Check size={14} />

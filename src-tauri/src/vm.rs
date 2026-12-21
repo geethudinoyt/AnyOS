@@ -579,7 +579,8 @@ pub async fn create_vm(
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let disk = dir.join("disk.qcow2");
 
-    let qemu_img = qemu::find_qemu_img().ok_or("qemu-img not found")?;
+    let qemu_img = qemu::find_qemu_img()
+        .ok_or("qemu-img is missing. Open Settings and press Install QEMU, then try again.")?;
     let disk_s = disk.display().to_string();
 
     let cloud = req.source_kind == "cloud";
@@ -828,7 +829,9 @@ pub fn start_vm(
         return Ok(view(rec, &state));
     }
 
-    let qemu = qemu::find_qemu().ok_or("QEMU not found. Install QEMU or set ANYOS_QEMU.")?;
+    let qemu = qemu::find_qemu().ok_or(
+        "QEMU is missing. Open Settings and press Install QEMU, or set ANYOS_QEMU to a QEMU install.",
+    )?;
     let status = qemu::detect();
     // kernel-irqchip=on with WHPX keeps interrupts in the kernel instead of
     // bouncing every one through userspace; it is the single biggest win for a
