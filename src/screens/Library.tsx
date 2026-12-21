@@ -86,6 +86,11 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
   const accentFor = (vm: Vm) =>
     catalog.find((c) => c.id === vm.distro_id)?.accent ?? "#8a8a93";
 
+  // Desktop images, so a first machine boots into a GUI instead of a console.
+  const firstPicks = ["ubuntu-desktop-2404", "linux-mint-22", "zorin-17"]
+    .map((id) => catalog.find((d) => d.id === id))
+    .filter((d): d is NonNullable<typeof d> => !!d);
+
   if (vms.length === 0) {
     return (
       <div className="page fade-in">
@@ -131,6 +136,26 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
               <GraduationCap size={15} /> What is Linux?
             </button>
           </div>
+          {firstPicks.length > 0 && (
+            <div className="welcome-picks">
+              <span>Boots straight to a desktop:</span>
+              {firstPicks.map((d) => (
+                <button
+                  key={d.id}
+                  className="welcome-pick"
+                  onClick={() => navigate({ name: "distro", id: d.id })}
+                >
+                  <DistroOrb
+                    name={d.name}
+                    accent={d.accent}
+                    distroId={d.id}
+                    size={20}
+                  />
+                  {d.name}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     );
@@ -305,8 +330,7 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                       )
                     )}
 
-                    <div style={{ flex: 1 }} />
-
+                    <div className="vm-tools">
                     {!vm.running && (
                       <>
                         <button
@@ -386,12 +410,13 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                       <FolderOpen size={14} />
                     </button>
                     <button
-                      className="btn sm ghost"
-                      title="Delete"
+                      className="btn sm ghost danger-ghost"
+                      title="Delete this machine"
                       onClick={() => setConfirming(vm.id)}
                     >
-                      <Trash2 size={14} />
+                      <Trash2 size={13} />
                     </button>
+                    </div>
                   </>
                 )}
               </div>

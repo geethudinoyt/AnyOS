@@ -65,6 +65,9 @@ interface Store {
 }
 
 let toastId = 1;
+// One install at a time: a second caller (another banner, or Start) waits on
+// the same winget run instead of starting a competing one.
+let qemuInstall: Promise<void> | null = null;
 
 export const useStore = create<Store>((set, get) => ({
   vms: [],
@@ -124,23 +127,27 @@ export const useStore = create<Store>((set, get) => ({
   },
 
   installQemu: async () => {
-    if (get().installingQemu) return;
-    set({ installingQemu: true });
-    get().toast("Installing QEMU — Windows may ask for permission…", "info");
-    try {
-      const qemu = await api.installQemu();
-      set({ qemu });
-      get().toast(
-        qemu.whpx ? "QEMU is ready with hardware acceleration" : "QEMU is ready",
-        "success",
-      );
-    } catch (e) {
-      const msg = String(e);
-      get().toast(msg.length > 420 ? `${msg.slice(0, 420)}…` : msg, "error");
-      await get().refreshQemu();
-    } finally {
-      set({ installingQemu: false });
-    }
+    if (qemuInstall) return qemuInstall;
+    qemuInstall = (async () => {
+      set({ installingQemu: true });
+      get().toast("Installing QEMU — Windows may ask for permission…", "info");
+      try {
+        const qemu = await api.installQemu();
+        set({ qemu });
+        get().toast(
+          qemu.whpx ? "QEMU is ready with hardware acceleration" : "QEMU is ready",
+          "success",
+        );
+      } catch (e) {
+        const msg = String(e);
+        get().toast(msg.length > 420 ? `${msg.slice(0, 420)}…` : msg, "error");
+        await get().refreshQemu();
+      } finally {
+        set({ installingQemu: false });
+        qemuInstall = null;
+      }
+    })();
+    return qemuInstall;
   },
 
   refreshCatalog: async () => {
@@ -263,6 +270,12 @@ export const useStore = create<Store>((set, get) => ({
   startVm: async (id) => {
     set((s) => ({ busy: { ...s.busy, [id]: true } }));
     try {
+      // If QEMU is missing, set it up and carry on instead of failing the
+      // click; the install shows its own progress and errors.
+      if (get().qemu && !get().qemu!.found) {
+        await get().installQemu();
+        if (!get().qemu?.found) return;
+      }
       // Give the guest the shape of this screen, so a fullscreen desktop fills
       // it exactly instead of being letterboxed. CSS pixels, because that is
       // the size noVNC draws into.

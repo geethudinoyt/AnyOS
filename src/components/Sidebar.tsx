@@ -47,9 +47,9 @@ export function Sidebar({ onNew }: { onNew: () => void }) {
           <span className={`dot ${qemu?.found ? "ok" : "bad"}`} />
           {qemu?.found
             ? qemu.whpx
-              ? "QEMU ready · hardware acceleration"
-              : "QEMU ready · software only"
-            : "QEMU missing — install it"}
+              ? "QEMU ready"
+              : "QEMU ready · slow"
+            : "QEMU missing"}
         </button>
       </div>
     </aside>
