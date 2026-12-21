@@ -71,6 +71,7 @@ export interface AgentHealth {
 export interface HostCapacity {
   cpus: number;
   memory_mb: number;
+  disk_free_mb: number;
 }
 
 export interface AppEntry {

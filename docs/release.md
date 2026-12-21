@@ -96,7 +96,8 @@ whose `url` points at the good installer.
 - **Authenticode certificate.** Buy one (OV or EV), then either set
   `bundle.windows.certificateThumbprint` or a custom `signCommand` in
   `tauri.conf.json`. This is a purchase, not a code change.
-- **CI.** The release steps above are manual today. A workflow that runs
-  `cargo test`, `tsc`, `vite build` and the signed bundle on a tag is the next
-  step, and it is the only way the key stays out of a laptop.
+- **Repository secrets.** `.github/workflows/release.yml` now builds the signed
+  installers on a `v*` tag and opens a draft release, but it needs
+  `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` set in
+  the repository. The draft is published by hand after checking the installers.
 

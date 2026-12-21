@@ -131,6 +131,8 @@ pub fn raise_priority(_child: &std::process::Child) {}
 pub struct HostCapacity {
     pub cpus: u32,
     pub memory_mb: u64,
+    /// Free space on the drive that holds AnyOS's machine data.
+    pub disk_free_mb: u64,
 }
 
 #[cfg(target_os = "windows")]
@@ -169,13 +171,52 @@ fn total_memory_mb() -> u64 {
     8192
 }
 
+/// Free space, in megabytes, on the drive that holds `path`.
+#[cfg(target_os = "windows")]
+fn disk_free_mb(path: &Path) -> u64 {
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetDiskFreeSpaceExW(
+            directory: *const u16,
+            free_to_caller: *mut u64,
+            total: *mut u64,
+            total_free: *mut u64,
+        ) -> i32;
+    }
+    let wide: Vec<u16> = path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let (mut free, mut total, mut total_free) = (0u64, 0u64, 0u64);
+    let ok = unsafe {
+        GetDiskFreeSpaceExW(wide.as_ptr(), &mut free, &mut total, &mut total_free)
+    };
+    if ok == 0 {
+        0
+    } else {
+        free / (1024 * 1024)
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn disk_free_mb(_path: &Path) -> u64 {
+    0
+}
+
 #[tauri::command]
 pub fn host_capacity() -> HostCapacity {
+    // The data folder may not exist on a first run; ask about it anyway so the
+    // number reflects the drive the machines will actually live on.
+    let data_dir = crate::store::data_dir();
+    let _ = std::fs::create_dir_all(&data_dir);
     HostCapacity {
         cpus: std::thread::available_parallelism()
             .map(|n| n.get() as u32)
             .unwrap_or(4),
         memory_mb: total_memory_mb(),
+        disk_free_mb: disk_free_mb(&data_dir),
     }
 }
 
@@ -340,6 +381,7 @@ fn install_via_winget() -> Result<(), String> {
         "--id",
         "SoftwareFreedomConservancy.QEMU",
         "-e",
+        "--silent",
         "--accept-package-agreements",
         "--accept-source-agreements",
     ]);

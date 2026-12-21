@@ -312,10 +312,11 @@ Full measurements and the traps behind them: [`docs/spike.md`](docs/spike.md).
 - [x] Fullscreen desktop on open, screen-matched resolution, heavy-3D presets
 - [x] Self-healing guest agent and engine tuning for software rendering
 - [x] Signed update artifacts and an in-app updater
+- [x] CI for checks and signed releases
 - [ ] Native GL presenter (real 3D for CAD and Blender)
 - [ ] Custom Rust RFB decoder + WebGL renderer
 - [ ] Managed catalog for organisations
-- [ ] Authenticode certificate for the installer and CI for releases
+- [ ] Authenticode certificate for the installer
 
 ## License
 

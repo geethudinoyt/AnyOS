@@ -17,7 +17,7 @@ import {
 import { useStore } from "../lib/store";
 import { navigate } from "../lib/router";
 import { api } from "../lib/api";
-import type { Settings as AppSettings } from "../types";
+import type { HostCapacity, Settings as AppSettings } from "../types";
 
 export function Settings() {
   const qemu = useStore((s) => s.qemu);
@@ -30,6 +30,7 @@ export function Settings() {
   const vms = useStore((s) => s.vms);
 
   const [form, setForm] = useState<AppSettings | null>(settings);
+  const [cap, setCap] = useState<HostCapacity | null>(null);
   const [saving, setSaving] = useState(false);
   const [shareRoot, setShareRoot] = useState("");
   const [dataDir, setDataDir] = useState("");
@@ -73,6 +74,11 @@ export function Settings() {
     api.dataDir().then(setDataDir).catch(() => {});
     getVersion().then(setVersion).catch(() => {});
   }, []);
+
+  // Re-read after an install or re-scan so the numbers match the engine card.
+  useEffect(() => {
+    api.hostCapacity().then(setCap).catch(() => {});
+  }, [qemu]);
 
   const checkUpdates = async () => {
     setChecking(true);
@@ -365,6 +371,22 @@ export function Settings() {
                 <span>Rendering</span>
                 <b>virtio · software 3D</b>
               </div>
+              <div>
+                <span>This PC</span>
+                <b>
+                  {cap
+                    ? `${cap.cpus} vCPU · ${Math.round(cap.memory_mb / 1024)} GB RAM`
+                    : "—"}
+                </b>
+              </div>
+              <div>
+                <span>Free disk</span>
+                <b>
+                  {cap && cap.disk_free_mb > 0
+                    ? `${(cap.disk_free_mb / 1024).toFixed(0)} GB`
+                    : "—"}
+                </b>
+              </div>
             </div>
             <div className="path-line" title={qemu?.path ?? ""}>
               {qemu?.path ?? "QEMU not found"}
@@ -405,6 +427,17 @@ export function Settings() {
                 >
                   Open Windows features
                 </button>
+              </div>
+            )}
+
+            {cap && cap.disk_free_mb > 0 && cap.disk_free_mb < 15 * 1024 && (
+              <div
+                className="settings-note"
+                style={{ paddingBottom: 16, color: "var(--amber)" }}
+              >
+                Only {(cap.disk_free_mb / 1024).toFixed(0)} GB free on the drive that
+                holds machine data. Each machine needs 10–40 GB, so free up space before
+                downloading a distro.
               </div>
             )}
           </div>
