@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Download, Info, Loader2, X } from "lucide-react";
 import { TitleBar } from "./components/TitleBar";
 import { Sidebar } from "./components/Sidebar";
@@ -29,10 +29,20 @@ export default function App() {
   const dismissToast = useStore((s) => s.dismissToast);
   const [target, setTarget] = useState<{ distro: Distro; path: string } | null>(null);
   const route = useRoute();
+  const autoSetupTried = useRef(false);
 
   useEffect(() => {
     init();
   }, [init]);
+
+  // A fresh download has no QEMU: set it up on first launch instead of making
+  // someone find an installer. One attempt per run; if it fails, the banner
+  // keeps the manual button and the reason.
+  useEffect(() => {
+    if (!ready || !qemu || qemu.found || autoSetupTried.current) return;
+    autoSetupTried.current = true;
+    installQemu();
+  }, [ready, qemu, installQemu]);
 
   useEffect(() => {
     const tick = () => {
@@ -75,10 +85,13 @@ export default function App() {
                 >
                   <AlertTriangle size={17} style={{ color: "var(--amber)", flex: "none" }} />
                   <div style={{ flex: 1, fontSize: 13 }}>
-                    <strong style={{ fontWeight: 600 }}>QEMU is not installed.</strong>{" "}
+                    <strong style={{ fontWeight: 600 }}>
+                      {installingQemu ? "Setting up QEMU…" : "QEMU is not installed."}
+                    </strong>{" "}
                     <span style={{ color: "var(--text-2)" }}>
-                      AnyOS needs it to run machines. Install it once here and this PC is
-                      ready.
+                      {installingQemu
+                        ? "Downloading and installing it for you. Windows may ask for permission."
+                        : "AnyOS needs it to run machines. Install it once here and this PC is ready."}
                     </span>
                   </div>
                   <button className="btn sm" onClick={() => navigate({ name: "settings" })}>
