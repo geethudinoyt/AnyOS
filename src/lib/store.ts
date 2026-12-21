@@ -318,8 +318,18 @@ export const useStore = create<Store>((set, get) => ({
     set((s) => ({
       downloads: { ...s.downloads, [d.filename]: { downloaded: 0, total: 0 } },
     }));
-    const path = await api.prepareImage(d.url, d.filename, d.sha256);
-    return path;
+    try {
+      return await api.prepareImage(d.url, d.filename, d.sha256);
+    } catch (e) {
+      // A failed download must not leave the card stuck at "Create": forget
+      // the progress so the next click starts clean and says "Get".
+      set((s) => {
+        const downloads = { ...s.downloads };
+        delete downloads[d.filename];
+        return { downloads };
+      });
+      throw e;
+    }
   },
 }));
 

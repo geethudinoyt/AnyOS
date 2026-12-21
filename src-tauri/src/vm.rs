@@ -1374,18 +1374,30 @@ echo "ANYOS_DESKTOP_DONE"
 "#
         );
 
-        let ok = ssh_script(port, &user, &script, |line| {
-            let message = if line.starts_with("Unpacking") || line.starts_with("Setting up") {
-                line.chars().take(90).collect::<String>()
-            } else if line.contains("apt-get update") || line == "preparing" {
-                "Updating package lists…".into()
-            } else if line == "installing" {
-                "Downloading the desktop…".into()
-            } else {
-                return;
-            };
-            emit_provision(&app, &id, "running", &message);
-        });
+        let mut ok = false;
+        for attempt in 0..10 {
+            ok = ssh_script(port, &user, &script, |line| {
+                let message = if line.starts_with("Unpacking") || line.starts_with("Setting up") {
+                    line.chars().take(90).collect::<String>()
+                } else if line.contains("apt-get update") || line == "preparing" {
+                    "Updating package lists…".into()
+                } else if line == "installing" {
+                    "Downloading the desktop…".into()
+                } else {
+                    return;
+                };
+                emit_provision(&app, &id, "running", &message);
+            });
+            if ok {
+                break;
+            }
+            // Right after boot sshd accepts the TCP port before it accepts
+            // the key (cloud-init restarts it), so one attempt is not enough.
+            if attempt == 0 {
+                emit_provision(&app, &id, "running", "Waiting for the machine to settle…");
+            }
+            std::thread::sleep(std::time::Duration::from_secs(6));
+        }
 
         if ok {
             emit_provision(

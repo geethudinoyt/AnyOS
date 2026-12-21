@@ -186,12 +186,124 @@ pub async fn prepare_image(
     if !sha256.is_empty() {
         let actual = sha256_file(&path).map_err(|e| e.to_string())?;
         if !actual.eq_ignore_ascii_case(&sha256) {
-            let _ = std::fs::remove_file(&path);
-            return Err(format!("checksum mismatch: expected {sha256}, got {actual}"));
+            // "current"/"latest" URLs change whenever the vendor rebuilds an
+            // image, so a pinned hash goes stale and a perfectly good download
+            // would be deleted forever. Ask the vendor for its own checksum
+            // before rejecting the file: same host, same trust, current data.
+            let vendor = vendor_checksum(&url, &filename).await;
+            if !vendor
+                .as_deref()
+                .is_some_and(|v| v.eq_ignore_ascii_case(&actual))
+            {
+                let _ = std::fs::remove_file(&path);
+                return Err(format!(
+                    "checksum mismatch: expected {sha256}, got {actual}. The image was removed; try again or add the distro from a different URL."
+                ));
+            }
         }
     }
 
     Ok(path.display().to_string())
+}
+
+/// The vendor's published SHA-256 for `filename`, if one can be found next to
+/// the download URL. Handles the common `SHA256SUMS`-style files (Ubuntu,
+/// Debian, Rocky, Alma, …) without a per-distro table.
+async fn vendor_checksum(url: &str, filename: &str) -> Option<String> {
+    let base = url.rsplit_once('/')?.0;
+    // The vendor's checksum file lists the name from the URL, which is often
+    // not the name AnyOS stores the image under.
+    let remote = url_file_name(url);
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(20))
+        .build()
+        .ok()?;
+    for name in [
+        "SHA256SUMS",
+        "SHA256SUMS.txt",
+        "sha256sums.txt",
+        "SHA256SUM",
+        "CHECKSUM",
+        "CHECKSUM.sha256",
+        "checksums.txt",
+    ] {
+        let Ok(resp) = client.get(format!("{base}/{name}")).send().await else {
+            continue;
+        };
+        if !resp.status().is_success() {
+            continue;
+        }
+        let Ok(text) = resp.text().await else {
+            continue;
+        };
+        if let Some(hash) =
+            checksum_from_sums(&text, remote).or_else(|| checksum_from_sums(&text, filename))
+        {
+            return Some(hash);
+        }
+    }
+    None
+}
+
+/// The file name at the end of a URL, without a query or fragment.
+fn url_file_name(url: &str) -> &str {
+    url.rsplit('/')
+        .next()
+        .unwrap_or(url)
+        .split(['?', '#'])
+        .next()
+        .unwrap_or("")
+}
+
+/// Pull `filename`'s hash out of a SHA256SUMS-style file.
+fn checksum_from_sums(text: &str, filename: &str) -> Option<String> {
+    for line in text.lines() {
+        // "<hex>  <file>" or "<hex> *<file>", sometimes prefixed with a path.
+        let mut parts = line.split_whitespace();
+        let (Some(hash), Some(file)) = (parts.next(), parts.next()) else {
+            continue;
+        };
+        let file = file.trim_start_matches('*');
+        let matches = file == filename || file.ends_with(&format!("/{filename}"));
+        if matches && hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Some(hash.to_string());
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::checksum_from_sums;
+
+    const SUM: &str = "8b30889c4dd7210ebb9a875fb57ea0a678064afcbeea2c73fc921352dacf8757 *noble-server-cloudimg-amd64.img\n\
+                       aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  other.iso";
+
+    #[test]
+    fn finds_the_matching_file() {
+        assert_eq!(
+            checksum_from_sums(SUM, "noble-server-cloudimg-amd64.img").as_deref(),
+            Some("8b30889c4dd7210ebb9a875fb57ea0a678064afcbeea2c73fc921352dacf8757")
+        );
+    }
+
+    #[test]
+    fn does_not_match_a_similar_name() {
+        assert_eq!(checksum_from_sums(SUM, "noble-server-cloudimg-arm64.img"), None);
+    }
+
+    #[test]
+    fn rejects_a_non_hash_token() {
+        assert_eq!(checksum_from_sums("not-a-hash  file.img", "file.img"), None);
+    }
+
+    #[test]
+    fn reads_the_file_name_out_of_a_url() {
+        assert_eq!(
+            super::url_file_name("https://example.org/a/b/image.img?token=1"),
+            "image.img"
+        );
+    }
 }
 
 fn sha256_file(path: &std::path::Path) -> anyhow::Result<String> {
