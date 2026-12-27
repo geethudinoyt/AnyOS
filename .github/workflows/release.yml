@@ -38,8 +38,12 @@ jobs:
         run: |
           sudo apt-get update
           # libguestfs' supermin appliance needs a kernel in /boot, which the
-          # hosted runner image does not always ship.
+          # hosted runner image does not always ship, and Ubuntu 24.04 ships
+          # its kernels as root-only 0600 files that non-root supermin cannot
+          # read.
           sudo apt-get install -y qemu-utils libguestfs-tools linux-image-generic curl
+          sudo chmod 0644 /boot/vmlinuz-*
+          ls -l /boot/vmlinuz-*
       - name: Build AnyOS Workbench
         env:
           VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.3.0' }}
