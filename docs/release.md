@@ -188,6 +188,10 @@ HEAD requests return matching sizes. The final image was booted through the debu
 7.8 GiB RAM / 2 GB swap, HDA audio, Podman + podman-compose + pkg-config present, and both
 `podman run hello-world` and `podman-compose -f compose.yaml up` succeeded out of the box.
 
+## v0.4.1 storage safety net
+
+v0.4.1 adds a background storage watcher for running machines. When guest free space drops below 2 GB or 6%, AnyOS computes a task-aware extension (active Packs/Apps/starter kit/desktop tasks are named; task size + 2 GB headroom, min 8 GB, default 10 GB, even GB, max 512 GB; the host drive must keep 4 GB free), shows a persistent in-app alert with Extend / Not now, and on approval grows the disk live via QEMU `block_resize disk0` plus online `growpart`/`resize2fs` (or XFS/btrfs/LVM) over SSH. Stopped machines grow via `qemu-img` and finish on next boot. Settings has an opt-in `auto_extend_storage` switch (default off). Verified in `docs/PLAN.md` section "Storage safety net (v0.4.1)".
+
 ## Published v0.3.1 release
 
 Tag `v0.3.1` was built and published by the Release workflow on 2026-12-27

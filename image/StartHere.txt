@@ -23,6 +23,9 @@ http://127.0.0.1:<port> in a Windows browser.
 Make restore points or a full backup: click the Backups button on the
 machine card in AnyOS.
 Tune memory, processors and disk: click the sliders button on the card.
+If Linux storage gets low, AnyOS checks this PC's free space and offers to
+extend the VM disk while the current task keeps running, naming the task and
+the space it needs. You can also enable automatic extension in Settings.
 GPU/CUDA work runs on the Windows GPU from the AnyOS "GPU & CUDA" page.
 
 Software updates: open Terminal and run: sudo apt update && sudo apt upgrade

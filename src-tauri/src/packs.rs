@@ -456,8 +456,15 @@ pub fn install_pack(
     };
     let ssh_port = rec.ssh_port;
     let pack_name = pack.name.to_string();
+    let pack_disk_mb = u64::from(pack.disk_mb);
+    let task_vm_id = id.clone();
 
     std::thread::spawn(move || {
+        let _task = crate::storage::begin_task(
+            &task_vm_id,
+            format!("Installing {pack_name}"),
+            Some(pack_disk_mb),
+        );
         let mut ok = false;
         let finished = vm::ssh_script(ssh_port, &user, &script, |line| {
             let done = line.contains("ANYOS_PACK_DONE");
@@ -502,8 +509,10 @@ pub fn uninstall_pack(
     let user = rec.user();
     let ssh_port = rec.ssh_port;
     let pack_name = pack.name.to_string();
+    let task_vm_id = id.clone();
 
     std::thread::spawn(move || {
+        let _task = crate::storage::begin_task(&task_vm_id, format!("Removing {pack_name}"), None);
         let Some(installed) = installed_pack_ids(ssh_port, &user) else {
             send_failure(
                 &on_event,

@@ -178,8 +178,23 @@ fn client() -> reqwest::Client {
 }
 
 pub async fn health(port: u16, token: &str) -> Option<AgentHealth> {
+    health_with(&client(), port, token).await
+}
+
+/// Short-timeout health probe for the background storage watcher, so one
+/// booting or unresponsive machine cannot stall checks for the others.
+pub async fn health_quick(port: u16, token: &str) -> Option<AgentHealth> {
+    let quick = reqwest::Client::builder()
+        .connect_timeout(Duration::from_millis(1500))
+        .timeout(Duration::from_secs(4))
+        .build()
+        .ok()?;
+    health_with(&quick, port, token).await
+}
+
+async fn health_with(client: &reqwest::Client, port: u16, token: &str) -> Option<AgentHealth> {
     let url = format!("http://127.0.0.1:{port}/health");
-    let res = client()
+    let res = client
         .get(url)
         .bearer_auth(token)
         .send()

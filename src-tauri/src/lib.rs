@@ -12,6 +12,7 @@ mod qemu;
 mod safety;
 mod seed;
 mod settings;
+mod storage;
 mod store;
 mod terminal;
 mod vm;
@@ -94,6 +95,7 @@ pub fn run() {
             }
             store::migrate_legacy_location();
             let _ = store::ensure_dirs();
+            storage::spawn_watcher(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -105,6 +107,8 @@ pub fn run() {
             bootstrap::bootstrap_install_update,
             doctor::doctor_check,
             doctor::doctor_repair,
+            storage::storage_report,
+            storage::snooze_storage_alert,
             gpu::gpu_status,
             gpu::gpu_install_runtime,
             gpu::gpu_test,
@@ -145,6 +149,7 @@ pub fn run() {
             vm::vm_status,
             vm::provision_desktop,
             vm::update_vm_resources,
+            vm::extend_vm_storage,
             vm::add_port_forward,
             vm::remove_port_forward,
             vm::sync_share,

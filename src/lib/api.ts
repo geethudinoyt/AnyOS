@@ -22,6 +22,8 @@ import type {
   ResetReport,
   RestorePoint,
   RestorePointInfo,
+  StorageExtendResult,
+  StorageReport,
   Settings,
   UpdateCheck,
   Vm,
@@ -87,6 +89,11 @@ export const api = {
     invoke<Vm>("update_vm_resources", { id, memoryMb, cpus, diskGb }),
   syncShare: (id: string, direction: "pull" | "push") =>
     invoke<number>("sync_share", { id, direction }),
+  storageReport: (id: string) => invoke<StorageReport>("storage_report", { id }),
+  extendVmStorage: (id: string, extraGb: number | null) =>
+    invoke<StorageExtendResult>("extend_vm_storage", { id, extraGb }),
+  snoozeStorageAlert: (vmId: string, minutes?: number) =>
+    invoke<void>("snooze_storage_alert", { vmId, minutes: minutes ?? null }),
   addPortForward: (id: string, guestPort: number, hostPort: number | undefined, protocol: string) =>
     invoke<Vm>("add_port_forward", { id, guestPort, hostPort: hostPort ?? null, protocol }),
   removePortForward: (id: string, hostPort: number, protocol: string) =>

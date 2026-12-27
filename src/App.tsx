@@ -13,6 +13,7 @@ import { Settings } from "./screens/Settings";
 import { CreateModal } from "./screens/CreateModal";
 import { Display } from "./screens/Display";
 import { TerminalScreen } from "./screens/Terminal";
+import { StorageAlertModal } from "./components/StorageAlertModal";
 import { SetupScreen } from "./screens/SetupScreen";
 import { useStore } from "./lib/store";
 import { api } from "./lib/api";
@@ -140,6 +141,7 @@ export default function App() {
 
       {displayVm && <Display id={displayVm} />}
       {terminalVm && <TerminalScreen id={terminalVm} />}
+      <StorageAlertModal />
 
       <div className="toast-wrap" role="region" aria-label="Notifications" aria-live="polite">
         {toasts.map((t) => (

@@ -10,6 +10,8 @@ import type {
   QemuStatus,
   Settings,
   SetupEvent,
+  StorageExtendResult,
+  StorageReport,
   Vm,
 } from "../types";
 
@@ -49,6 +51,7 @@ interface Store {
   toasts: Toast[];
   busy: Record<string, boolean>;
   provision: Record<string, { status: "running" | "done" | "failed"; message: string }>;
+  storageAlerts: StorageReport[];
 
   init: () => Promise<void>;
   refreshQemu: () => Promise<void>;
@@ -72,6 +75,8 @@ interface Store {
   stopVm: (id: string) => Promise<void>;
   suspendVm: (id: string) => Promise<void>;
   deleteVm: (id: string) => Promise<void>;
+  extendStorage: (id: string, extraGb: number) => Promise<StorageExtendResult | null>;
+  snoozeStorageAlert: (id: string, minutes?: number) => Promise<void>;
   prepare: (d: Distro) => Promise<string>;
 }
 
@@ -102,6 +107,7 @@ export const useStore = create<Store>((set, get) => ({
   toasts: [],
   busy: {},
   provision: {},
+  storageAlerts: [],
 
   init: async () => {
     // Listen before reading state so a setup event emitted immediately after
@@ -139,6 +145,30 @@ export const useStore = create<Store>((set, get) => ({
         if (status === "failed") get().toast(message || "Desktop install failed", "error");
       },
     );
+
+    // Storage alerts are persistent until approved or snoozed, so they are
+    // queued here and shown on top of whatever screen (or desktop) is open.
+    await listen<StorageReport>("anyos://storage-alert", (e) => {
+      const report = e.payload;
+      set((s) => ({
+        storageAlerts: [
+          ...s.storageAlerts.filter((a) => a.vm_id !== report.vm_id),
+          report,
+        ],
+      }));
+    });
+    await listen<StorageExtendResult>("anyos://storage-extended", (e) => {
+      const result = e.payload;
+      set((s) => ({
+        storageAlerts: s.storageAlerts.filter((a) => a.vm_id !== result.vm_id),
+      }));
+      get().toast(result.message, result.requires_restart ? "info" : "success");
+      void get().refreshVms();
+      void get().refreshHealth();
+    });
+    await listen<{ vm_id: string; message: string }>("anyos://storage-error", (e) => {
+      get().toast(e.payload.message, "error");
+    });
 
     const [qemu, bootstrap, catalog, vms, settings, profiles] = await Promise.all([
       api.qemuStatus().catch(() => null),
@@ -301,7 +331,12 @@ export const useStore = create<Store>((set, get) => ({
 
   refreshVms: async () => {
     const vms = await api.listVms().catch(() => get().vms);
-    set({ vms });
+    set((s) => ({
+      vms,
+      storageAlerts: s.storageAlerts.filter((a) =>
+        vms.some((v) => v.id === a.vm_id && v.running),
+      ),
+    }));
   },
 
   suspendVm: async (id) => {
@@ -397,6 +432,25 @@ export const useStore = create<Store>((set, get) => ({
     } catch (e) {
       get().toast(String(e), "error");
     }
+  },
+
+  extendStorage: async (id, extraGb) => {
+    try {
+      const res = await api.extendVmStorage(id, extraGb);
+      set((s) => ({ storageAlerts: s.storageAlerts.filter((a) => a.vm_id !== id) }));
+      get().toast(res.message, res.requires_restart ? "info" : "success");
+      await get().refreshVms();
+      await get().refreshHealth();
+      return res;
+    } catch (e) {
+      get().toast(String(e), "error");
+      return null;
+    }
+  },
+
+  snoozeStorageAlert: async (id, minutes = 15) => {
+    set((s) => ({ storageAlerts: s.storageAlerts.filter((a) => a.vm_id !== id) }));
+    await api.snoozeStorageAlert(id, minutes).catch(() => {});
   },
 
   prepare: async (d) => {

@@ -10,11 +10,11 @@
 # Requires: qemu-system-x86, qemu-utils, cloud-image-utils, openssh-client,
 #           curl, sha512sum, tar, ssh-keygen, python3
 # Run from the repository root:
-#   VERSION=0.4.0 bash scripts/build-workbench.sh
+#   VERSION=0.4.1 bash scripts/build-workbench.sh
 # Output: dist/content-src/anyos-workbench-${VERSION}.qcow2 (under GitHub's 2 GiB limit)
 set -euo pipefail
 
-VERSION="${VERSION:-0.4.0}"
+VERSION="${VERSION:-0.4.1}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK="${WORK:-$ROOT/dist/workbench-build}"
 OUT="${OUT:-$ROOT/dist/content-src/anyos-workbench-${VERSION}.qcow2}"

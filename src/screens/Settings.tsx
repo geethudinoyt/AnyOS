@@ -301,6 +301,24 @@ export function Settings() {
             </div>
             <div className="settings-row">
               <div className="settings-label">
+                <div className="k">Automatic storage extension</div>
+                <div className="s">
+                  When a running machine gets low on disk, extend its virtual disk and Linux
+                  filesystem automatically if this PC has enough free space. Off by default:
+                  AnyOS first asks with a notification naming the current task and the space it
+                  needs. When off, approval is required before anything is resized.
+                </div>
+              </div>
+              <input
+                className="settings-check"
+                aria-label="Extend machine storage automatically when low"
+                type="checkbox"
+                checked={form.auto_extend_storage}
+                onChange={(e) => set("auto_extend_storage", e.target.checked)}
+              />
+            </div>
+            <div className="settings-row">
+              <div className="settings-label">
                 <div className="k">Fullscreen</div>
                 <div className="s">
                   Entering a desktop takes the whole screen. Press Ctrl+Alt+Shift+Q (or use the
@@ -495,7 +513,7 @@ export function Settings() {
           <div className="card settings-card">
             <div className="settings-row">
               <div className="settings-label">
-                <div className="k">AnyOS {version || "0.4.0"}</div>
+                <div className="k">AnyOS {version || "0.4.1"}</div>
                 <div className="s">{note}</div>
                 {updatePct !== null && (
                   <div
@@ -532,7 +550,7 @@ export function Settings() {
             <button className="btn primary" onClick={save} disabled={!dirty || saving}>
               <Save size={15} /> {saving ? "Saving…" : dirty ? "Save changes" : "Saved"}
             </button>
-            <span className="version">AnyOS {version || "0.4.0"}</span>
+            <span className="version">AnyOS {version || "0.4.1"}</span>
           </div>
 
           <SelfCare />

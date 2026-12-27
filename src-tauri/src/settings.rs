@@ -26,6 +26,11 @@ pub struct Settings {
     /// with values sized for the PC.
     #[serde(default)]
     pub defaults_version: u32,
+    /// Extend a running machine's disk automatically when it runs low and
+    /// this PC has room, instead of asking first. Off by default: the default
+    /// is a notification the person approves.
+    #[serde(default)]
+    pub auto_extend_storage: bool,
 }
 
 fn default_fullscreen() -> bool {
@@ -45,6 +50,7 @@ impl Default for Settings {
             fullscreen_on_open: true,
             use_gl_presenter: false,
             defaults_version: 1,
+            auto_extend_storage: false,
         }
     }
 }

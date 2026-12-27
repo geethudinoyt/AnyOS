@@ -179,8 +179,12 @@ pub fn install_app(id: String, app_id: String, on_event: Channel<AppEvent>) -> R
         .ok_or("Unknown app")?;
     let user = rec.user();
     let ssh_port = rec.ssh_port;
+    let task_vm_id = rec.id.clone();
+    let task_name = entry.name.clone();
 
     std::thread::spawn(move || {
+        let _task =
+            crate::storage::begin_task(&task_vm_id, format!("Installing {task_name}"), None);
         let manager = detect_manager(ssh_port, &user);
         let Some(packages) = packages_for(&entry, manager) else {
             let _ = on_event.send(AppEvent {

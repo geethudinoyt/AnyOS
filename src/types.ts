@@ -272,6 +272,39 @@ export interface Settings {
   fullscreen_on_open: boolean;
   use_gl_presenter: boolean;
   defaults_version: number;
+  auto_extend_storage: boolean;
+}
+
+export interface StorageReport {
+  vm_id: string;
+  vm_name: string;
+  running: boolean;
+  disk_gb: number;
+  total_mb: number;
+  free_mb: number;
+  used_mb: number;
+  host_free_mb: number;
+  low: boolean;
+  critical: boolean;
+  task_label: string | null;
+  task_disk_mb: number | null;
+  extra_gb: number;
+  new_disk_gb: number;
+  host_free_needed_mb: number;
+  host_can_extend: boolean;
+}
+
+export interface StorageExtendResult {
+  vm_id: string;
+  vm_name: string;
+  extra_gb: number;
+  old_disk_gb: number;
+  new_disk_gb: number;
+  applied_live: boolean;
+  requires_restart: boolean;
+  guest_free_mb: number | null;
+  guest_total_mb: number | null;
+  message: string;
 }
 
 export interface CreateVmRequest {

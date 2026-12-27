@@ -1,7 +1,7 @@
 # Packages the downloadable content packs and writes the setup manifest.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\build-content.ps1 `
-#       -Version 0.4.0 -EngineDir "C:\Program Files\qemu" `
+#       -Version 0.4.1 -EngineDir "C:\Program Files\qemu" `
 #       -WorkbenchImage "D:\images\anyos-workbench.qcow2"
 #
 # Outputs into dist\content by default:

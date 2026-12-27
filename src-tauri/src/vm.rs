@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 use tauri::State;
 
 /// Every machine gets an Intel HDA controller and duplex codec. HDA is driven
@@ -101,23 +102,46 @@ echo ANYOS_SWAP_OK
 const DISK_GROW_SCRIPT: &str = r#"set -e
 PATH="$PATH:/usr/sbin:/sbin"
 src=$(findmnt -n -o SOURCE / 2>/dev/null || true)
-if command -v growpart >/dev/null 2>&1 && echo "$src" | grep -qE '^/dev/(vd|sd)[a-z]+[0-9]+$'; then
-  disk=$(echo "$src" | sed -E 's/[0-9]+$//')
+fstype=$(findmnt -n -o FSTYPE / 2>/dev/null || true)
+if command -v growpart >/dev/null 2>&1 && echo "$src" | grep -qE '^/dev/(vd|sd)[a-z]+[0-9]+$|^/dev/nvme[0-9]+n[0-9]+p[0-9]+$'; then
+  case "$src" in
+    /dev/nvme*) disk=$(echo "$src" | sed -E 's/p[0-9]+$//') ;;
+    *) disk=$(echo "$src" | sed -E 's/[0-9]+$//') ;;
+  esac
   part=$(echo "$src" | grep -oE '[0-9]+$')
   sudo -n growpart "$disk" "$part" >/dev/null 2>&1 || true
 fi
-if command -v resize2fs >/dev/null 2>&1; then
-  sudo -n resize2fs "$src" >/dev/null 2>&1 || true
-elif command -v xfs_growfs >/dev/null 2>&1; then
-  sudo -n xfs_growfs / >/dev/null 2>&1 || true
-fi
+# LVM roots: make the backing PV(s) use the new space and grow the LV + filesystem.
 if command -v pvresize >/dev/null 2>&1 && command -v lvextend >/dev/null 2>&1 && echo "$src" | grep -q '/dev/mapper/'; then
   for pv in $(sudo -n pvs --noheadings -o pv_name 2>/dev/null); do sudo -n pvresize "$pv" >/dev/null 2>&1 || true; done
   sudo -n lvextend -r -l +100%FREE "$src" >/dev/null 2>&1 || true
 fi
+case "$fstype" in
+  ext2|ext3|ext4)
+    if command -v resize2fs >/dev/null 2>&1; then sudo -n resize2fs "$src" >/dev/null 2>&1 || true; fi
+    ;;
+  xfs)
+    if command -v xfs_growfs >/dev/null 2>&1; then sudo -n xfs_growfs / >/dev/null 2>&1 || true; fi
+    ;;
+  btrfs)
+    if command -v btrfs >/dev/null 2>&1; then sudo -n btrfs filesystem resize max / >/dev/null 2>&1 || true; fi
+    ;;
+esac
 df -h / | tail -1
+df -Pk / | awk 'NR==2 {print "ANYOS_DISK_KB=" $2 " " $3 " " $4}'
 echo ANYOS_DISK_OK
 "#;
+
+/// The system disk is attached with an explicit QEMU block id so a running
+/// machine's virtual disk can be grown live through the monitor with
+/// `block_resize disk0 <size>`.
+const QEMU_DISK_DEVICE: &str = "virtio-blk-pci,drive=disk0";
+
+fn disk_drive_option(disk_opt: &str) -> String {
+    format!(
+        "if=none,id=disk0,file={disk_opt},format=qcow2,cache=writeback,discard=unmap,detect-zeroes=unmap"
+    )
+}
 
 fn wants_apt_helpers(rec: &store::VmRecord) -> bool {
     let hay = format!("{} {}", rec.distro_id, rec.distro_name).to_lowercase();
@@ -689,9 +713,28 @@ mod tests {
         for needle in ["swapon", "/swapfile", "ANYOS_SWAP_OK"] {
             assert!(SWAP_SETUP_SCRIPT.contains(needle));
         }
-        for needle in ["growpart", "resize2fs", "ANYOS_DISK_OK"] {
-            assert!(DISK_GROW_SCRIPT.contains(needle));
+        for needle in [
+            "growpart",
+            "resize2fs",
+            "xfs_growfs",
+            "btrfs filesystem resize max",
+            "ANYOS_DISK_KB=",
+            "ANYOS_DISK_OK",
+        ] {
+            assert!(DISK_GROW_SCRIPT.contains(needle), "missing {needle}");
         }
+    }
+
+    #[test]
+    fn live_disk_uses_an_explicit_qemu_block_id() {
+        let drive = disk_drive_option("C:/AnyOS/disk.qcow2");
+        assert!(drive.contains("if=none,id=disk0,file=C:/AnyOS/disk.qcow2"));
+        assert!(QEMU_DISK_DEVICE.contains("virtio-blk-pci,drive=disk0"));
+        assert!(!hmp_reply_failed("block_resize disk0 80G"));
+        assert!(hmp_reply_failed(
+            "Could not resize device: Invalid parameter"
+        ));
+        assert!(hmp_reply_failed("error: device not found"));
     }
 
     #[test]
@@ -1403,10 +1446,9 @@ pub fn start_vm(
             // discard/detect-zeroes let the guest's fstrim and a package build's
             // temporary files reclaim space immediately instead of growing the
             // image forever; writeback batches the small writes a compile makes.
-            &format!(
-                "file={},if=virtio,format=qcow2,cache=writeback,discard=unmap,detect-zeroes=unmap",
-                disk_opt
-            ),
+            &disk_drive_option(&disk_opt),
+            "-device",
+            QEMU_DISK_DEVICE,
             "-netdev",
             &netdev_opt,
             "-device",
@@ -1918,6 +1960,7 @@ pub fn sync_share(id: String, direction: String) -> Result<usize, String> {
 /// the shared folder. Runs in the background; progress goes to the UI over the
 /// same event channel as the desktop install.
 fn run_profile(app: &tauri::AppHandle, id: &str, port: u16, user: &str, profile: &str) {
+    let _task = crate::storage::begin_task(id, "Installing the starter kit", None);
     emit_provision(app, id, "running", "Waiting for the machine…");
 
     let mut reachable = false;
@@ -2047,6 +2090,236 @@ pub(crate) fn ssh_script(
         }
     }
     child.wait().map(|s| s.success()).unwrap_or(false)
+}
+
+/// Result of growing a machine's virtual disk, shown by the storage alert and
+/// the storage toast.
+#[derive(Serialize, Clone, Debug)]
+pub struct StorageExtendResult {
+    pub vm_id: String,
+    pub vm_name: String,
+    pub extra_gb: u32,
+    pub old_disk_gb: u32,
+    pub new_disk_gb: u32,
+    pub applied_live: bool,
+    pub requires_restart: bool,
+    pub guest_free_mb: Option<u64>,
+    pub guest_total_mb: Option<u64>,
+    pub message: String,
+}
+
+fn extend_slots() -> &'static Mutex<std::collections::HashSet<String>> {
+    static SLOTS: OnceLock<Mutex<std::collections::HashSet<String>>> = OnceLock::new();
+    SLOTS.get_or_init(Default::default)
+}
+
+struct ExtendSlot(String);
+
+impl Drop for ExtendSlot {
+    fn drop(&mut self) {
+        if let Ok(mut slots) = extend_slots().lock() {
+            slots.remove(&self.0);
+        }
+    }
+}
+
+/// HMP echoes the typed command, so look for QEMU's error wording only.
+fn hmp_reply_failed(reply: &str) -> bool {
+    let lower = reply.to_ascii_lowercase();
+    [
+        "could not",
+        "error",
+        "invalid",
+        "no such",
+        "not found",
+        "not supported",
+        "failed",
+        "unable",
+        "permission denied",
+    ]
+    .iter()
+    .any(|needle| lower.contains(needle))
+}
+
+fn grow_guest_disk_live(ssh_port: u16, user: &str) -> (bool, Option<u64>, Option<u64>) {
+    let mut total_mb = None;
+    let mut free_mb = None;
+    for _ in 0..6 {
+        let mut done = false;
+        let finished = ssh_script(ssh_port, user, DISK_GROW_SCRIPT, |line| {
+            if let Some(rest) = line.strip_prefix("ANYOS_DISK_KB=") {
+                let nums: Vec<u64> = rest
+                    .split_whitespace()
+                    .filter_map(|n| n.parse::<u64>().ok())
+                    .collect();
+                if nums.len() >= 3 {
+                    total_mb = Some(nums[0] / 1024);
+                    free_mb = Some(nums[2] / 1024);
+                }
+            }
+            if line.contains("ANYOS_DISK_OK") {
+                done = true;
+            }
+        });
+        if finished && done {
+            return (true, total_mb, free_mb);
+        }
+        std::thread::sleep(std::time::Duration::from_secs(2));
+    }
+    (false, total_mb, free_mb)
+}
+
+pub(crate) fn extend_vm_storage_inner(
+    id: &str,
+    extra_gb: Option<u32>,
+) -> Result<StorageExtendResult, String> {
+    if !extend_slots()
+        .lock()
+        .map(|mut s| s.insert(id.to_string()))
+        .unwrap_or(false)
+    {
+        return Err("A storage extension is already running for this machine.".into());
+    }
+    let _slot = ExtendSlot(id.to_string());
+    let mut rec = store::load(id).map_err(|e| e.to_string())?;
+    let extra = extra_gb.unwrap_or(10);
+    if extra == 0 || extra > 128 {
+        return Err("Choose a storage extension between 1 GB and 128 GB.".into());
+    }
+    let old_disk_gb = rec.disk_gb;
+    let new_disk_gb = old_disk_gb
+        .checked_add(extra)
+        .ok_or("The disk size is too large.")?;
+    if new_disk_gb > crate::storage::MAX_DISK_GB {
+        return Err(format!(
+            "This machine already has {old_disk_gb} GB. The maximum virtual disk size is {} GB; free up space inside Linux instead.",
+            crate::storage::MAX_DISK_GB
+        ));
+    }
+    let host_free_mb = qemu::disk_free_mb(&store::data_dir());
+    let host_need_mb = crate::storage::host_space_needed_mb(extra);
+    if host_free_mb < host_need_mb {
+        return Err(format!(
+            "This PC has only {:.1} GB free on the drive that holds Linux machines. Extending by {extra} GB needs about {:.1} GB free so Windows keeps 4 GB of headroom. Free up space on this PC, then try again.",
+            host_free_mb as f64 / 1024.0,
+            host_need_mb as f64 / 1024.0
+        ));
+    }
+
+    let running = record_alive(&rec);
+    if !running {
+        let qemu_img = qemu::find_qemu_img()
+            .ok_or("The AnyOS engine is not ready. Finish the Getting AnyOS Ready setup first.")?;
+        let disk = store::vm_dir(id).join("disk.qcow2");
+        let out = qemu::hidden_command(&qemu_img)
+            .args([
+                "resize",
+                &disk.display().to_string(),
+                &format!("{new_disk_gb}G"),
+            ])
+            .output()
+            .map_err(|e| e.to_string())?;
+        if !out.status.success() {
+            return Err(format!(
+                "Could not grow the disk: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
+        }
+        rec.disk_gb = new_disk_gb;
+        rec.disk_grow_pending = true;
+        store::save(&rec).map_err(|e| e.to_string())?;
+        crate::storage::note_extended(id, 30);
+        return Ok(StorageExtendResult {
+            vm_id: id.to_string(),
+            vm_name: rec.name.clone(),
+            extra_gb: extra,
+            old_disk_gb,
+            new_disk_gb,
+            applied_live: false,
+            requires_restart: false,
+            guest_free_mb: None,
+            guest_total_mb: None,
+            message: format!(
+                "Disk grown from {old_disk_gb} GB to {new_disk_gb} GB. Linux will expand its filesystem the next time the machine starts."
+            ),
+        });
+    }
+
+    // Live growth: QEMU resizes the disk image and tells the guest's virtio
+    // block device about the new capacity; then the guest grows its partition
+    // and filesystem online through SSH (no reboot).
+    let reply = hmp_read(
+        rec.monitor_port,
+        &format!("block_resize disk0 {new_disk_gb}G"),
+    );
+    if hmp_reply_failed(&reply) {
+        return Err(
+            "The running machine could not resize its disk. Stop the machine and use Tune to grow it (if it has restore points, delete them first).".into(),
+        );
+    }
+    if rec.suspended {
+        rec.disk_gb = new_disk_gb;
+        rec.disk_grow_pending = true;
+        store::save(&rec).map_err(|e| e.to_string())?;
+        crate::storage::note_extended(id, 900);
+        return Ok(StorageExtendResult {
+            vm_id: id.to_string(),
+            vm_name: rec.name.clone(),
+            extra_gb: extra,
+            old_disk_gb,
+            new_disk_gb,
+            applied_live: false,
+            requires_restart: true,
+            guest_free_mb: None,
+            guest_total_mb: None,
+            message: format!(
+                "The machine is paused. Disk enlarged to {new_disk_gb} GB; after it restarts Linux will finish expanding the filesystem."
+            ),
+        });
+    }
+    let (grown, guest_total_mb, guest_free_mb) = grow_guest_disk_live(rec.ssh_port, &rec.user());
+    rec.disk_gb = new_disk_gb;
+    rec.disk_grow_pending = !grown;
+    store::save(&rec).map_err(|e| e.to_string())?;
+    crate::storage::note_extended(id, if grown { 25 } else { 900 });
+    let message = if grown {
+        match guest_free_mb {
+            Some(free) => format!(
+                "Storage extended by {extra} GB — Linux now has {new_disk_gb} GB total with {:.1} GB free.",
+                free as f64 / 1024.0
+            ),
+            None => format!(
+                "Storage extended by {extra} GB — Linux now has {new_disk_gb} GB total."
+            ),
+        }
+    } else {
+        format!(
+            "Disk enlarged from {old_disk_gb} GB to {new_disk_gb} GB. Restart the machine to finish expanding the Linux filesystem."
+        )
+    };
+    Ok(StorageExtendResult {
+        vm_id: id.to_string(),
+        vm_name: rec.name.clone(),
+        extra_gb: extra,
+        old_disk_gb,
+        new_disk_gb,
+        applied_live: grown,
+        requires_restart: !grown,
+        guest_free_mb,
+        guest_total_mb,
+        message,
+    })
+}
+
+/// Grow a machine's virtual disk (and its Linux filesystem when running).
+#[tauri::command]
+pub async fn extend_vm_storage(
+    id: String,
+    extra_gb: Option<u32>,
+) -> Result<StorageExtendResult, String> {
+    tauri::async_runtime::spawn_blocking(move || extend_vm_storage_inner(&id, extra_gb))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Change a machine's RAM, vCPU count and (if it is stopped) grow its disk.
@@ -2249,6 +2522,7 @@ pub fn provision_desktop(app: tauri::AppHandle, id: String) -> Result<(), String
     let user = rec.user();
 
     std::thread::spawn(move || {
+        let _task = crate::storage::begin_task(&id, "Installing the GNOME desktop", Some(1536));
         emit_provision(&app, &id, "running", "Waiting for the machine…");
 
         // The guest may still be booting when the button is pressed.
