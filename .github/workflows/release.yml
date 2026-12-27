@@ -49,9 +49,27 @@ jobs:
           # The hosted runner exposes /dev/kvm but only root can open it.
           if [ -e /dev/kvm ]; then sudo chmod 0666 /dev/kvm; fi
           ls -l /boot/vmlinuz-*
+      - name: Use public DNS for libguestfs appliance
+        run: |
+          echo "Resolver before:"; cat /etc/resolv.conf || true
+          # The hosted runner's resolver is not reachable from libguestfs'
+          # user-mode network. Give the host and appliance public resolvers.
+          sudo rm -f /etc/resolv.conf
+          printf 'nameserver 1.1.1.1\nnameserver 1.0.0.1\nnameserver 8.8.8.8\noptions timeout:2 attempts:3\n' | sudo tee /etc/resolv.conf >/dev/null
+          if command -v resolvectl >/dev/null 2>&1; then
+            iface=$(ip -4 route show default | awk '{print $5; exit}')
+            if [ -n "$iface" ]; then
+              sudo resolvectl dns "$iface" 1.1.1.1 1.0.0.1 8.8.8.8 || true
+              sudo resolvectl domain "$iface" '~.' || true
+            fi
+            sudo resolvectl flush-caches || true
+          fi
+          getent hosts deb.debian.org
+          echo "Resolver after:"; cat /etc/resolv.conf
       - name: Build AnyOS Workbench
         env:
           VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.3.0' }}
+          LIBGUESTFS_DEBUG: "1"
         run: |
           V="${VERSION#v}"
           VERSION="$V" bash scripts/build-workbench.sh
