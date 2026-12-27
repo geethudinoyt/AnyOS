@@ -107,7 +107,10 @@ jobs:
         run: |
           $version = "${{ github.ref_type == 'tag' && github.ref_name || '0.3.0' }}".TrimStart("v")
           $image = Get-ChildItem dist/content-src/anyos-workbench-*.qcow2 | Select-Object -First 1
-          ./scripts/build-content.ps1 -Version $version -EngineDir $env:ENGINE_DIR -WorkbenchImage $image.FullName -OutDir dist/content -BaseUrl "https://github.com/geethudinoyt/AnyOS/releases/download/v$version" -InstallManifest
+          # Keep packaged content outside dist/: Vite empties dist/ during the
+          # frontend build, which would silently delete the 2 GB Workbench and
+          # engine pack before the release upload step.
+          ./scripts/build-content.ps1 -Version $version -EngineDir $env:ENGINE_DIR -WorkbenchImage $image.FullName -OutDir release-content -BaseUrl "https://github.com/geethudinoyt/AnyOS/releases/download/v$version" -InstallManifest
       - name: Install frontend dependencies
         run: npm ci --no-audit --no-fund
       - name: Build signed installers
@@ -127,6 +130,22 @@ jobs:
           Get-ChildItem src-tauri/target/release/bundle -Recurse -File |
             Where-Object { $_.Name -match '\.(exe|msi)(\.sig)?$' } |
             Copy-Item -Destination dist/release -Force
+      - name: Verify all release assets exist
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_type == 'tag' && github.ref_name || '0.3.0' }}".TrimStart("v")
+          $required = @(
+            "dist/release/latest.json",
+            "release-content/bootstrap.json",
+            "release-content/anyos-engine-$version.zip",
+            "release-content/anyos-workbench-$version.qcow2"
+          )
+          foreach ($f in $required) {
+            if (-not (Test-Path $f)) { throw "Missing release asset: $f" }
+            Write-Output "$f  $((Get-Item $f).Length) bytes"
+          }
+          $installers = @(Get-ChildItem dist/release -File | Where-Object { $_.Name -match '^AnyOS_.*\.(exe|msi)$' })
+          if ($installers.Count -lt 2) { throw "Expected NSIS and MSI installers in dist/release" }
       - name: Publish draft GitHub release
         if: github.ref_type == 'tag' || inputs.publish_draft
         uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
@@ -141,6 +160,6 @@ jobs:
             dist/release/AnyOS_*.msi
             dist/release/AnyOS_*.msi.sig
             dist/release/latest.json
-            dist/content/anyos-engine-*.zip
-            dist/content/anyos-workbench-*.qcow2
-            dist/content/bootstrap.json
+            release-content/anyos-engine-*.zip
+            release-content/anyos-workbench-*.qcow2
+            release-content/bootstrap.json
