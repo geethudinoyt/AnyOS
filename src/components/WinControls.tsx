@@ -11,13 +11,13 @@ const win = getCurrentWindow();
 export function WinControls() {
   return (
     <div className="win-controls">
-      <button className="win-btn" title="Minimize" onClick={() => win.minimize()}>
+      <button className="win-btn" title="Minimize" aria-label="Minimize" onClick={() => win.minimize()}>
         <Minus size={15} />
       </button>
-      <button className="win-btn" title="Maximize" onClick={() => win.toggleMaximize()}>
+      <button className="win-btn" title="Maximize" aria-label="Maximize or restore" onClick={() => win.toggleMaximize()}>
         <Square size={11} />
       </button>
-      <button className="win-btn close" title="Close" onClick={() => win.close()}>
+      <button className="win-btn close" title="Close" aria-label="Close AnyOS" onClick={() => win.close()}>
         <X size={15} />
       </button>
     </div>

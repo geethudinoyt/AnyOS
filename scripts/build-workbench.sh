@@ -218,7 +218,14 @@ sudo -n update-grub >/dev/null 2>&1 || true
 grep "menuentry '" /boot/grub/grub.cfg | head -4 || true
 sudo -n env DEBIAN_FRONTEND=noninteractive apt-get autoremove -y
 sudo -n env DEBIAN_FRONTEND=noninteractive apt-get clean
-sudo -n rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb /tmp/anyos-image
+# Keep the release asset comfortably under GitHub's 2 GiB limit. Translation
+# catalogs are English-only in Workbench, and package docs keep their legally
+# required copyright files while dropping changelogs, examples and READMEs.
+sudo -n find /usr/share/locale -mindepth 1 -maxdepth 1 -type d ! -name 'en*' -exec rm -rf {} + 2>/dev/null || true
+sudo -n find /usr/share/doc -type f ! -name copyright -delete 2>/dev/null || true
+sudo -n find /usr/share/doc -type l -delete 2>/dev/null || true
+sudo -n find /usr/share/doc -mindepth 1 -type d -empty -delete 2>/dev/null || true
+sudo -n rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb /var/cache/apt/*.bin /tmp/anyos-image
 sudo -n cloud-init clean --logs --seed --machine-id || sudo -n cloud-init clean --logs --seed || true
 sudo -n rm -rf /var/lib/cloud/* /var/log/cloud-init* /home/builder/.bash_history /root/.bash_history
 sudo -n rm -rf /tmp/* 2>/dev/null || true
@@ -243,6 +250,10 @@ userdel -f -r builder 2>/dev/null || true
 rm -rf /home/builder /etc/sudoers.d/90-cloud-init-users
 rm -rf /var/lib/cloud/* /var/log/cloud-init* /tmp/* 2>/dev/null || true
 rm -f /root/.bash_history /root/anyos-base-finish.sh
+# Tell the qcow2 overlay which filesystem blocks are now free, so the final
+# flatten skips deleted package caches, docs and translations instead of
+# copying and compressing stale data.
+fstrim -av >/dev/null 2>&1 || true
 sync
 poweroff -f
 EOS
@@ -267,7 +278,7 @@ fi
 echo "Checking and compressing the flattened Workbench image..."
 qemu-img check "$DISK"
 rm -f "$OUT" "$OUT.compressing"
-qemu-img convert -m "$(nproc)" -c -O qcow2 -o cluster_size=1M,compression_type=zstd \
+qemu-img convert -m "$(nproc)" -c -O qcow2 -o cluster_size=2M,compression_type=zstd \
   "$DISK" "$OUT.compressing"
 mv "$OUT.compressing" "$OUT"
 chmod 644 "$OUT"

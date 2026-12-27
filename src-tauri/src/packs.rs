@@ -3,9 +3,15 @@
 //! The default Workbench image stays under GitHub's 2 GiB asset limit, so
 //! heavier specialist toolchains are offered as clearly-sized, opt-in packs.
 //! Nothing here downloads until the person confirms a pack in the UI.
+//!
+//! Packs write a small marker in the guest's home directory listing the
+//! packages they actually installed. Uninstalling a pack removes only those
+//! packages (never system packages that were already part of the Linux image)
+//! and keeps anything another installed pack still needs.
 
 use crate::{store, vm};
 use serde::Serialize;
+use std::collections::HashSet;
 use tauri::ipc::Channel;
 
 #[derive(Serialize, Clone)]
@@ -15,7 +21,10 @@ pub struct Pack {
     pub blurb: String,
     pub category: String,
     pub packages: Vec<String>,
-    pub approx_mb: u32,
+    /// Approximate download size measured with apt on Debian 13 (Trixie).
+    pub download_mb: u32,
+    /// Approximate additional disk space used inside Linux.
+    pub disk_mb: u32,
 }
 
 struct PackDef {
@@ -23,17 +32,19 @@ struct PackDef {
     name: &'static str,
     blurb: &'static str,
     category: &'static str,
-    approx_mb: u32,
+    download_mb: u32,
+    disk_mb: u32,
     packages: &'static [&'static str],
 }
 
-const PACKS: &[PackDef] = &[
+static PACKS: &[PackDef] = &[
     PackDef {
         id: "data-ai",
         name: "Data & AI",
         blurb: "Jupyter notebooks, pandas, scikit-learn and seaborn for data analysis and first machine-learning models.",
         category: "Data",
-        approx_mb: 650,
+        download_mb: 155,
+        disk_mb: 1020,
         packages: &[
             "jupyter-notebook",
             "python3-pandas",
@@ -46,7 +57,8 @@ const PACKS: &[PackDef] = &[
         name: "Game development",
         blurb: "Godot 3 plus SDL2, OpenAL, OpenGL and Vulkan development headers for making games with C/C++ or GDScript.",
         category: "Creation",
-        approx_mb: 450,
+        download_mb: 50,
+        disk_mb: 190,
         packages: &[
             "godot3",
             "libsdl2-dev",
@@ -60,7 +72,8 @@ const PACKS: &[PackDef] = &[
         name: "3D, CAD & PCB design",
         blurb: "Blender, FreeCAD, OpenSCAD and KiCad for 3D art, parametric CAD and circuit boards.",
         category: "Creation",
-        approx_mb: 1700,
+        download_mb: 480,
+        disk_mb: 2290,
         packages: &["blender", "freecad", "openscad", "kicad"],
     },
     PackDef {
@@ -68,7 +81,8 @@ const PACKS: &[PackDef] = &[
         name: "Arduino & electronics",
         blurb: "Arduino IDE, KiCad, AVR and ARM embedded toolchains, avrdude and serial tooling for microcontrollers and robots.",
         category: "Tinkering",
-        approx_mb: 1100,
+        download_mb: 225,
+        disk_mb: 1180,
         packages: &[
             "arduino",
             "kicad",
@@ -84,7 +98,8 @@ const PACKS: &[PackDef] = &[
         name: "Video & streaming",
         blurb: "OBS Studio, Kdenlive and HandBrake for screen recording, streaming and video editing.",
         category: "Creation",
-        approx_mb: 650,
+        download_mb: 275,
+        disk_mb: 880,
         packages: &["obs-studio", "kdenlive", "handbrake"],
     },
     PackDef {
@@ -92,7 +107,8 @@ const PACKS: &[PackDef] = &[
         name: "Home server",
         blurb: "Podman containers, nginx, PostgreSQL and Redis for self-hosted services and backend projects.",
         category: "Servers",
-        approx_mb: 500,
+        download_mb: 105,
+        disk_mb: 390,
         packages: &["podman", "nginx", "postgresql", "redis-server"],
     },
     PackDef {
@@ -100,7 +116,8 @@ const PACKS: &[PackDef] = &[
         name: "Security lab",
         blurb: "Wireshark, Aircrack-ng, John the Ripper, Hydra and sqlmap for learning and practising security testing.",
         category: "Security",
-        approx_mb: 500,
+        download_mb: 35,
+        disk_mb: 95,
         packages: &["wireshark", "aircrack-ng", "john", "hydra", "sqlmap"],
     },
     PackDef {
@@ -108,7 +125,8 @@ const PACKS: &[PackDef] = &[
         name: "Study & notes",
         blurb: "Granule flashcards, the GoldenDict-ng dictionary, Zim notes and Xournal++ handwriting for vocabulary, revision and lecture notes.",
         category: "Learning",
-        approx_mb: 200,
+        download_mb: 190,
+        disk_mb: 550,
         packages: &["granule", "goldendict-ng", "zim", "xournalpp"],
     },
 ];
@@ -120,7 +138,8 @@ fn public_pack(def: &PackDef) -> Pack {
         blurb: def.blurb.to_string(),
         category: def.category.to_string(),
         packages: def.packages.iter().map(|p| p.to_string()).collect(),
-        approx_mb: def.approx_mb,
+        download_mb: def.download_mb,
+        disk_mb: def.disk_mb,
     }
 }
 
@@ -147,11 +166,43 @@ fn valid_package(pkg: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '+'))
 }
 
-pub fn install_script(packages: &[String]) -> Option<String> {
-    if packages.is_empty() || !packages.iter().all(|p| valid_package(p)) {
+fn marker_path_script(pack_id: &str) -> String {
+    format!("$HOME/.local/share/anyos/packs/{pack_id}.list")
+}
+
+fn marker_dir_script() -> &'static str {
+    "$HOME/.local/share/anyos/packs"
+}
+
+/// Lists which packs have an AnyOS install marker in this machine.
+pub fn installed_packs_script() -> String {
+    let ids = PACKS.iter().map(|p| p.id).collect::<Vec<_>>().join(" ");
+    format!(
+        r#"for id in {ids}; do
+  if [ -f "$HOME/.local/share/anyos/packs/$id.list" ]; then
+    echo "PACK_INSTALLED $id"
+  fi
+done
+echo ANYOS_PACKS_STATUS
+"#
+    )
+}
+
+/// Reads back the packages a pack installed (its owned marker list).
+pub fn read_marker_script(pack_id: &str) -> String {
+    format!(
+        "cat \"{}\" 2>/dev/null || true\necho ANYOS_MARKER_DONE\n",
+        marker_path_script(pack_id)
+    )
+}
+
+pub fn install_script(pack_id: &str, packages: &[String]) -> Option<String> {
+    if !valid_package(pack_id) || packages.is_empty() || !packages.iter().all(|p| valid_package(p))
+    {
         return None;
     }
     let list = packages.join(" ");
+    let marker = marker_path_script(pack_id);
     Some(format!(
         r#"set -e
 if ! command -v apt-get >/dev/null 2>&1; then
@@ -159,18 +210,148 @@ if ! command -v apt-get >/dev/null 2>&1; then
   echo "Use this machine's own software centre or terminal to install extra tools here."
   exit 1
 fi
-export DEBIAN_FRONTEND=noninteractive
-echo "Refreshing package lists…"
-sudo -n env DEBIAN_FRONTEND=noninteractive apt-get update -qq 2>&1 || true
-echo "Installing {list}…"
-sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y {list} 2>&1
+MARKER_DIR="{marker_dir}"
+mkdir -p "$MARKER_DIR"
+MISSING=""
+for p in {list}; do
+  if ! dpkg -s "$p" 2>/dev/null | grep -q '^Status: install ok installed'; then
+    MISSING="$MISSING $p"
+  fi
+done
+if [ -n "$MISSING" ]; then
+  echo "Refreshing package lists..."
+  sudo -n env DEBIAN_FRONTEND=noninteractive apt-get update -qq 2>&1 || true
+  echo "Installing$MISSING..."
+  sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y $MISSING 2>&1
+else
+  echo "All packages for this pack are already installed."
+fi
+: > "{marker}"
+for p in $MISSING; do
+  echo "$p" >> "{marker}"
+done
 echo ANYOS_PACK_DONE
-"#
+"#,
+        marker_dir = marker_dir_script(),
+        marker = marker,
     ))
 }
 
+/// Removes only the packages the pack itself installed. Empty `packages` is
+/// valid: it means everything was shared or already part of the base image, so
+/// only the pack marker is removed.
+pub fn uninstall_script(pack_id: &str, packages: &[String]) -> Option<String> {
+    if !valid_package(pack_id) || !packages.iter().all(|p| valid_package(p)) {
+        return None;
+    }
+    let marker = marker_path_script(pack_id);
+    let remove = if packages.is_empty() {
+        "echo \"No packages needed removing; shared or pre-existing packages were kept.\""
+            .to_string()
+    } else {
+        let list = packages.join(" ");
+        format!(
+            r#"echo "Removing {list}..."
+sudo -n env DEBIAN_FRONTEND=noninteractive apt-get remove -y {list} 2>&1
+echo "Cleaning up unused dependencies..."
+sudo -n env DEBIAN_FRONTEND=noninteractive apt-get autoremove -y 2>&1 || true"#
+        )
+    };
+    Some(format!(
+        r#"set -e
+if ! command -v apt-get >/dev/null 2>&1; then
+  echo "AnyOS Packs currently uninstall on apt-based machines (AnyOS Workbench, Ubuntu, Debian, Mint)."
+  exit 1
+fi
+{remove}
+rm -f "{marker}"
+echo ANYOS_PACK_DONE
+"#,
+        remove = remove,
+        marker = marker,
+    ))
+}
+
+/// Work out which of a pack's owned packages can safely be removed, keeping
+/// anything another installed pack lists as one of its packages.
+fn removal_plan(pack: &PackDef, installed: &HashSet<String>, owned: &[String]) -> Vec<String> {
+    let mut keep: HashSet<&str> = HashSet::new();
+    for other in PACKS {
+        if other.id != pack.id && installed.contains(other.id) {
+            for pkg in other.packages {
+                keep.insert(*pkg);
+            }
+        }
+    }
+    let mut out: Vec<String> = Vec::new();
+    for pkg in owned {
+        if pack.packages.contains(&pkg.as_str())
+            && valid_package(pkg)
+            && !keep.contains(pkg.as_str())
+            && !out.contains(pkg)
+        {
+            out.push(pkg.clone());
+        }
+    }
+    out
+}
+
+fn installed_pack_ids(port: u16, user: &str) -> Option<HashSet<String>> {
+    let mut found = HashSet::new();
+    let mut complete = false;
+    let finished = vm::ssh_script(port, user, &installed_packs_script(), |line| {
+        if let Some(id) = line.trim().strip_prefix("PACK_INSTALLED ") {
+            found.insert(id.trim().to_string());
+        }
+        if line.contains("ANYOS_PACKS_STATUS") {
+            complete = true;
+        }
+    });
+    (finished && complete).then_some(found)
+}
+
+fn marker_packages(port: u16, user: &str, pack_id: &str) -> Option<Vec<String>> {
+    let mut owned = Vec::new();
+    let mut complete = false;
+    let finished = vm::ssh_script(port, user, &read_marker_script(pack_id), |line| {
+        let line = line.trim();
+        if line.is_empty() {
+            return;
+        }
+        if line.contains("ANYOS_MARKER_DONE") {
+            complete = true;
+        } else if valid_package(line) {
+            owned.push(line.to_string());
+        }
+    });
+    (finished && complete).then_some(owned)
+}
+
+fn send_failure(on_event: &Channel<PackEvent>, message: String) {
+    let _ = on_event.send(PackEvent {
+        line: message,
+        done: true,
+        ok: false,
+    });
+}
+
+/// Return the ids of packs installed through AnyOS in this machine.
+#[tauri::command]
+pub fn list_installed_packs(id: String) -> Result<Vec<String>, String> {
+    let rec = store::load(&id).map_err(|e| e.to_string())?;
+    if !vm::record_alive(&rec) || !vm::ssh_ready(rec.ssh_port) {
+        return Ok(Vec::new());
+    }
+    let Some(found) = installed_pack_ids(rec.ssh_port, &rec.user()) else {
+        return Ok(Vec::new());
+    };
+    let mut ids: Vec<String> = found.into_iter().collect();
+    ids.sort();
+    Ok(ids)
+}
+
 /// Install an opt-in Workbench Pack inside a running machine. The UI has
-/// already shown its size and asked for confirmation.
+/// already shown the size and asked for confirmation.
 #[tauri::command]
 pub fn install_pack(
     id: String,
@@ -186,7 +367,7 @@ pub fn install_pack(
         .find(|p| p.id == pack_id)
         .ok_or("Unknown Workbench Pack")?;
     let packages: Vec<String> = pack.packages.iter().map(|p| p.to_string()).collect();
-    let Some(script) = install_script(&packages) else {
+    let Some(script) = install_script(pack.id, &packages) else {
         return Err("That pack contains an invalid package name.".into());
     };
     let user = rec.user();
@@ -207,13 +388,91 @@ pub fn install_pack(
             });
         });
         if !finished && !ok {
-            let _ = on_event.send(PackEvent {
-                line: format!(
+            send_failure(
+                &on_event,
+                format!(
                     "The {pack_name} pack did not finish installing. Read the last messages above, then try again."
                 ),
-                done: true,
-                ok: false,
+            );
+        }
+    });
+    Ok(())
+}
+
+/// Uninstall a Workbench Pack from a running machine. Only packages that the
+/// pack installed itself are removed; shared packages and packages the base
+/// image shipped with are kept.
+#[tauri::command]
+pub fn uninstall_pack(
+    id: String,
+    pack_id: String,
+    on_event: Channel<PackEvent>,
+) -> Result<(), String> {
+    let rec = store::load(&id).map_err(|e| e.to_string())?;
+    if !vm::record_alive(&rec) {
+        return Err("Start the Linux machine first — packs are removed inside it.".into());
+    }
+    let pack = PACKS
+        .iter()
+        .find(|p| p.id == pack_id)
+        .ok_or("Unknown Workbench Pack")?;
+    let user = rec.user();
+    let ssh_port = rec.ssh_port;
+    let pack_name = pack.name.to_string();
+
+    std::thread::spawn(move || {
+        let Some(installed) = installed_pack_ids(ssh_port, &user) else {
+            send_failure(
+                &on_event,
+                format!(
+                    "Could not check the packs installed in this machine to remove {pack_name}."
+                ),
+            );
+            return;
+        };
+        if !installed.contains(pack.id) {
+            send_failure(
+                &on_event,
+                format!("The {pack_name} pack is not marked as installed in this machine."),
+            );
+            return;
+        }
+        let Some(owned) = marker_packages(ssh_port, &user, pack.id) else {
+            send_failure(
+                &on_event,
+                format!(
+                    "Could not read the package record for {pack_name}, so nothing was removed."
+                ),
+            );
+            return;
+        };
+        let remove = removal_plan(pack, &installed, &owned);
+        let Some(script) = uninstall_script(pack.id, &remove) else {
+            send_failure(
+                &on_event,
+                "That pack contains an invalid package name.".into(),
+            );
+            return;
+        };
+        let mut ok = false;
+        let finished = vm::ssh_script(ssh_port, &user, &script, |line| {
+            let done = line.contains("ANYOS_PACK_DONE");
+            if done {
+                ok = true;
+            }
+            let _ = on_event.send(PackEvent {
+                line: line.to_string(),
+                done,
+                ok: done,
             });
+        });
+        if !finished && !ok {
+            send_failure(
+                &on_event,
+                format!(
+                    "The {pack_name} pack did not finish uninstalling. Read the last messages above, then try again."
+                ),
+            );
         }
     });
     Ok(())
@@ -223,27 +482,84 @@ pub fn install_pack(
 mod tests {
     use super::*;
 
+    fn installed(ids: &[&str]) -> HashSet<String> {
+        ids.iter().map(|s| s.to_string()).collect()
+    }
+
     #[test]
     fn packs_have_unique_ids_and_valid_package_names() {
-        let mut ids = std::collections::HashSet::new();
+        let mut ids = HashSet::new();
         for p in PACKS {
             assert!(ids.insert(p.id), "duplicate pack id {}", p.id);
-            assert!(p.approx_mb > 0);
+            assert!(p.download_mb > 0);
+            assert!(p.disk_mb >= p.download_mb);
             assert!(!p.packages.is_empty());
             for pkg in p.packages {
                 assert!(valid_package(pkg), "invalid package name {pkg}");
             }
-            assert!(install_script(&public_pack(p).packages).is_some());
+            assert!(install_script(p.id, &public_pack(p).packages).is_some());
+            assert!(uninstall_script(p.id, &public_pack(p).packages).is_some());
         }
         assert!(PACKS.iter().any(|p| p.id == "data-ai"));
         assert!(!PACKS.iter().any(|p| p.id == "gaming"));
     }
 
     #[test]
-    fn install_script_rejects_shell_metacharacters() {
-        assert!(install_script(&["git; rm -rf /".into()]).is_none());
-        let script = install_script(&["git".into(), "curl".into()]).unwrap();
-        assert!(script.contains("apt-get install -y git curl"));
+    fn install_script_tracks_only_missing_packages_and_rejects_metacharacters() {
+        assert!(install_script("data-ai", &["git; rm -rf /".into()]).is_none());
+        assert!(install_script("bad id", &["git".into()]).is_none());
+        let script = install_script("data-ai", &["git".into(), "curl".into()]).unwrap();
+        assert!(script.contains("for p in git curl"));
+        assert!(script.contains("apt-get install -y $MISSING"));
+        assert!(script.contains("data-ai.list"));
         assert!(script.contains("ANYOS_PACK_DONE"));
+    }
+
+    #[test]
+    fn uninstall_script_removes_and_clears_marker() {
+        assert!(uninstall_script("data-ai", &["git; rm -rf /".into()]).is_none());
+        let script = uninstall_script("data-ai", &["git".into(), "curl".into()]).unwrap();
+        assert!(script.contains("apt-get remove -y git curl"));
+        assert!(script.contains("apt-get autoremove -y"));
+        assert!(script.contains("rm -f \"$HOME/.local/share/anyos/packs/data-ai.list\""));
+        assert!(script.contains("ANYOS_PACK_DONE"));
+        let empty = uninstall_script("data-ai", &[]).unwrap();
+        assert!(empty.contains("No packages needed removing"));
+        assert!(empty.contains("ANYOS_PACK_DONE"));
+    }
+
+    #[test]
+    fn uninstall_keeps_packages_another_pack_needs() {
+        let design = PACKS.iter().find(|p| p.id == "design3d").unwrap();
+        let owned: Vec<String> = ["blender", "freecad", "openscad", "kicad"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        // With only design3d installed, all four packages are removed.
+        assert_eq!(
+            removal_plan(design, &installed(&["design3d"]), &owned).len(),
+            4
+        );
+        // With electronics also installed, kicad stays because that pack uses it.
+        let plan = removal_plan(design, &installed(&["design3d", "electronics"]), &owned);
+        assert_eq!(plan, vec!["blender", "freecad", "openscad"]);
+        // Packages that were already in the base image are never in `owned`,
+        // and marker entries outside the pack definition are ignored.
+        let electronics = PACKS.iter().find(|p| p.id == "electronics").unwrap();
+        let owned_el = vec!["arduino".to_string(), "kicad".to_string()];
+        assert_eq!(
+            removal_plan(electronics, &installed(&["electronics"]), &owned_el),
+            vec!["arduino", "kicad"]
+        );
+    }
+
+    #[test]
+    fn status_and_marker_scripts_name_every_pack() {
+        let status = installed_packs_script();
+        assert!(status.contains("ANYOS_PACKS_STATUS"));
+        for p in PACKS {
+            assert!(status.contains(p.id));
+            assert!(read_marker_script(p.id).contains(&format!("{}.list", p.id)));
+        }
     }
 }

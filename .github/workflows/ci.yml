@@ -52,7 +52,7 @@ jobs:
           python-version: "3.12"
       - name: Validate catalog URLs and checksums
         run: python scripts/validate_catalog.py --catalog-only
-      - name: Compile guest agent
-        run: python -m py_compile src-tauri/agent/anyos-agent.py
+      - name: Compile guest helpers
+        run: python -m py_compile src-tauri/agent/anyos-agent.py src-tauri/agent/anyos-pty-bridge.py
       - name: Scan tracked files for secrets
         run: python scripts/scan-secrets.py

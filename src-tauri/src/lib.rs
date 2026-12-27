@@ -24,6 +24,30 @@ pub struct AppState {
     pub terminals: terminal::Terminals,
 }
 
+/// Fit the initial window inside the monitor's logical work area. On a
+/// 1366x768 laptop at 125% scaling, or a 1080p screen at 150%, the default
+/// 1320x787 window would otherwise open larger than the visible desktop.
+/// This keeps the same size on roomy screens and shrinks gracefully on
+/// high-DPI ones, with the CSS breakpoints taking over below 1020px.
+fn fit_window_to_screen(window: &tauri::WebviewWindow) {
+    let Ok(Some(monitor)) = window.current_monitor() else {
+        return;
+    };
+    let scale = monitor.scale_factor().max(1.0);
+    let logical_w = monitor.size().width as f64 / scale;
+    let logical_h = monitor.size().height as f64 / scale;
+    // Leave room for the Windows taskbar and window frame.
+    let avail_w = (logical_w - 32.0).max(640.0);
+    let avail_h = (logical_h - 96.0).max(480.0);
+    let min_w = 900.0_f64.min(avail_w);
+    let min_h = 560.0_f64.min(avail_h);
+    let want_w = 1320.0_f64.min(avail_w).max(min_w);
+    let want_h = 787.0_f64.min(avail_h).max(min_h);
+    let _ = window.set_min_size(Some(tauri::LogicalSize::new(min_w, min_h)));
+    let _ = window.set_size(tauri::LogicalSize::new(want_w, want_h));
+    let _ = window.center();
+}
+
 pub fn run() {
     let builder = tauri::Builder::default();
 
@@ -58,6 +82,7 @@ pub fn run() {
             {
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window_vibrancy::apply_mica(&window, Some(true));
+                    fit_window_to_screen(&window);
                 }
             }
             // A release can ship QEMU inside the app; tell the locator where
@@ -81,7 +106,9 @@ pub fn run() {
             apps::list_apps,
             apps::install_app,
             packs::list_packs,
+            packs::list_installed_packs,
             packs::install_pack,
+            packs::uninstall_pack,
             safety::restore_point,
             safety::save_restore_point,
             safety::go_back,

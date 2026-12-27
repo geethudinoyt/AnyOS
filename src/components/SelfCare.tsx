@@ -135,7 +135,11 @@ export function SelfCare() {
       <div className="card care-card">
         <div className="care-head">
           <div className="care-headline">
-            <div className={`care-score ${report && report.healthy ? "good" : report?.repairable ? "warn" : ""}`}>
+            <div
+              className={`care-score ${report && report.healthy ? "good" : report?.repairable ? "warn" : ""}`}
+              role="status"
+              aria-label={report ? `Self-check score ${report.score} out of 100` : "Running self-check"}
+            >
               {checking && !report ? <Loader2 size={18} className="spin" /> : (report?.score ?? "—")}
               {!(checking && !report) && <span>/100</span>}
             </div>
@@ -192,7 +196,7 @@ export function SelfCare() {
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="care-update-title">Engine &amp; Workbench content updates</div>
-              <div className="care-update-sub">
+              <div className="care-update-sub" aria-live="polite">
                 {installingUpdate && liveLine
                   ? liveLine
                   : update?.available

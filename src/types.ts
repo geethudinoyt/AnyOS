@@ -188,7 +188,8 @@ export interface Pack {
   blurb: string;
   category: string;
   packages: string[];
-  approx_mb: number;
+  download_mb: number;
+  disk_mb: number;
 }
 
 export interface PackEvent {

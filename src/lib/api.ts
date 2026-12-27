@@ -38,8 +38,11 @@ export const api = {
   installApp: (id: string, appId: string, onEvent: Channel<AppEvent>) =>
     invoke<void>("install_app", { id, appId, onEvent }),
   listPacks: () => invoke<Pack[]>("list_packs"),
+  listInstalledPacks: (id: string) => invoke<string[]>("list_installed_packs", { id }),
   installPack: (id: string, packId: string, onEvent: Channel<PackEvent>) =>
     invoke<void>("install_pack", { id, packId, onEvent }),
+  uninstallPack: (id: string, packId: string, onEvent: Channel<PackEvent>) =>
+    invoke<void>("uninstall_pack", { id, packId, onEvent }),
   hostCapacity: () => invoke<HostCapacity>("host_capacity"),
   catalog: () => invoke<Distro[]>("get_catalog"),
   listVms: () => invoke<Vm[]>("list_vms"),

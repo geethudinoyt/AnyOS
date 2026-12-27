@@ -139,9 +139,9 @@ export default function App() {
       {displayVm && <Display id={displayVm} />}
       {terminalVm && <TerminalScreen id={terminalVm} />}
 
-      <div className="toast-wrap">
+      <div className="toast-wrap" role="region" aria-label="Notifications" aria-live="polite">
         {toasts.map((t) => (
-          <div key={t.id} className={`toast ${t.kind}`} onClick={() => dismissToast(t.id)}>
+          <div key={t.id} className={`toast ${t.kind}`} role={t.kind === "error" ? "alert" : "status"}>
             {t.kind === "error" ? (
               <AlertTriangle size={15} style={{ color: "var(--red)", flex: "none" }} />
             ) : t.kind === "success" ? (
@@ -150,7 +150,7 @@ export default function App() {
               <Info size={15} style={{ color: "var(--text-2)", flex: "none" }} />
             )}
             <span style={{ flex: 1 }}>{t.msg}</span>
-            <X size={13} style={{ opacity: 0.4, flex: "none" }} />
+            <button className="toast-close" aria-label="Dismiss notification" onClick={() => dismissToast(t.id)}><X size={13} /></button>
           </div>
         ))}
       </div>

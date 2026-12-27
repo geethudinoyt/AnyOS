@@ -115,7 +115,7 @@ export function CreateModal({
 
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && !creating && onClose()}>
-      <div className="modal fade-in">
+      <div className="modal fade-in" role="dialog" aria-modal="true" aria-label="New virtual machine">
         <div className="modal-head">
           <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
             <DistroOrb name={distro.name} accent={distro.accent} distroId={distro.id} size={46} />
@@ -131,7 +131,7 @@ export function CreateModal({
         <div className="modal-body">
           <div className="field">
             <label>Name</label>
-            <input className="input" value={name} onChange={(e) => setName(e.target.value)} />
+            <input className="input" aria-label="Machine name" value={name} onChange={(e) => setName(e.target.value)} />
           </div>
 
           <div className="field">
@@ -163,6 +163,7 @@ export function CreateModal({
               <input
                 className="range"
                 type="range"
+                aria-label="Memory in GB"
                 min={1024}
                 max={Math.max(2048, ramCeiling)}
                 step={1024}
@@ -177,6 +178,7 @@ export function CreateModal({
               <input
                 className="range"
                 type="range"
+                aria-label="Processors"
                 min={1}
                 max={Math.max(2, hostCpus)}
                 step={1}
@@ -193,6 +195,7 @@ export function CreateModal({
             <input
               className="range"
               type="range"
+              aria-label="Disk size in GB"
               min={8}
               max={128}
               step={4}
@@ -246,6 +249,7 @@ export function CreateModal({
             <label className="check-row">
               <input
                 type="checkbox"
+                aria-label="Download a GNOME desktop after first boot"
                 checked={withDesktop}
                 onChange={(e) => setWithDesktop(e.target.checked)}
               />

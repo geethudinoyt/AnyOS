@@ -178,7 +178,18 @@ AnyOS guest files. The workflow uses KVM when `/dev/kvm` is writable and TCG oth
   for unsigned installers.
 - **Hosting the release assets.** The workflow uploads them to GitHub Releases. If GitHub is
   unreachable in your region, add a mirror base URL to the manifest. The Workbench image is built
-  as zstd-compressed qcow2 with 1 MiB clusters (~1.94 GiB measured) specifically to stay below
-  GitHub's 2 GiB per-asset limit.
+  as zstd-compressed qcow2 with 2 MiB clusters. The build also trims non-English locales, keeps
+  only copyright files under `/usr/share/doc`, removes APT binary caches and runs `fstrim` before
+  flattening: measured against the published 0.3.0 image this gives ~1.78 GiB, leaving ~240 MB
+  under GitHub's 2 GiB per-asset limit.
 - **Clean-machine verification.** WHPX and real first boot need a Windows machine with virtualisation
   enabled; hosted CI cannot prove hardware acceleration.
+
+### Workbench image size headroom
+
+The current build script trims non-English message catalogs, drops package docs except `copyright`,
+clears APT caches, runs `fstrim` before poweroff and uses 2 MiB zstd clusters. Measured on the
+published 0.3.0 image, the trimmed/recompressed result is 1,907,023,872 bytes (1.78 GiB), down
+161.3 MiB and leaving 240.5 MB below GitHub's 2 GiB asset limit. A fresh boot from that test image
+reached LightDM/Xfce and showed the Start Here guide. The v0.3.0 published assets remain unchanged;
+the next tagged build picks up the extra headroom.

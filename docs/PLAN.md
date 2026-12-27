@@ -264,3 +264,41 @@ Still external / future:
 - Auto-update verification from v0.3.0 to a newer release (requires publishing v0.3.x/v0.4.0).
 - Existing v0.1.0 preview installs need one manual v0.3.0 install because v0.3.0 rotated the updater
   signing key; updates from v0.3.0 onward verify with the new key.
+
+## Polish round (post-0.3.0, unreleased changes on main)
+
+- **Real terminal PTY resize.** `src-tauri/agent/anyos-pty-bridge.py` runs over a plain SSH
+  channel, owns a real `pty.fork()` login shell, and accepts framed input (`D` + length + bytes)
+  and resize (`R` + cols + rows) events on stdin. The Rust side writes frames and never injects
+  `stty` into the foreground program; resize uses `TIOCSWINSZ`, so the kernel delivers `SIGWINCH`.
+  Guest harness verified: initial `24 80`, resize to `31 101`, foreground process received
+  `WINCH` for both resizes. Terminal UI sends debounced size changes from xterm's FitAddon.
+- **Workbench Packs uninstall and measured sizes.** Packs now show measured download and disk
+  sizes from Debian 13 on the real Workbench base: Data & AI 155 MB / 1.0 GB, Game development
+  50 MB / 190 MB, 3D/CAD/PCB 480 MB / 2.3 GB, Arduino & electronics 225 MB / 1.2 GB, Video &
+  streaming 275 MB / 880 MB, Home server 105 MB / 390 MB, Security lab 35 MB / 95 MB, Study &
+  notes 190 MB / 550 MB. An install writes a marker under `~/.local/share/anyos/packs/` listing
+  only the packages that were missing, so base-image tools are never owned by a pack. Installed
+  state is read back from the guest (survives restarts/navigation); Remove uninstalls only owned
+  packages, keeps packages listed by another installed pack, runs autoremove and clears the
+  marker. Real-app E2E: Study & notes installed, marker and binaries confirmed, state persisted
+  after navigation, Remove removed packages and cleared the marker while base tools stayed.
+- **High-DPI, responsive and accessibility pass.** Startup window now fits inside the monitor's
+  logical work area (shrinking on 1366?768@125% / 1080p@150% instead of opening off-screen); min
+  window is 900?560. Added responsive breakpoints at 1120/1020/940px width and 700px height,
+  raised `--text-3` contrast, added global `:focus-visible` rings, reduced-motion override,
+  high-contrast token fallback, text selection for page content, dialog roles, aria-labels on
+  icon-only controls, aria-live for progress/log/toasts, Space/Enter keyboard handling for
+  cards/screenshots and proper roles/labels on search, selects, ranges and progress bars.
+  Mock-backed browser audit across 7 screens at 900?560, 1024?640, 1280?720 and 1440?900 found
+  zero horizontal overflow and zero unnamed controls; Setup verified at the same sizes after
+  fixing a grid min-content overflow in setup component rows.
+- **Workbench image headroom.** Build cleanup now keeps English locales only, keeps only
+  `copyright` files under `/usr/share/doc`, removes APT binary caches, runs `fstrim -av` before
+  poweroff and compresses the flattened image with 2 MiB zstd clusters. Measured on the published
+  Workbench image: recompressed trimmed image is 1,907,023,872 bytes (1.78 GiB), 161.3 MiB smaller
+  than 2,076,143,104 bytes, leaving 240.5 MB under GitHub's 2 GiB limit; `qemu-img check` clean and
+  a fresh boot reached LightDM/Xfce with Start Here on the desktop. The published v0.3.0 assets
+  were not replaced.
+- **Tests:** 36 Rust unit tests (terminal framing/bridge embedding, pack install/uninstall plans,
+  shared-package protection), frontend build/typecheck, Python compile of both guest helpers.

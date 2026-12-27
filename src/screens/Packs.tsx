@@ -1,18 +1,24 @@
 import { useEffect, useMemo, useState } from "react";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { Channel } from "@tauri-apps/api/core";
-import { Boxes, Check, Download, Loader2, Search, ShieldCheck, X } from "lucide-react";
+import { Boxes, Check, Download, Loader2, Search, ShieldCheck, Trash2, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useStore } from "../lib/store";
 import { navigate } from "../lib/router";
 import type { Pack, PackEvent } from "../types";
 
-type InstallState = "installing" | "done" | "error";
+type ActionState = "installing" | "uninstalling" | "error" | "remove-error";
+
+function formatMb(mb: number): string {
+  if (mb >= 1024) return `${(mb / 1024).toFixed(1)} GB`;
+  return `${Math.round(mb)} MB`;
+}
 
 /**
  * Optional Workbench Packs. The default Workbench stays small enough for the
  * release asset limit; heavier specialist toolchains are installed on demand
  * inside the Linux machine after the person confirms the size and packages.
+ * Installed state is read back from the machine, so it survives restarts.
  */
 export function Packs() {
   const vms = useStore((s) => s.vms);
@@ -26,8 +32,14 @@ export function Packs() {
   const [packs, setPacks] = useState<Pack[]>([]);
   const [cat, setCat] = useState("All");
   const [q, setQ] = useState("");
-  const [state, setState] = useState<Record<string, InstallState>>({});
+  const [state, setState] = useState<Record<string, ActionState>>({});
+  const [installed, setInstalled] = useState<Set<string>>(new Set());
+  const [checking, setChecking] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
   const [log, setLog] = useState<{ pack: string; line: string } | null>(null);
+
+  const target = vms.find((v) => v.id === vmId);
+  const targetRunning = target?.running ?? false;
 
   useEffect(() => {
     api.listPacks().then(setPacks).catch(() => {});
@@ -38,6 +50,39 @@ export function Packs() {
       setVmId(aptMachines[0].id);
     }
   }, [aptMachines, vmId]);
+
+  useEffect(() => {
+    setState({});
+    setLog(null);
+  }, [vmId]);
+
+  // Read installed markers from the guest. Poll while this page is open so a
+  // machine that is still booting catches up, and refresh after every action.
+  useEffect(() => {
+    if (!vmId || !targetRunning) {
+      setInstalled(new Set());
+      setChecking(false);
+      return;
+    }
+    let cancelled = false;
+    const load = async (showChecking: boolean) => {
+      if (showChecking) setChecking(true);
+      try {
+        const ids = await api.listInstalledPacks(vmId);
+        if (!cancelled) setInstalled(new Set(ids));
+      } catch {
+        /* transient while the machine starts or stops */
+      } finally {
+        if (!cancelled && showChecking) setChecking(false);
+      }
+    };
+    void load(true);
+    const timer = window.setInterval(() => void load(false), 6000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [vmId, targetRunning, refreshKey]);
 
   const categories = useMemo(
     () => ["All", ...Array.from(new Set(packs.map((p) => p.category)))],
@@ -56,17 +101,19 @@ export function Packs() {
     );
   }, [packs, cat, q]);
 
-  const target = vms.find((v) => v.id === vmId);
+  const busy = log !== null;
 
   const install = async (pack: Pack) => {
-    if (!vmId) {
-      toast("Start AnyOS Workbench or an Ubuntu/Debian machine first", "info");
+    if (!vmId || busy) {
+      if (!vmId) toast("Start AnyOS Workbench or an Ubuntu/Debian machine first", "info");
       return;
     }
     const yes = await ask(
       `Install the “${pack.name}” pack inside ${target?.name ?? "this Linux machine"}?\n\n` +
-        `Approximate download: ${pack.approx_mb} MB. Needs internet inside Linux.\n\n` +
-        `Packages: ${pack.packages.join(", ")}`,
+        `Download: about ${formatMb(pack.download_mb)}. ` +
+        `Disk space inside Linux after installation: about ${formatMb(pack.disk_mb)}.\n\n` +
+        `Packages: ${pack.packages.join(", ")}\n\n` +
+        `Needs internet inside Linux. Packages already present in the machine are skipped.`,
       { title: "Install Workbench Pack", kind: "info" },
     );
     if (!yes) return;
@@ -77,14 +124,20 @@ export function Packs() {
     const channel = new Channel<PackEvent>();
     channel.onmessage = (event) => {
       if (event.done) {
-        setState((s) => ({ ...s, [pack.id]: event.ok ? "done" : "error" }));
-        toast(
-          event.ok
-            ? `${pack.name} pack is installed inside Linux`
-            : `${pack.name} pack could not be installed`,
-          event.ok ? "success" : "error",
-        );
         setLog(null);
+        if (event.ok) {
+          setInstalled((prev) => new Set(prev).add(pack.id));
+          setState((s) => {
+            const next = { ...s };
+            delete next[pack.id];
+            return next;
+          });
+          toast(`${pack.name} pack is installed inside Linux`, "success");
+          setRefreshKey((k) => k + 1);
+        } else {
+          setState((s) => ({ ...s, [pack.id]: "error" }));
+          toast(`${pack.name} pack could not be installed`, "error");
+        }
         return;
       }
       setLog({ pack: pack.name, line: event.line });
@@ -99,6 +152,54 @@ export function Packs() {
     }
   };
 
+  const uninstall = async (pack: Pack) => {
+    if (!vmId || busy) return;
+    const yes = await ask(
+      `Remove the “${pack.name}” pack from ${target?.name ?? "this Linux machine"}?\n\n` +
+        `Only packages installed by this pack are removed. Packages that came with Workbench ` +
+        `or are still needed by another installed pack are kept.`,
+      { title: "Remove Workbench Pack", kind: "warning" },
+    );
+    if (!yes) return;
+
+    setState((s) => ({ ...s, [pack.id]: "uninstalling" }));
+    setLog({ pack: pack.name, line: "Starting…" });
+
+    const channel = new Channel<PackEvent>();
+    channel.onmessage = (event) => {
+      if (event.done) {
+        setLog(null);
+        if (event.ok) {
+          setInstalled((prev) => {
+            const next = new Set(prev);
+            next.delete(pack.id);
+            return next;
+          });
+          setState((s) => {
+            const next = { ...s };
+            delete next[pack.id];
+            return next;
+          });
+          toast(`${pack.name} pack was removed from Linux`, "success");
+          setRefreshKey((k) => k + 1);
+        } else {
+          setState((s) => ({ ...s, [pack.id]: "remove-error" }));
+          toast(`${pack.name} pack could not be removed`, "error");
+        }
+        return;
+      }
+      setLog({ pack: pack.name, line: event.line });
+    };
+
+    try {
+      await api.uninstallPack(vmId, pack.id, channel);
+    } catch (e) {
+      setState((s) => ({ ...s, [pack.id]: "remove-error" }));
+      toast(String(e), "error");
+      setLog(null);
+    }
+  };
+
   return (
     <div className="page fade-in">
       <div className="page-head">
@@ -106,6 +207,9 @@ export function Packs() {
           <div className="page-title">Packs</div>
           <div className="page-sub">
             Extra toolkits for Workbench — choose only what you need, installed inside Linux.
+            {targetRunning && installed.size > 0
+              ? ` ${installed.size} installed in ${target?.name ?? "this machine"}.`
+              : ""}
           </div>
         </div>
         <div className="apps-target">
@@ -118,6 +222,7 @@ export function Packs() {
               <span className="apps-target-label">Install into</span>
               <select
                 className="input apps-select"
+                aria-label="Pack machine"
                 value={vmId ?? ""}
                 onChange={(e) => setVmId(e.target.value)}
               >
@@ -147,19 +252,22 @@ export function Packs() {
 
       <div className="toolbar apps-toolbar">
         <div className="input-wrap">
-          <Search size={15} />
+          <Search size={15} aria-hidden="true" />
           <input
             className="input"
+            type="search"
+            aria-label="Search packs or packages"
             placeholder="Search packs or packages…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
-        <div className="chips">
+        <div className="chips" role="group" aria-label="Pack categories">
           {categories.map((c) => (
             <button
               key={c}
               className={`chip ${cat === c ? "active" : ""}`}
+              aria-pressed={cat === c}
               onClick={() => setCat(c)}
             >
               {c}
@@ -171,6 +279,8 @@ export function Packs() {
       <div className="apps-grid">
         {visible.map((pack) => {
           const st = state[pack.id];
+          const isInstalled = targetRunning && installed.has(pack.id);
+          const working = st === "installing" || st === "uninstalling";
           return (
             <div key={pack.id} className="app-card pack-card">
               <div className="app-card-head">
@@ -186,24 +296,53 @@ export function Packs() {
                 ))}
               </div>
               <div className="app-foot">
-                <span className="pack-size">About {pack.approx_mb} MB download</span>
-                {st === "done" ? (
-                  <span className="app-done">
-                    <Check size={14} /> Installed
-                  </span>
+                <span
+                  className="pack-size"
+                  title={`Measured on Debian 13 Workbench: about ${formatMb(pack.download_mb)} download, about ${formatMb(pack.disk_mb)} used inside Linux.`}
+                >
+                  {formatMb(pack.download_mb)} download · {formatMb(pack.disk_mb)} inside Linux
+                </span>
+                {working ? (
+                  <button className="btn sm" disabled>
+                    <Loader2 size={13} className="spin" />
+                    {st === "uninstalling" ? "Removing" : "Installing"}
+                  </button>
+                ) : isInstalled ? (
+                  <div className="pack-installed-actions">
+                    <span className="app-done">
+                      <Check size={14} /> Installed
+                    </span>
+                    <button
+                      className="btn sm ghost"
+                      onClick={() => uninstall(pack)}
+                      disabled={busy}
+                      title={`Remove the ${pack.name} pack`}
+                      aria-label={`Remove the ${pack.name} pack`}
+                    >
+                      {st === "remove-error" ? (
+                        <>
+                          <X size={13} /> Retry remove
+                        </>
+                      ) : (
+                        <>
+                          <Trash2 size={13} /> Remove
+                        </>
+                      )}
+                    </button>
+                  </div>
                 ) : st === "error" ? (
-                  <button className="btn sm" onClick={() => install(pack)}>
+                  <button className="btn sm" onClick={() => install(pack)} disabled={busy}>
                     <X size={13} /> Retry
                   </button>
                 ) : (
                   <button
                     className="btn sm"
                     onClick={() => install(pack)}
-                    disabled={st === "installing" || !vmId}
+                    disabled={working || !vmId || checking || busy}
                   >
-                    {st === "installing" ? (
+                    {checking ? (
                       <>
-                        <Loader2 size={13} className="spin" /> Installing
+                        <Loader2 size={13} className="spin" /> Checking
                       </>
                     ) : (
                       <>
@@ -220,7 +359,7 @@ export function Packs() {
       </div>
 
       {log && (
-        <div className="apps-log">
+        <div className="apps-log" role="status" aria-live="polite">
           <Loader2 size={14} className="spin" />
           <b>{log.pack}</b>
           <span>{log.line || "Working…"}</span>
@@ -229,8 +368,8 @@ export function Packs() {
 
       <div className="apps-foot-note">
         <ShieldCheck size={14} />
-        Packs are installed only after you confirm the download size. They come from the Linux
-        machine's own signed repositories and live inside that machine, never on Windows.
+        Packs are installed or removed only after you confirm. They come from the Linux machine's
+        own signed repositories and live inside that machine, never on Windows.
       </div>
     </div>
   );

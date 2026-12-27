@@ -13,10 +13,14 @@ Security posture:
 
 Endpoints:
   GET    /health          machine facts
+  GET    /notices         update/reboot/failed-unit summary
   GET    /sync            manifest of ~/AnyOS
   GET    /file?p=<rel>    file bytes
   PUT    /file?p=<rel>    write file (atomic)
   DELETE /file?p=<rel>    remove file
+
+The resizable terminal helper is a separate script (anyos-pty-bridge.py) sent
+over SSH when a terminal opens, so it never needs root or an agent restart.
 """
 
 import hmac

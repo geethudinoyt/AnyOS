@@ -80,16 +80,19 @@ export function Catalog({
         <div className="search">
           <Search size={15} style={{ opacity: 0.5 }} />
           <input
+            type="search"
+            aria-label="Search distros"
             placeholder="Search distros…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
-        <div className="chips">
+        <div className="chips" role="group" aria-label="Distro categories">
           {categories.map((c) => (
             <button
               key={c}
               className={`chip ${cat === c ? "active" : ""}`}
+              aria-pressed={cat === c}
               onClick={() => setCat(c)}
             >
               {c}
@@ -113,8 +116,13 @@ export function Catalog({
               onClick={() => navigate({ name: "distro", id: d.id })}
               role="button"
               tabIndex={0}
+              aria-label={`Open ${d.name} ${d.version} details`}
               onKeyDown={(e) => {
-                if (e.key === "Enter") navigate({ name: "distro", id: d.id });
+                if (e.target !== e.currentTarget) return;
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  navigate({ name: "distro", id: d.id });
+                }
               }}
             >
               {shot && (
@@ -168,7 +176,14 @@ export function Catalog({
                         </span>
                         <span>{Math.round(pct)}%</span>
                       </div>
-                      <div className="progress">
+                      <div
+                        className="progress"
+                        role="progressbar"
+                        aria-label={`Downloading ${d.name}`}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={Math.round(pct)}
+                      >
                         <div style={{ width: `${pct}%` }} />
                       </div>
                     </div>

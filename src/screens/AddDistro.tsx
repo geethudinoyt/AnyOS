@@ -72,7 +72,7 @@ export function AddDistroModal({
       className="overlay"
       onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}
     >
-      <div className="modal fade-in">
+      <div className="modal fade-in" role="dialog" aria-modal="true" aria-label="Add a distro">
         <div className="modal-head">
           <div className="modal-title">Add a distro</div>
           <div className="modal-sub">
@@ -86,6 +86,7 @@ export function AddDistroModal({
               <label>Name</label>
               <input
                 className="input"
+                aria-label="Distro name"
                 value={name}
                 placeholder="CachyOS"
                 onChange={(e) => setName(e.target.value)}
@@ -95,6 +96,7 @@ export function AddDistroModal({
               <label>Version</label>
               <input
                 className="input"
+                aria-label="Distro version"
                 value={version}
                 placeholder="2026.01"
                 onChange={(e) => setVersion(e.target.value)}
@@ -107,6 +109,7 @@ export function AddDistroModal({
               <label>Family</label>
               <input
                 className="input"
+                aria-label="Distro family"
                 value={family}
                 placeholder="Arch"
                 onChange={(e) => setFamily(e.target.value)}
@@ -116,6 +119,7 @@ export function AddDistroModal({
               <label>Desktop</label>
               <input
                 className="input"
+                aria-label="Desktop environment"
                 value={desktop}
                 placeholder="KDE Plasma"
                 onChange={(e) => setDesktop(e.target.value)}
@@ -127,6 +131,7 @@ export function AddDistroModal({
             <label>ISO URL</label>
             <input
               className="input"
+              aria-label="ISO download URL"
               value={url}
               placeholder="https://mirror.example.org/distro-1.0-amd64.iso"
               spellCheck={false}
@@ -141,6 +146,7 @@ export function AddDistroModal({
               </label>
               <input
                 className="input"
+                aria-label="SHA-256 checksum, optional"
                 value={sha256}
                 placeholder="Verified downloads only"
                 spellCheck={false}
@@ -153,6 +159,7 @@ export function AddDistroModal({
               </label>
               <input
                 className="input"
+                aria-label="ISO size in MB, optional"
                 value={size}
                 placeholder="2600"
                 inputMode="numeric"

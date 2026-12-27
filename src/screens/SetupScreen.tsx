@@ -215,7 +215,7 @@ export function SetupScreen() {
             {ready && bootstrap?.version && <span className="setup-size-total">AnyOS {bootstrap.version}</span>}
           </div>
 
-          <div className="setup-main-status">
+          <div className="setup-main-status" role="status" aria-live="polite">
             <div className="setup-title">
               {title}
               {!ready && !visibleError && !waiting && <span className="setup-dots" aria-hidden="true" />}
@@ -228,6 +228,7 @@ export function SetupScreen() {
               <div
                 className="setup-progress"
                 role="progressbar"
+                aria-label="Setup progress"
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={Math.round(pct)}

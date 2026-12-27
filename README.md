@@ -82,17 +82,19 @@ Workbench is a prebuilt Linux image hosted as a content pack — not assembled b
 - **Utilities:** KeePassXC, FileZilla, Remmina, GParted, Timeshift, archive tools, offline starting guide.
 - **Guest agent:** health, notices, shared-folder sync and self-healing.
 
+**Size headroom:** the build trims non-English translation catalogs and package docs (keeping every copyright file), clears APT caches, runs `fstrim` before flattening and compresses with 2 MiB zstd clusters. Measured against the published 0.3.0 image this cuts the asset by about 161 MiB to 1.78 GiB, leaving 240.5 MB below GitHub's 2 GiB limit.
+
 Heavier specialist stacks (Jupyter, Godot, Blender, FreeCAD, KiCad, Arduino, OBS, Podman, PostgreSQL, security tools and study notes) are not forced into every download — most are available as optional Workbench Packs, and anything else remains installable inside Linux like on any Debian machine.
 
 ## Also included
 
 - **A verified distro catalog** — 9 entries (7 cloud images and 2 desktop ISOs), all with official checksums and checked URLs in CI. Extra distributions can be added with an `https://` ISO link and checksum.
 - **One-click machines for cloud images** — prepare an image, create an overlay disk, attach a cloud-init seed and boot. On Debian/Ubuntu families, an optional GNOME desktop install is offered with its download size shown first; other distros remain honest console images unless they are desktop ISOs or Workbench.
-- **Workbench Packs** — opt-in specialist toolkits installed inside a running Workbench/Ubuntu/Debian machine after confirming the size: Data & AI (Jupyter, pandas, scikit-learn, seaborn), Game development (Godot 3, SDL2, OpenAL, Vulkan), 3D/CAD/PCB (Blender, FreeCAD, OpenSCAD, KiCad), Arduino & electronics, Video & streaming (OBS, Kdenlive, HandBrake), Home server (Podman, nginx, PostgreSQL, Redis), Security lab and Study & notes (Granule flashcards, GoldenDict-ng, Zim, Xournal++). Preview: `docs/media/packs-preview.png`.
+- **Workbench Packs** ? opt-in specialist toolkits installed inside a running Workbench/Ubuntu/Debian machine after confirming the measured download and disk sizes: Data & AI, Game development, 3D/CAD/PCB, Arduino & electronics, Video & streaming, Home server, Security lab and Study & notes. Installed state is read back from the machine and survives restarts; **Remove** uninstalls only packages the pack installed (never base-image tools or packages another pack still needs). Preview: `docs/media/packs-preview.png`.
 - **Apps catalog** — 50+ apps install inside the running machine through apt, dnf, pacman, zypper, apk or xbps, with package-name translation and explicit confirmation before anything is downloaded.
 - **Starter kits** — web, robotics, data, media, game development, server and CS basics for Debian/Ubuntu machines, with a clear warning that they download extra packages.
 - **Shared folders** — `~/AnyOS` inside Linux mirrors a Windows folder. The agent syncs both ways every few seconds, propagates deletions, preserves timestamps and keeps a conflict copy instead of silently overwriting edits.
-- **Terminal** — a real login shell inside the machine.
+- **Terminal** ? a real login shell inside the machine with a genuinely resizable PTY: resizing the window sends an out-of-band `TIOCSWINSZ` so vim, htop and other full-screen programs get `SIGWINCH` instead of stray `stty` keystrokes.
 - **Machine health** — CPU, memory, disk free and uptime come from inside the guest.
 - **Suspend and resume** — closing AnyOS pauses running machines and resumes them next time.
 - **Restore points** — disk snapshots taken while a machine is stopped.
@@ -200,9 +202,9 @@ The app is MIT licensed. QEMU is GPLv2 and is downloaded as a separate runtime p
 | Test | Result |
 |---|---|
 | Frontend typecheck + Vite production build | ✅ |
-| Rust unit tests (31) | ✅ |
+| Rust unit tests (36) | ✅ |
 | Catalog URL + checksum validation (9 entries) | ✅ |
-| Guest agent Python compile | ✅ |
+| Guest agent + PTY bridge Python compile | ✅ |
 | Final Workbench 0.3.0 image build + SHA-256 verification | ✅ Debian 13 + Xfce, 1.93 GiB zstd qcow2, `qemu-img check` clean |
 | Actual app: first-run setup of real engine pack + real Workbench | ✅ Ready screen reached |
 | Actual app: Open my Linux PC → QEMU 11.2 (WHPX) → Xfce desktop on noVNC | ✅ verified with screenshots |
@@ -212,6 +214,10 @@ The app is MIT licensed. QEMU is GPLv2 and is downloaded as a separate runtime p
 | Real QEMU 11.2 + Debian 13 cloud image under TCG: cloud-init, SSH, agent install, health | ✅ |
 | Windows installer packaging: NSIS 13.05 MiB + MSI 14.86 MiB + `.sig` | ✅ production signing key verified locally and in CI |
 | Workbench Packs (8 packs, categories, sizes, confirmation, streaming install log) | ✅ UI verified; real Study & notes install completed in Workbench and verified on PATH |
+| Terminal real PTY resize (out-of-band resize frames + SIGWINCH) | ? guest harness: 24?80 ? 31?101, foreground process got SIGWINCH; shell opened live in the app |
+| Workbench Packs persistence and uninstall in the real app | ? marker persists across navigation; Remove clears ownership and removes binaries; base tools kept |
+| High-DPI / accessibility audit (900?560, 1024?640, 1280?720, 1440?900; 7 screens + Setup) | ? no horizontal overflow, unnamed controls or clipped setup components; window fits monitor work area |
+| Workbench size headroom (trim locales/docs, clean APT caches, fstrim, 2 MiB clusters) | ? measured 1.78 GiB image (161 MiB smaller), 240.5 MB under 2 GiB; trimmed image boots to Xfce |
 | Tagged Release workflow: Workbench build, content packaging, signing, draft/publish | ✅ [run 52157450901](https://github.com/geethudinoyt/AnyOS/actions/runs/52157450901) |
 | Published [v0.3.0 GitHub Release](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.3.0): 8 assets, public URLs, SHA-256 digests and engine download | ✅ engine hash and Workbench/asset digests match `bootstrap.json` |
 | Clean secondary Windows PC installation test | ⏳ needs a separate test PC |

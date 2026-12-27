@@ -164,6 +164,7 @@ export function Settings() {
               </div>
               <input
                 className="input settings-input"
+                aria-label="Username inside new machines"
                 value={form.guest_user}
                 spellCheck={false}
                 onChange={(e) => set("guest_user", e.target.value)}
@@ -180,6 +181,7 @@ export function Settings() {
               <div className="settings-control">
                 <input
                   className="input settings-input"
+                  aria-label="Password inside new machines"
                   type={showPassword ? "text" : "password"}
                   value={form.guest_password}
                   placeholder="Generated per machine"
@@ -217,6 +219,7 @@ export function Settings() {
                 <input
                   className="range"
                   type="range"
+                  aria-label="Default memory in GB"
                   min={1024}
                   max={32768}
                   step={1024}
@@ -235,6 +238,7 @@ export function Settings() {
                 <input
                   className="range"
                   type="range"
+                  aria-label="Default processors"
                   min={1}
                   max={16}
                   step={1}
@@ -253,6 +257,7 @@ export function Settings() {
                 <input
                   className="range"
                   type="range"
+                  aria-label="Default disk size in GB"
                   min={8}
                   max={200}
                   step={2}
@@ -272,6 +277,7 @@ export function Settings() {
               </div>
               <input
                 className="settings-check"
+                aria-label="Open desktops in fullscreen by default"
                 type="checkbox"
                 checked={form.fullscreen_on_open}
                 onChange={(e) => set("fullscreen_on_open", e.target.checked)}
@@ -455,7 +461,15 @@ export function Settings() {
                 <div className="k">AnyOS {version || "0.3.0"}</div>
                 <div className="s">{note}</div>
                 {updatePct !== null && (
-                  <div className="progress" style={{ marginTop: 10 }}>
+                  <div
+                    className="progress"
+                    role="progressbar"
+                    aria-label="App update progress"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.round(updatePct)}
+                    style={{ marginTop: 10 }}
+                  >
                     <div style={{ width: `${updatePct}%` }} />
                   </div>
                 )}
@@ -515,7 +529,7 @@ export function Settings() {
 
       {confirmReset && (
         <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && setConfirmReset(false)}>
-          <div className="modal fade-in" style={{ maxWidth: 460 }}>
+          <div className="modal fade-in" role="dialog" aria-modal="true" aria-label="Reset AnyOS" style={{ maxWidth: 460 }}>
             <div className="modal-head">
               <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                 <div className="danger-orb"><Trash2 size={20} /></div>

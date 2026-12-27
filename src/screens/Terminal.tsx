@@ -80,6 +80,16 @@ export function TerminalScreen({ id }: { id: string }) {
 
     let session: number | null = null;
     let disposed = false;
+    let lastCols = term.cols;
+    let lastRows = term.rows;
+
+    const syncRemoteSize = () => {
+      if (disposed || session === null) return;
+      if (term.cols === lastCols && term.rows === lastRows) return;
+      lastCols = term.cols;
+      lastRows = term.rows;
+      invoke("resize_terminal", { session, cols: term.cols, rows: term.rows }).catch(() => {});
+    };
 
     const channel = new Channel<TerminalEvent>();
     channel.onmessage = (event) => {
@@ -100,11 +110,24 @@ export function TerminalScreen({ id }: { id: string }) {
         session = s;
         setStatus("live");
         term.focus();
+        // The container may have been resized while SSH was connecting.
+        syncRemoteSize();
         // Automation hook for the dev harness.
         if (import.meta.env.DEV) {
           (window as unknown as Record<string, unknown>).__term = {
             session: s,
             write: (text: string) => invoke("write_terminal", { session: s, data: encode(text) }),
+            resize: (cols: number, rows: number) =>
+              invoke("resize_terminal", { session: s, cols, rows }),
+            size: () => ({ cols: term.cols, rows: term.rows }),
+            text: () => {
+              const buf = term.buffer.active;
+              let out = "";
+              for (let i = 0; i < buf.length; i++) {
+                out += `${buf.getLine(i)?.translateToString(true) ?? ""}\n`;
+              }
+              return out;
+            },
           };
         }
       })
@@ -122,9 +145,10 @@ export function TerminalScreen({ id }: { id: string }) {
     const onResize = () => {
       if (disposed) return;
       fit.fit();
-      // Refitting the local terminal is safe at any time. Do not inject a
-      // remote `stty` command here: if vim, htop or another full-screen app is
-      // open, that text would be interpreted as keystrokes by that program.
+      // Send the new size out-of-band to the PTY bridge. Nothing is typed
+      // into the shell, so vim/htop receive a real SIGWINCH instead of stray
+      // `stty` keystrokes.
+      syncRemoteSize();
     };
     const observer = new ResizeObserver(onResize);
     observer.observe(node);
@@ -143,7 +167,7 @@ export function TerminalScreen({ id }: { id: string }) {
   return (
     <div className="terminal-screen">
       <div className="terminal-bar">
-        <button className="btn sm ghost" onClick={close} title="Back to library">
+        <button className="btn sm ghost" onClick={close} title="Back to library" aria-label="Back to library">
           <ArrowLeft size={15} />
         </button>
         <span className="name">{vm?.name ?? "Machine"}</span>
@@ -166,7 +190,7 @@ export function TerminalScreen({ id }: { id: string }) {
             <RefreshCw size={13} /> Reconnect
           </button>
         )}
-        <button className="btn sm ghost" onClick={close} title="Close terminal">
+        <button className="btn sm ghost" onClick={close} title="Close terminal" aria-label="Close terminal">
           Close
         </button>
       </div>
@@ -187,6 +211,7 @@ export function TerminalScreen({ id }: { id: string }) {
               setTips(false);
             }}
             title="Hide this tip"
+            aria-label="Hide this tip"
           >
             <X size={14} />
           </button>

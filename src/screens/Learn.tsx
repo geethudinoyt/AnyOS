@@ -228,6 +228,7 @@ export function Learn() {
             <button
               key={g.id}
               className={`goal-card ${goal === g.id ? "active" : ""}`}
+              aria-pressed={goal === g.id}
               onClick={() => setGoal(g.id)}
             >
               <Icon size={17} />

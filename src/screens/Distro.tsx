@@ -186,6 +186,13 @@ export function DistroScreen({
           onClick={() => setShot(hero)}
           role="button"
           tabIndex={0}
+          aria-label={`Open screenshot: ${hero.title}`}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              setShot(hero);
+            }
+          }}
         >
           <img src={hero.src} alt={hero.title} draggable={false} />
           <div className="cap">{hero.title}</div>
@@ -232,7 +239,20 @@ export function DistroScreen({
               </div>
               <div className="shot-grid">
                 {rest.map((s) => (
-                  <div className="shot" key={s.src} onClick={() => setShot(s)}>
+                  <div
+                    className="shot"
+                    key={s.src}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Open screenshot: ${s.title}`}
+                    onClick={() => setShot(s)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setShot(s);
+                      }
+                    }}
+                  >
                     <img src={s.src} alt={s.title} loading="lazy" draggable={false} />
                   </div>
                 ))}
@@ -369,8 +389,14 @@ export function DistroScreen({
       </div>
 
       {shot && (
-        <div className="lightbox" onClick={() => setShot(null)}>
-          <button className="close" onClick={() => setShot(null)}>
+        <div
+          className="lightbox"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Screenshot: ${shot.title}`}
+          onClick={() => setShot(null)}
+        >
+          <button className="close" aria-label="Close screenshot" onClick={() => setShot(null)}>
             <X size={16} />
           </button>
           <img src={shot.src} alt={shot.title} onClick={(e) => e.stopPropagation()} />

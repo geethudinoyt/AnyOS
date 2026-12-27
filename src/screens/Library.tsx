@@ -393,6 +393,7 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                         <button
                           className="btn sm ghost"
                           title="Save a restore point — taken while the machine is off"
+                          aria-label="Save a restore point"
                           onClick={() => savePoint(vm)}
                         >
                           <Camera size={13} />
@@ -401,6 +402,7 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                           <button
                             className="btn sm ghost"
                             title="Go back to the restore point"
+                            aria-label="Go back to the restore point"
                             onClick={() => goBack(vm)}
                           >
                             <History size={13} />
@@ -412,6 +414,7 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                     <button
                       className="btn sm ghost"
                       title="Open a terminal in the machine"
+                      aria-label="Open a terminal in the machine"
                       onClick={() => openTerminal(vm.id)}
                     >
                       <TerminalSquare size={13} />
@@ -419,6 +422,7 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                     <button
                       className="btn sm ghost"
                       title="Collect files from the machine into this folder"
+                      aria-label="Collect files from the machine"
                       onClick={async () => {
                         try {
                           const n = await api.syncShare(vm.id, "pull");
@@ -438,6 +442,7 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                     <button
                       className="btn sm ghost"
                       title="Send files from this folder into the machine"
+                      aria-label="Send files into the machine"
                       onClick={async () => {
                         try {
                           const n = await api.syncShare(vm.id, "push");
@@ -457,6 +462,7 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                     <button
                       className="btn sm ghost"
                       title="Open shared folder on this PC"
+                      aria-label="Open shared folder on this PC"
                       onClick={() =>
                         api
                           .vmShareDir(vm.id)
@@ -469,6 +475,7 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                     <button
                       className="btn sm ghost danger-ghost"
                       title="Delete this machine"
+                      aria-label="Delete this machine"
                       onClick={() => setConfirming(vm.id)}
                     >
                       <Trash2 size={13} />

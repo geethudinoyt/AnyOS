@@ -323,7 +323,7 @@ export function Display({ id }: { id: string }) {
   return (
     <div className={`display-screen ${full ? "full" : ""}`}>
       <div className={`display-bar ${full && !gl ? "floating" : ""} ${barShown ? "" : "hidden"}`}>
-        <button className="btn sm ghost" onClick={closeDisplay} title="Back to library (Ctrl+Alt+Shift+Q)">
+        <button className="btn sm ghost" onClick={closeDisplay} title="Back to library (Ctrl+Alt+Shift+Q)" aria-label="Back to library">
           <ArrowLeft size={15} />
         </button>
         <span className="name">{vm?.name ?? "Virtual machine"}</span>
@@ -350,7 +350,7 @@ export function Display({ id }: { id: string }) {
         <div className="grow" />
         {session && <span className="display-hint">{session}</span>}
         {!gl && (
-          <button className="btn sm ghost" onClick={paste} title="Clipboard">
+          <button className="btn sm ghost" onClick={paste} title="Clipboard" aria-label="Paste clipboard into the machine">
             <Clipboard size={15} />
           </button>
         )}
@@ -358,22 +358,25 @@ export function Display({ id }: { id: string }) {
           className="btn sm ghost"
           onClick={() => rfb.current?.sendCtrlAltDel()}
           title="Send Ctrl+Alt+Del"
+          aria-label="Send Ctrl+Alt+Del"
         >
           <Keyboard size={15} />
         </button>
-        <button className="btn sm ghost" onClick={toggleFull} title="Fullscreen (Ctrl+Alt+Shift+F)">
+        <button className="btn sm ghost" onClick={toggleFull} title="Fullscreen (Ctrl+Alt+Shift+F)" aria-label={full ? "Leave fullscreen" : "Enter fullscreen"}>
           {full ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
         </button>
         <button
           className="btn sm ghost"
           onClick={() => useStore.getState().openTerminal(id)}
           title="Terminal"
+          aria-label="Open terminal"
         >
           <TerminalSquare size={14} />
         </button>
         <button
           className="btn sm ghost"
           onClick={() => useStore.getState().suspendVm(id)}
+          aria-label="Suspend machine"
           title="Suspend — keeps the machine, frees the CPU"
         >
           <Pause size={14} />
@@ -407,7 +410,7 @@ export function Display({ id }: { id: string }) {
         )}
 
         {hint && (
-          <div className="display-hint-toast">
+          <div className="display-hint-toast" role="status" aria-live="polite">
             Top edge: toolbar · Ctrl+Alt+Shift+F fullscreen · Ctrl+Alt+Shift+Q back to AnyOS
           </div>
         )}

@@ -118,6 +118,7 @@ export function Apps() {
               <span className="apps-target-label">Install into</span>
               <select
                 className="input apps-select"
+                aria-label="Install apps into machine"
                 value={vmId ?? ""}
                 onChange={(e) => setVmId(e.target.value)}
               >
@@ -147,19 +148,22 @@ export function Apps() {
 
       <div className="toolbar apps-toolbar">
         <div className="input-wrap">
-          <Search size={15} />
+          <Search size={15} aria-hidden="true" />
           <input
             className="input"
+            type="search"
+            aria-label="Search apps"
             placeholder="Search apps…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
-        <div className="chips">
+        <div className="chips" role="group" aria-label="App categories">
           {categories.map((c) => (
             <button
               key={c}
               className={`chip ${cat === c ? "active" : ""}`}
+              aria-pressed={cat === c}
               onClick={() => setCat(c)}
             >
               {c}
@@ -215,7 +219,7 @@ export function Apps() {
       </div>
 
       {log && (
-        <div className="apps-log">
+        <div className="apps-log" role="status" aria-live="polite">
           <Loader2 size={14} className="spin" />
           <b>{log.app}</b>
           <span>{log.line || "Working…"}</span>

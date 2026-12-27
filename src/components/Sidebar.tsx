@@ -20,7 +20,7 @@ export function Sidebar({ onNew }: { onNew: () => void }) {
   const active = route.name === "distro" ? "distros" : route.name;
 
   return (
-    <aside className="sidebar">
+    <aside className="sidebar" aria-label="Workspace">
       <button className="btn primary" style={{ width: "100%", marginBottom: 10 }} onClick={onNew}>
         <Plus size={16} /> New virtual machine
       </button>
@@ -30,6 +30,7 @@ export function Sidebar({ onNew }: { onNew: () => void }) {
         <button
           key={id}
           className={`nav-item ${active === id ? "active" : ""}`}
+          aria-current={active === id ? "page" : undefined}
           onClick={() => navigate(target)}
         >
           <Icon size={17} strokeWidth={1.9} />
