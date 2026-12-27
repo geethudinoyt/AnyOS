@@ -53,11 +53,16 @@ export function Display({ id }: { id: string }) {
 
     (async () => {
       try {
-        const port = await api.vncWsPort(id);
+        const bridge = await api.vncWsPort(id);
         if (dead || !target.current) return;
 
         target.current.innerHTML = "";
-        client = new RFB(target.current, `ws://127.0.0.1:${port}`);
+        // The bridge only accepts this per-machine token, so another local page
+        // or process that guesses the port cannot drive the display.
+        client = new RFB(
+          target.current,
+          `ws://127.0.0.1:${bridge.port}?token=${encodeURIComponent(bridge.token)}`,
+        );
         // QEMU's "extended key event" message carries an XT scancode, and on
         // QEMU 11 that path loses modifier state: Ctrl, Alt, Shift and Super
         // arrive as bare key taps, so Ctrl+C, Alt+Tab and every shortcut in

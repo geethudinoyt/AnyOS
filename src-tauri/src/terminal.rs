@@ -61,7 +61,7 @@ pub fn start_terminal(
         "stty cols {cols} rows {rows} 2>/dev/null; export TERM=xterm-256color; exec bash -l"
     );
 
-    let mut cmd = qemu::hidden_command(&PathBuf::from("ssh"));
+    let mut cmd = qemu::hidden_command(&qemu::host_tool("ssh"));
     cmd.args([
         "-tt",
         "-i",
@@ -80,7 +80,7 @@ pub fn start_terminal(
         "ServerAliveInterval=20",
         "-o",
         "LogLevel=ERROR",
-        &format!("{}@127.0.0.1", crate::settings::Settings::load().guest_user),
+        &format!("{}@127.0.0.1", rec.user()),
         &remote,
     ]);
     cmd.stdin(Stdio::piped())
@@ -165,13 +165,20 @@ pub fn resize_terminal(
     let sessions = state.terminals.sessions.lock().unwrap();
     let s = sessions.get(&session).ok_or("session closed")?;
     let mut stdin = s.stdin.lock().unwrap();
-    let cmd = format!("\x15stty cols {} rows {} 2>/dev/null\n", cols.clamp(20, 400), rows.clamp(5, 200));
+    let cmd = format!(
+        "\x15stty cols {} rows {} 2>/dev/null\n",
+        cols.clamp(20, 400),
+        rows.clamp(5, 200)
+    );
     stdin.write_all(cmd.as_bytes()).map_err(|e| e.to_string())?;
     stdin.flush().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub fn close_terminal(state: tauri::State<'_, crate::AppState>, session: u32) -> Result<(), String> {
+pub fn close_terminal(
+    state: tauri::State<'_, crate::AppState>,
+    session: u32,
+) -> Result<(), String> {
     let mut sessions = state.terminals.sessions.lock().unwrap();
     if let Some(mut s) = sessions.remove(&session) {
         // Send EOF first so the shell can clean up, then make sure.

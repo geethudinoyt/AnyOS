@@ -19,6 +19,7 @@ Endpoints:
   DELETE /file?p=<rel>    remove file
 """
 
+import hmac
 import json
 import os
 import shutil
@@ -33,9 +34,12 @@ HOME = os.path.expanduser("~")
 ROOT = os.path.join(HOME, "AnyOS")
 TOKEN = os.environ.get("ANYOS_TOKEN", "")
 PORT = int(os.environ.get("ANYOS_AGENT_PORT", "7788"))
-BIND = os.environ.get("ANYOS_AGENT_BIND", "0.0.0.0")
-VERSION = "1"
+# QEMU user-mode networking gives the guest 10.0.2.15. The service only needs
+# that NAT-facing address, not every interface the guest may add later.
+BIND = os.environ.get("ANYOS_AGENT_BIND", "10.0.2.15")
+VERSION = "2"
 MAX_BODY = 256 * 1024 * 1024
+TEMP_SUFFIXES = (".anyos-tmp", ".anyos-tmp.tmp")
 
 os.makedirs(ROOT, exist_ok=True)
 
@@ -43,6 +47,8 @@ os.makedirs(ROOT, exist_ok=True)
 def safe_path(rel):
     """Resolve a relative path inside ~/AnyOS, refusing anything that escapes."""
     rel = (rel or "").lstrip("/")
+    if "\x00" in rel or "\\" in rel:
+        raise ValueError("path is not valid across operating systems")
     full = os.path.realpath(os.path.join(ROOT, rel))
     root = os.path.realpath(ROOT)
     if full != root and not full.startswith(root + os.sep):
@@ -52,9 +58,15 @@ def safe_path(rel):
 
 def manifest():
     entries = []
-    for base, _dirs, files in os.walk(ROOT):
+    for base, dirs, files in os.walk(ROOT, followlinks=False):
+        # Scratch/cache folders are managed by the guest tools, not the share.
+        dirs[:] = [d for d in dirs if d not in (".git", "node_modules", "target")]
         for name in files:
+            if name.endswith(TEMP_SUFFIXES):
+                continue
             full = os.path.join(base, name)
+            if os.path.islink(full):
+                continue
             try:
                 st = os.stat(full)
             except OSError:
@@ -158,6 +170,9 @@ def notices():
 class Handler(BaseHTTPRequestHandler):
     server_version = "AnyOSAgent/" + VERSION
     protocol_version = "HTTP/1.1"
+    # Idle or stalled connections are closed instead of pinning a thread for
+    # ever. Loopback transfers of 256 MB still finish comfortably in 30 s gaps.
+    timeout = 30
 
     def log_message(self, *_args):
         pass
@@ -172,7 +187,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _auth(self):
         header = self.headers.get("Authorization", "")
-        if not TOKEN or header != "Bearer " + TOKEN:
+        expected = "Bearer " + TOKEN
+        if not TOKEN or not hmac.compare_digest(header, expected):
             self._json(401, {"error": "unauthorized"})
             return False
         return True
@@ -219,7 +235,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(400, {"error": str(exc)})
         query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
         mtime = query.get("m", [""])[0]
-        length = int(self.headers.get("Content-Length", "0"))
+        if full == os.path.realpath(ROOT) or full.endswith(TEMP_SUFFIXES):
+            return self._json(400, {"error": "invalid file name"})
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            return self._json(400, {"error": "invalid length"})
+        if length < 0:
+            return self._json(400, {"error": "invalid length"})
         if length > MAX_BODY:
             return self._json(413, {"error": "file too large"})
         os.makedirs(os.path.dirname(full), exist_ok=True)
@@ -232,6 +255,14 @@ class Handler(BaseHTTPRequestHandler):
                     break
                 fh.write(chunk)
                 remaining -= len(chunk)
+            fh.flush()
+            os.fsync(fh.fileno())
+        if remaining != 0:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            return self._json(400, {"error": "upload ended early"})
         os.replace(tmp, full)
         # Keep the host's timestamp so the two sides do not ping-pong forever.
         if mtime:

@@ -19,17 +19,8 @@ pub fn ensure_keypair() -> Option<String> {
     let pub_path = dir.join("id_ed25519.pub");
 
     if !pub_path.exists() {
-        let ok = std::process::Command::new("ssh-keygen")
-            .args([
-                "-q",
-                "-t",
-                "ed25519",
-                "-N",
-                "",
-                "-C",
-                "anyos",
-                "-f",
-            ])
+        let ok = std::process::Command::new(crate::qemu::host_tool("ssh-keygen"))
+            .args(["-q", "-t", "ed25519", "-N", "", "-C", "anyos", "-f"])
             .arg(&priv_path)
             .status()
             .map(|s| s.success())
@@ -39,5 +30,7 @@ pub fn ensure_keypair() -> Option<String> {
         }
     }
 
-    std::fs::read_to_string(pub_path).ok().map(|s| s.trim().to_string())
+    std::fs::read_to_string(pub_path)
+        .ok()
+        .map(|s| s.trim().to_string())
 }

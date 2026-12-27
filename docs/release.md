@@ -1,103 +1,171 @@
 # Releasing AnyOS
 
-Two different signatures are involved, and they solve different problems.
+AnyOS has two kinds of release artifacts:
 
-| | What it proves | Status |
+1. **App release** — signed Tauri installers (`AnyOS_<ver>_x64-setup.exe`, `.msi`), updater signatures, `latest.json`.
+2. **Content release** — the files first-run setup downloads from GitHub Release assets:
+   - `anyos-engine-<ver>.zip` (portable QEMU runtime)
+   - `anyos-workbench-<ver>.qcow2` (prebuilt Debian 13 + Xfce Workbench)
+   - `bootstrap.json` (manifest with sizes, SHA-256, and mirror URLs)
+
+All of these are attached to the same `v<version>` GitHub Release. The app's baked-in manifest
+points at `https://github.com/geethudinoyt/AnyOS/releases/download/v<version>/...`.
+
+## Signatures
+
+| Signature | What it proves | Status |
 |---|---|---|
-| **Update signature** (minisign) | the update you download was built by you, not swapped in transit | wired, key generated, artifacts signed |
-| **Authenticode** (Windows code signing) | Windows trusts the publisher, so SmartScreen stops warning | **not done** â€” needs a certificate you buy |
+| **Updater signature** (minisign) | The update was built by the project, not swapped in transit | Wired through `createUpdaterArtifacts` and `TAURI_SIGNING_PRIVATE_KEY` |
+| **Content SHA-256** | Downloaded engine/Workbench archives are complete and untampered | Required for every component in `bootstrap.json` |
+| **Authenticode** | Windows trusts the publisher and SmartScreen stops warning | Not purchased yet; see below |
 
-The updater will refuse an update whose minisign signature does not match, even
-if the file is served over HTTPS. That is the important one for safety. The
-missing one only affects first-run warnings.
+The app falls back to the baked manifest if needed, verifies every downloaded byte, and refuses
+anything whose hash does not match.
 
-## One-time setup (already done on this machine)
+## One-time setup
+
+The updater key pair was generated on the maintainer's machine:
 
 ```powershell
 npx tauri signer generate -w $env:USERPROFILE\.tauri\anyos.key
 ```
 
-That produces:
+Keep `%USERPROFILE%\.tauri\anyos.key` and its password file (`anyos.key.password`) private and
+backed up offline. If they are lost, existing installs cannot accept future signed updates.
 
-- `%USERPROFILE%\.tauri\anyos.key` â€” **private**, never commit, never upload
-- `%USERPROFILE%\.tauri\anyos.key.pub` â€” public, already in `tauri.conf.json`
-- the password for the key is stored beside it in `anyos.key.password`
+**Key rotation in 0.3.0:** the v0.3.0 release uses a freshly generated production key pair stored in
+`%USERPROFILE%\.tauri\anyos.key` (public key embedded in `src-tauri/tauri.conf.json`) and in the
+repository's encrypted Actions secrets. The earlier v0.1.0 preview used the previous key, so an
+existing v0.1.0 install should be replaced by installing v0.3.0 once manually. Auto-updates built
+from v0.3.0 onward verify with the new key.
 
-**Back both files up offline.** If the key or password is lost, existing installs
-can never be updated again â€” they will reject every future build.
-
-For CI, set:
+Repository secrets required by `.github/workflows/release.yml`:
 
 ```
-TAURI_SIGNING_PRIVATE_KEY          # the key file contents or a path to it
-TAURI_SIGNING_PRIVATE_KEY_PASSWORD # its password
+TAURI_SIGNING_PRIVATE_KEY           # key file contents or a path to it
+TAURI_SIGNING_PRIVATE_KEY_PASSWORD  # its password
 ```
 
-## Cut a release
+## Cutting a release
 
-1. Bump the version in three places (`src-tauri/tauri.conf.json`,
-   `package.json`, `src-tauri/Cargo.toml`).
-2. Build with the key in the environment:
+1. Bump the version in:
+   - `package.json` and `package-lock.json`
+   - `src-tauri/Cargo.toml` (and run `cargo check` so `Cargo.lock` updates)
+   - `src-tauri/tauri.conf.json`
+2. Update `README.md` and `docs/PLAN.md` if user-visible behavior changed.
+3. Commit, run CI, and push a tag:
 
    ```powershell
-   $env:TAURI_SIGNING_PRIVATE_KEY = Get-Content "$env:USERPROFILE\.tauri\anyos.key" -Raw
-   $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = Get-Content "$env:USERPROFILE\.tauri\anyos.key.password" -Raw
-   npm run tauri build
+   git tag v0.3.0
+   git push origin v0.3.0
    ```
 
-3. Collect from `src-tauri/target/release/bundle/`:
+4. The **Release** workflow:
+   - builds the Workbench image on Ubuntu (`scripts/build-workbench.sh`);
+   - installs QEMU, fetches portable Win32-OpenSSH (`scripts/prepare-host-tools.ps1`);
+   - packages engine + Workbench and writes `bootstrap.json` (`scripts/build-content.ps1 -InstallManifest`);
+   - runs `npm run tauri build` with the signing secrets;
+   - writes `latest.json` (`scripts/make-latest.ps1`);
+   - opens a **draft** GitHub Release with installers, signatures, `latest.json`, content packs and
+     `bootstrap.json`.
+5. Check the draft: download the installer on a clean Windows machine with no QEMU/OpenSSH, install
+   it, let first-run setup finish, confirm the Workbench desktop opens, then publish.
 
-   - `msi/AnyOS_<version>_x64_en-US.msi` + `.msi.sig`
-   - `nsis/AnyOS_<version>_x64-setup.exe` + `.exe.sig`
+## Manual local build
 
-   The `.sig` files are the updater signatures for those exact installers. If
-   either signature is missing, the build was made without
-   `createUpdaterArtifacts` or without the signing key in the environment.
+```powershell
+# Host helpers (small, bundled in the installer)
+powershell -ExecutionPolicy Bypass -File scripts\prepare-host-tools.ps1
 
-4. Write `latest.json` next to them:
+# Content packs (requires a local QEMU runtime and a built Workbench image)
+powershell -ExecutionPolicy Bypass -File scripts\build-content.ps1 `
+  -Version 0.3.0 `
+  -EngineDir "C:\Program Files\qemu" `
+  -WorkbenchImage "dist\content-src\anyos-workbench-0.3.0.qcow2" `
+  -BaseUrl "https://github.com/geethudinoyt/AnyOS/releases/download/v0.3.0" `
+  -InstallManifest
 
-   ```json
-   {
-     "version": "0.2.0",
-     "notes": "What changed in this build.",
-     "pub_date": "2026-12-06T00:00:00Z",
-     "platforms": {
-       "windows-x86_64": {
-         "signature": "<contents of AnyOS_0.2.0_x64-setup.exe.sig>",
-         "url": "https://github.com/geethudinoyt/AnyOS/releases/download/v0.2.0/AnyOS_0.2.0_x64-setup.exe"
-       },
-       "windows-x86_64-msi": {
-         "signature": "<contents of AnyOS_0.2.0_x64_en-US.msi.sig>",
-         "url": "https://github.com/geethudinoyt/AnyOS/releases/download/v0.2.0/AnyOS_0.2.0_x64_en-US.msi"
-       }
-     }
-   }
-   ```
+$env:TAURI_SIGNING_PRIVATE_KEY = Get-Content "$env:USERPROFILE\.tauri\anyos.key" -Raw
+$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = Get-Content "$env:USERPROFILE\.tauri\anyos.key.password" -Raw
+npm run tauri build
+```
 
-   `signature` is the **file contents**, not a path. The `-msi` entry is
-   optional; NSIS is what most people install, so `windows-x86_64` matters most.
+For local first-run testing before assets are hosted, point the app at a manifest that uses
+`file://` URLs:
 
-5. Publish a GitHub release tagged `v<version>` with the installers, the updater
-   archives, the `.sig` files and `latest.json`.
+```powershell
+$env:ANYOS_BOOTSTRAP_MANIFEST = "D:\anyos-content\bootstrap.json"
+npm run tauri dev
+```
 
-6. The app checks
-   `https://github.com/geethudinoyt/AnyOS/releases/latest/download/latest.json`
-   (already configured in `tauri.conf.json`). Change that endpoint in one place
-   if you host releases elsewhere.
+`file://` URLs are accepted only when `ANYOS_BOOTSTRAP_MANIFEST` is set or in debug builds. Release
+builds require HTTPS.
 
-## Rollback
+## Content manifest
 
-Delete or replace `latest.json` with a file describing the previous version.
-Clients only move forward, so a bad build is fixed by shipping a higher version
-whose `url` points at the good installer.
+`bootstrap.json` schema 1:
 
-## What is still missing
+```json
+{
+  "schema": 1,
+  "version": "0.3.0",
+  "components": [
+    {
+      "id": "engine",
+      "name": "AnyOS Engine",
+      "description": "Portable QEMU runtime...",
+      "version": "0.3.0",
+      "kind": "zip",
+      "size_bytes": 123456789,
+      "extract_bytes": 308641972,
+      "sha256": "<64 lowercase hex>",
+      "urls": [
+        "https://github.com/geethudinoyt/AnyOS/releases/download/v0.3.0/anyos-engine-0.3.0.zip"
+      ],
+      "dest": "runtime/qemu",
+      "required": true
+    },
+    {
+      "id": "workbench",
+      "name": "AnyOS Workbench",
+      "version": "0.3.0",
+      "kind": "file",
+      "size_bytes": 1234567890,
+      "extract_bytes": 0,
+      "sha256": "<64 lowercase hex>",
+      "urls": [
+        "https://github.com/geethudinoyt/AnyOS/releases/download/v0.3.0/anyos-workbench-0.3.0.qcow2"
+      ],
+      "dest": "images/workbench-0.3.0.qcow2",
+      "required": true
+    }
+  ]
+}
+```
 
-- **Authenticode certificate.** Buy one (OV or EV), then either set
-  `bundle.windows.certificateThumbprint` or a custom `signCommand` in
-  `tauri.conf.json`. This is a purchase, not a code change.
-- **Repository secrets.** `.github/workflows/release.yml` now builds the signed
-  installers on a `v*` tag and opens a draft release, but it needs
-  `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` set in
-  the repository. The draft is published by hand after checking the installers.
+Add fallback mirrors by appending URLs to `urls` (or pass `-FallbackBaseUrl` to the pack script).
 
+Workbench's destination is deliberately versioned. Existing machine overlays keep referencing the
+base image they were created from; installing a new Workbench only updates `images/workbench.current`,
+which new machines follow. The previous engine runtime is kept at `runtime/qemu.previous`.
+
+### Content updates
+
+The app's **Check content** action (`bootstrap_check_updates`) fetches the manifest from
+`https://github.com/geethudinoyt/AnyOS/releases/latest/download/bootstrap.json` (override with
+`ANYOS_CONTENT_MANIFEST_URL`). The published release must therefore include `bootstrap.json`,
+`anyos-engine-<ver>.zip` and `anyos-workbench-<ver>.qcow2` as assets. Installing an update requires
+all Linux machines to be shut down; the downloaded manifest is cached in
+`%LOCALAPPDATA%\AnyOS\content-manifest.json` and used by later launches.
+
+## Still external
+
+- **Authenticode certificate.** Buy an OV/EV certificate and configure
+  `bundle.windows.certificateThumbprint` or a custom `signCommand`, or accept the SmartScreen warning
+  for unsigned installers.
+- **Hosting the release assets.** The workflow uploads them to GitHub Releases. If GitHub is
+  unreachable in your region, add a mirror base URL to the manifest. The Workbench image is built
+  as zstd-compressed qcow2 with 1 MiB clusters (~1.94 GiB measured) specifically to stay below
+  GitHub's 2 GiB per-asset limit.
+- **Clean-machine verification.** WHPX and real first boot need a Windows machine with virtualisation
+  enabled; hosted CI cannot prove hardware acceleration.

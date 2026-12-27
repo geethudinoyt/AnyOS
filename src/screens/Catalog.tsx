@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { ask } from "@tauri-apps/plugin-dialog";
 import { Search, Download, Loader2, Check, ArrowUpRight, Plus } from "lucide-react";
 import { useStore } from "../lib/store";
 import { navigate } from "../lib/router";
@@ -41,6 +42,15 @@ export function Catalog({
   }, [catalog, q, cat]);
 
   const get = async (d: Distro) => {
+    const size = d.size_mb > 0 ? `\n\nDownload size: about ${formatSize(d.size_mb)}.` : "";
+    const integrity = d.sha256 || d.sha512
+      ? "\nThe file will be checked after it downloads."
+      : "\nHeads up: this entry has no checksum published, so its integrity cannot be verified.";
+    const yes = await ask(
+      `Download ${d.name} ${d.version} from the internet now?${size}${integrity}`,
+      { title: "Download Linux image", kind: "info" },
+    );
+    if (!yes) return;
     setBusy(d.id);
     try {
       const path = await prepare(d);

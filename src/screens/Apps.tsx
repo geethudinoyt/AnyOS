@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { ask } from "@tauri-apps/plugin-dialog";
 import { Channel } from "@tauri-apps/api/core";
 import {
   Check,
@@ -63,6 +64,12 @@ export function Apps() {
       toast("Start a machine first — apps install inside it", "info");
       return;
     }
+    const machine = vms.find((v) => v.id === vmId);
+    const yes = await ask(
+      `Install ${app.name} inside ${machine?.name ?? "the Linux machine"}?\n\nThe machine will download and install: ${app.packages.join(", ")}. This needs internet access inside Linux.`,
+      { title: `Install ${app.name}`, kind: "info" },
+    );
+    if (!yes) return;
     setState((s) => ({ ...s, [app.id]: "installing" }));
     setLog({ app: app.name, line: "Starting…" });
 

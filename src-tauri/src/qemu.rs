@@ -12,14 +12,13 @@ pub struct QemuStatus {
     pub whpx: bool,
     pub accelerators: Vec<String>,
     pub qemu_img: Option<String>,
-    /// "Bundled" when the copy shipped inside AnyOS was used, "System" when it
-    /// came from an install on this PC.
+    /// Where the engine came from: installed by AnyOS setup, shipped as a
+    /// resource, or found on this PC (development fallback).
     pub source: Option<String>,
 }
 
-/// Where Tauri unpacked the app's bundled resources, set once at startup.
-/// A release can drop QEMU into `resources/qemu` and it will be preferred over
-/// anything installed on the machine, so the exe works on a fresh PC.
+/// Where Tauri unpacked app resources, set once at startup. Portable host
+/// helpers (OpenSSH) and development resource overrides live here.
 static RESOURCE_DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
 
 pub fn set_resource_dir(dir: Option<PathBuf>) {
@@ -46,50 +45,93 @@ fn find_in(dir: &Path) -> Option<PathBuf> {
 /// a copy bundled with AnyOS, then the usual Windows install locations.
 fn qemu_dirs() -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = Vec::new();
+    // 1. The self-contained runtime downloaded by the app's setup flow.
+    push_unique(&mut dirs, crate::store::runtime_dir());
+    // 2. Resources shipped with the app (development builds and future packs).
     if let Some(dir) = RESOURCE_DIR.get().and_then(|d| d.clone()) {
         push_unique(&mut dirs, dir.join("qemu"));
         push_unique(&mut dirs, dir.join("resources").join("qemu"));
         push_unique(&mut dirs, dir.clone());
     }
-    // Portable builds and a QEMU folder dropped next to the exe.
-    if let Some(root) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
+    // 3. Portable builds and an engine folder dropped next to the exe.
+    if let Some(root) = std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(Path::to_path_buf))
+    {
         push_unique(&mut dirs, root.join("qemu"));
         push_unique(&mut dirs, root.join("resources").join("qemu"));
     }
+    // 4. Development fallbacks. Shipping builds never install into these.
     for var in ["ProgramFiles", "ProgramFiles(x86)"] {
         if let Ok(base) = std::env::var(var) {
             push_unique(&mut dirs, PathBuf::from(base).join("qemu"));
         }
     }
     if let Ok(local) = std::env::var("LOCALAPPDATA") {
-        // winget's per-user MSI default, and its shim folder for portable packages.
-        push_unique(&mut dirs, PathBuf::from(&local).join("Programs").join("qemu"));
         push_unique(
             &mut dirs,
-            PathBuf::from(&local).join("Microsoft").join("WinGet").join("Links"),
+            PathBuf::from(&local).join("Programs").join("qemu"),
         );
     }
-    if let Ok(home) = std::env::var("USERPROFILE") {
-        push_unique(
-            &mut dirs,
-            PathBuf::from(&home).join("scoop").join("apps").join("qemu").join("current"),
-        );
-    }
-    push_unique(&mut dirs, PathBuf::from(r"C:\ProgramData\chocolatey\bin"));
-    push_unique(&mut dirs, PathBuf::from(r"C:\Program Files\qemu"));
     dirs
 }
 
 /// True when this path lives inside the copy bundled with the app.
 fn is_bundled(path: &Path) -> bool {
-    let mut roots: Vec<PathBuf> = Vec::new();
+    let mut roots: Vec<PathBuf> = vec![crate::store::runtime_dir(), crate::store::data_dir()];
     if let Some(dir) = RESOURCE_DIR.get().and_then(|d| d.clone()) {
         roots.push(dir);
     }
-    if let Some(root) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
+    if let Some(root) = std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(Path::to_path_buf))
+    {
         roots.push(root);
     }
     roots.iter().any(|root| path.starts_with(root))
+}
+
+/// Locate a helper executable without assuming the user installed anything.
+/// Release builds place portable OpenSSH/bsdtar in `resources/bin`; development
+/// builds fall back to PATH (Windows 10 1809+ ships OpenSSH and tar).
+pub fn host_tool_available(name: &str) -> bool {
+    let resolved = host_tool(name);
+    if resolved.is_file() {
+        return true;
+    }
+    if resolved.components().count() == 1 {
+        if let Ok(path) = std::env::var("PATH") {
+            for dir in std::env::split_paths(&path) {
+                if dir.join(format!("{name}.exe")).is_file() || dir.join(name).is_file() {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+pub fn host_tool(name: &str) -> PathBuf {
+    let exe = format!("{name}.exe");
+    let mut roots: Vec<PathBuf> = Vec::new();
+    if let Some(dir) = RESOURCE_DIR.get().and_then(|d| d.clone()) {
+        roots.push(dir.join("bin"));
+        roots.push(dir.join("resources").join("bin"));
+        roots.push(dir);
+    }
+    if let Ok(root) = std::env::current_exe() {
+        if let Some(parent) = root.parent() {
+            roots.push(parent.join("bin"));
+            roots.push(parent.join("resources").join("bin"));
+        }
+    }
+    for root in roots {
+        let candidate = root.join(&exe);
+        if candidate.is_file() {
+            return candidate;
+        }
+    }
+    PathBuf::from(exe)
 }
 
 pub fn hidden_command(program: &PathBuf) -> Command {
@@ -116,7 +158,7 @@ pub fn raise_priority(child: &std::process::Child) {
         fn SetPriorityClass(handle: *mut core::ffi::c_void, class: u32) -> i32;
     }
     const ABOVE_NORMAL_PRIORITY_CLASS: u32 = 0x0000_8000;
-    let handle = child.as_raw_handle() as *mut core::ffi::c_void;
+    let handle = child.as_raw_handle();
     unsafe {
         SetPriorityClass(handle, ABOVE_NORMAL_PRIORITY_CLASS);
     }
@@ -173,7 +215,7 @@ fn total_memory_mb() -> u64 {
 
 /// Free space, in megabytes, on the drive that holds `path`.
 #[cfg(target_os = "windows")]
-fn disk_free_mb(path: &Path) -> u64 {
+pub fn disk_free_mb(path: &Path) -> u64 {
     use std::os::windows::ffi::OsStrExt;
     #[link(name = "kernel32")]
     extern "system" {
@@ -190,9 +232,7 @@ fn disk_free_mb(path: &Path) -> u64 {
         .chain(std::iter::once(0))
         .collect();
     let (mut free, mut total, mut total_free) = (0u64, 0u64, 0u64);
-    let ok = unsafe {
-        GetDiskFreeSpaceExW(wide.as_ptr(), &mut free, &mut total, &mut total_free)
-    };
+    let ok = unsafe { GetDiskFreeSpaceExW(wide.as_ptr(), &mut free, &mut total, &mut total_free) };
     if ok == 0 {
         0
     } else {
@@ -201,7 +241,7 @@ fn disk_free_mb(path: &Path) -> u64 {
 }
 
 #[cfg(not(target_os = "windows"))]
-fn disk_free_mb(_path: &Path) -> u64 {
+pub fn disk_free_mb(_path: &Path) -> u64 {
     0
 }
 
@@ -282,7 +322,13 @@ pub fn detect() -> QemuStatus {
         .arg("--version")
         .output()
         .ok()
-        .map(|o| String::from_utf8_lossy(&o.stdout).lines().next().unwrap_or("").to_string());
+        .map(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .lines()
+                .next()
+                .unwrap_or("")
+                .to_string()
+        });
 
     let accelerators: Vec<String> = hidden_command(&path)
         .args(["-accel", "help"])
@@ -301,10 +347,12 @@ pub fn detect() -> QemuStatus {
     QemuStatus {
         found: true,
         source: Some(
-            if is_bundled(&path) {
-                "Bundled with AnyOS"
+            if path.starts_with(crate::store::runtime_dir()) {
+                "Installed by AnyOS setup"
+            } else if is_bundled(&path) {
+                "Shipped with AnyOS"
             } else {
-                "Installed on this PC"
+                "Found on this PC"
             }
             .to_string(),
         ),
@@ -324,10 +372,38 @@ pub fn detect() -> QemuStatus {
 /// at, nothing from the web.
 #[tauri::command]
 pub fn open_target(target: String) -> Result<(), String> {
-    if target.trim().is_empty() {
+    let target = target.trim();
+    if target.is_empty() {
         return Err("Nothing to open".into());
     }
-    open::that(&target).map_err(|e| format!("Could not open {target}: {e}"))
+    // Only web links, Windows' own optional-features page, and folders the app
+    // owns. A compromised webview must not be able to launch arbitrary files.
+    let allowed = if target.starts_with("https://") || target.starts_with("http://") {
+        reqwest::Url::parse(target)
+            .map(|u| {
+                matches!(u.scheme(), "http" | "https") && !u.host_str().unwrap_or("").is_empty()
+            })
+            .unwrap_or(false)
+    } else if target.eq_ignore_ascii_case("optionalfeatures.exe") {
+        true
+    } else {
+        let path = Path::new(target);
+        let resolved = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        let mut roots = vec![crate::store::data_dir()];
+        if let Ok(settings) = std::fs::read_to_string(crate::settings::settings_path()) {
+            if let Ok(s) = serde_json::from_str::<crate::settings::Settings>(&settings) {
+                roots.push(s.share_root());
+            }
+        }
+        roots.iter().any(|root| {
+            let root = std::fs::canonicalize(root).unwrap_or_else(|_| root.clone());
+            resolved.starts_with(root)
+        })
+    };
+    if !allowed {
+        return Err("That location is not something AnyOS opens.".into());
+    }
+    open::that(target).map_err(|e| format!("Could not open {target}: {e}"))
 }
 
 #[tauri::command]
@@ -361,6 +437,7 @@ mod tests {
 }
 
 /// Last meaningful lines of installer output, for an error a person can read.
+#[cfg(test)]
 fn tail(text: &str, lines: usize) -> String {
     let normalized = text.replace('\r', "\n");
     let all: Vec<&str> = normalized
@@ -369,63 +446,6 @@ fn tail(text: &str, lines: usize) -> String {
         .filter(|l| !l.is_empty())
         .collect();
     all[all.len().saturating_sub(lines)..].join("\n")
-}
-
-/// Install QEMU with winget, the package manager that ships with Windows 10/11.
-/// The process is hidden; the UI shows a spinner and gets the result when the
-/// installer (and its UAC prompt, if Windows asks) finishes.
-fn install_via_winget() -> Result<(), String> {
-    let mut cmd = Command::new("winget");
-    cmd.args([
-        "install",
-        "--id",
-        "SoftwareFreedomConservancy.QEMU",
-        "-e",
-        "--silent",
-        "--accept-package-agreements",
-        "--accept-source-agreements",
-    ]);
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    }
-    let out = cmd
-        .output()
-        .map_err(|e| format!("winget could not be started: {e}"))?;
-    if out.status.success() {
-        return Ok(());
-    }
-    let text = format!(
-        "{}\n{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
-    Err(format!(
-        "winget could not install QEMU. You can install it yourself from https://qemu.weilnetz.de/w64/ and restart AnyOS.\n\n{}",
-        tail(&text, 8)
-    ))
-}
-
-/// One-click QEMU install. Prefers a copy bundled with AnyOS (nothing to do),
-/// then installs through winget, then re-scans the known locations.
-#[tauri::command]
-pub async fn install_qemu() -> Result<QemuStatus, String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        let before = detect();
-        if before.found {
-            return Ok(before);
-        }
-        install_via_winget()?;
-        let after = detect();
-        if after.found {
-            Ok(after)
-        } else {
-            Err("QEMU was installed, but AnyOS still cannot find it. Restart AnyOS and try again, or set ANYOS_QEMU to the QEMU folder.".into())
-        }
-    })
-    .await
-    .map_err(|e| format!("The QEMU install stopped unexpectedly: {e}"))?
 }
 
 /// Win32 window plumbing for the GL presenter.
@@ -482,9 +502,7 @@ mod win32 {
         let class = String::from_utf16_lossy(&class[..class_len.max(0) as usize]);
         let title = String::from_utf16_lossy(&title[..title_len.max(0) as usize]);
         if class == "SDL_app" {
-            let needle = unsafe {
-                std::slice::from_raw_parts(NEEDLE, NEEDLE_LEN)
-            };
+            let needle = unsafe { std::slice::from_raw_parts(NEEDLE, NEEDLE_LEN) };
             let needle = String::from_utf8_lossy(needle);
             if title.contains(needle.as_ref()) {
                 // SDL keeps a hidden helper window with the same title; only
@@ -527,7 +545,12 @@ mod win32 {
             SetWindowLongW(child, GWL_EXSTYLE, ex | WS_EX_TOOLWINDOW);
             let style = GetWindowLongW(child, GWL_STYLE);
             let borderless = (style
-                & !(WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_CHILD))
+                & !(WS_CAPTION
+                    | WS_THICKFRAME
+                    | WS_SYSMENU
+                    | WS_MINIMIZEBOX
+                    | WS_MAXIMIZEBOX
+                    | WS_CHILD))
                 | WS_POPUP;
             SetWindowLongW(child, GWL_STYLE, borderless);
             SetLastError(0);
@@ -624,7 +647,14 @@ pub fn gl_resize(id: String, x: f64, y: f64, w: f64, h: f64) {
     if let Ok(rec) = crate::store::load(&id) {
         if let Some(child) = win32::find(&rec.name) {
             unsafe {
-                win32::MoveWindow(child, x as i32, y as i32, w.max(1.0) as i32, h.max(1.0) as i32, 1);
+                win32::MoveWindow(
+                    child,
+                    x as i32,
+                    y as i32,
+                    w.max(1.0) as i32,
+                    h.max(1.0) as i32,
+                    1,
+                );
             }
         }
     }
@@ -633,7 +663,6 @@ pub fn gl_resize(id: String, x: f64, y: f64, w: f64, h: f64) {
 #[cfg(not(target_os = "windows"))]
 #[tauri::command]
 pub fn gl_resize(_id: String, _x: f64, _y: f64, _w: f64, _h: f64) {}
-
 
 /// Grab a free localhost TCP port by binding to :0 and releasing it.
 pub fn free_port() -> u16 {

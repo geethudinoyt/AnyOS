@@ -12,6 +12,7 @@ export interface Distro {
   url: string;
   filename: string;
   sha256: string;
+  sha512?: string;
   size_mb: number;
   memory_mb: number;
   disk_gb: number;
@@ -41,8 +42,94 @@ export interface Vm {
   profile_done: boolean;
   agent_port: number;
   guest_password: string;
+  guest_user?: string;
+  share_dir?: string;
   ws_port: number | null;
   use_gl?: boolean;
+}
+
+export interface VncBridge {
+  port: number;
+  token: string;
+}
+
+export interface BootstrapComponent {
+  id: string;
+  name: string;
+  description: string;
+  version: string;
+  kind: string;
+  installed: boolean;
+  required: boolean;
+  size_bytes: number;
+  extract_bytes: number;
+}
+
+export interface BootstrapStatus {
+  ready: boolean;
+  version: string;
+  manifest_version: string;
+  components: BootstrapComponent[];
+  total_download_bytes: number;
+  total_required_bytes: number;
+  disk_free_bytes: number;
+  data_dir: string;
+  message: string | null;
+}
+
+export interface ComponentUpdate {
+  id: string;
+  name: string;
+  current_version: string;
+  new_version: string;
+  size_bytes: number;
+  action: "install" | "update";
+}
+
+export interface UpdateCheck {
+  available: boolean;
+  current_version: string;
+  remote_version: string;
+  components: ComponentUpdate[];
+  total_download_bytes: number;
+}
+
+export interface DoctorCheck {
+  id: string;
+  title: string;
+  status: "ok" | "warning" | "error";
+  detail: string;
+  repairable: boolean;
+}
+
+export interface DoctorReport {
+  ran_at: string;
+  score: number;
+  healthy: boolean;
+  repairable: boolean;
+  checks: DoctorCheck[];
+}
+
+export interface SetupEvent {
+  phase:
+    | "checking"
+    | "downloading"
+    | "verifying"
+    | "installing"
+    | "installed"
+    | "waiting"
+    | "updated"
+    | "ready"
+    | "error";
+  component: string | null;
+  title: string;
+  message: string;
+  downloaded: number;
+  total: number;
+  overall_downloaded: number;
+  overall_total: number;
+  speed_bps: number;
+  vm_id: string | null;
 }
 
 export interface QemuStatus {
@@ -53,6 +140,12 @@ export interface QemuStatus {
   accelerators: string[];
   qemu_img: string | null;
   source: string | null;
+}
+
+export interface BootEvent {
+  filename: string;
+  downloaded: number;
+  total: number;
 }
 
 export interface AgentHealth {
@@ -84,6 +177,21 @@ export interface AppEntry {
 }
 
 export interface AppEvent {
+  line: string;
+  done: boolean;
+  ok: boolean;
+}
+
+export interface Pack {
+  id: string;
+  name: string;
+  blurb: string;
+  category: string;
+  packages: string[];
+  approx_mb: number;
+}
+
+export interface PackEvent {
   line: string;
   done: boolean;
   ok: boolean;

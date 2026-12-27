@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, ArrowLeft, CheckCircle2, Download, Info, Loader2, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, Info, X } from "lucide-react";
 import { TitleBar } from "./components/TitleBar";
 import { Sidebar } from "./components/Sidebar";
 import { Library } from "./screens/Library";
@@ -7,10 +7,12 @@ import { Catalog } from "./screens/Catalog";
 import { DistroScreen } from "./screens/Distro";
 import { Learn } from "./screens/Learn";
 import { Apps } from "./screens/Apps";
+import { Packs } from "./screens/Packs";
 import { Settings } from "./screens/Settings";
 import { CreateModal } from "./screens/CreateModal";
 import { Display } from "./screens/Display";
 import { TerminalScreen } from "./screens/Terminal";
+import { SetupScreen } from "./screens/SetupScreen";
 import { useStore } from "./lib/store";
 import { api } from "./lib/api";
 import { navigate, useRoute } from "./lib/router";
@@ -21,37 +23,28 @@ export default function App() {
   const init = useStore((s) => s.init);
   const catalog = useStore((s) => s.catalog);
   const qemu = useStore((s) => s.qemu);
-  const installQemu = useStore((s) => s.installQemu);
-  const installingQemu = useStore((s) => s.installingQemu);
+  const bootstrap = useStore((s) => s.bootstrap);
+  const setupDismissed = useStore((s) => s.setupDismissed);
   const displayVm = useStore((s) => s.displayVm);
   const terminalVm = useStore((s) => s.terminalVm);
   const toasts = useStore((s) => s.toasts);
   const dismissToast = useStore((s) => s.dismissToast);
   const [target, setTarget] = useState<{ distro: Distro; path: string } | null>(null);
   const route = useRoute();
-  const autoSetupTried = useRef(false);
 
   useEffect(() => {
     init();
   }, [init]);
 
-  // A fresh download has no QEMU: set it up on first launch instead of making
-  // someone find an installer. One attempt per run; if it fails, the banner
-  // keeps the manual button and the reason.
   useEffect(() => {
-    if (!ready || !qemu || qemu.found || autoSetupTried.current) return;
-    autoSetupTried.current = true;
-    installQemu();
-  }, [ready, qemu, installQemu]);
-
-  useEffect(() => {
+    if (!ready) return;
     const tick = () => {
       useStore.getState().refreshVms();
       useStore.getState().refreshHealth();
     };
     const t = setInterval(tick, 4000);
     return () => clearInterval(t);
-  }, []);
+  }, [ready]);
 
   // Each screen starts at the top, like a fresh page.
   useEffect(() => {
@@ -59,6 +52,12 @@ export default function App() {
   }, [route.name, route.name === "distro" ? route.id : ""]);
 
   if (!ready) return <Splash />;
+
+  // The shell is small on purpose: until the automatic setup has finished,
+  // this is the only screen the person sees. It never asks them to install a
+  // component by hand.
+  const setupComplete = Boolean(bootstrap?.ready && qemu?.found && qemu?.qemu_img);
+  if (!setupComplete || !setupDismissed) return <SetupScreen />;
 
   const distro =
     route.name === "distro" ? catalog.find((d) => d.id === route.id) ?? null : null;
@@ -69,83 +68,40 @@ export default function App() {
       <div className="shell">
         <Sidebar onNew={() => navigate({ name: "distros" })} />
         <main className="main">
-          {route.name !== "settings" && (
-            <div style={{ padding: "18px 40px 0", display: "grid", gap: 10 }}>
-              {qemu && !qemu.found && (
-                <div
-                  className="card"
-                  style={{
-                    padding: "13px 16px",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 11,
-                    borderColor: "rgba(251,191,36,0.3)",
-                    background: "rgba(251,191,36,0.06)",
+          {route.name !== "settings" && qemu?.found && !qemu.whpx && (
+            <div style={{ padding: "18px 40px 0" }}>
+              <div
+                className="card"
+                style={{
+                  padding: "13px 16px",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 11,
+                  borderColor: "rgba(251,191,36,0.3)",
+                  background: "rgba(251,191,36,0.06)",
+                }}
+              >
+                <AlertTriangle size={17} style={{ color: "var(--amber)", flex: "none" }} />
+                <div style={{ flex: 1, fontSize: 13 }}>
+                  <strong style={{ fontWeight: 600 }}>Hardware acceleration is off.</strong>{" "}
+                  <span style={{ color: "var(--text-2)" }}>
+                    Linux will still work, but everything will feel slow. Turn on “Windows
+                    Hypervisor Platform” in Windows features, then restart Windows. AnyOS
+                    can guide you there.
+                  </span>
+                </div>
+                <button
+                  className="btn sm"
+                  onClick={() => {
+                    useStore
+                      .getState()
+                      .toast("Look for “Windows Hypervisor Platform” in the list, tick it, then restart Windows", "info");
+                    api.openTarget("optionalfeatures.exe").catch(() => {});
                   }}
                 >
-                  <AlertTriangle size={17} style={{ color: "var(--amber)", flex: "none" }} />
-                  <div style={{ flex: 1, fontSize: 13 }}>
-                    <strong style={{ fontWeight: 600 }}>
-                      {installingQemu ? "Setting up QEMU…" : "QEMU is not installed."}
-                    </strong>{" "}
-                    <span style={{ color: "var(--text-2)" }}>
-                      {installingQemu
-                        ? "Downloading and installing it for you. Windows may ask for permission."
-                        : "AnyOS needs it to run machines. Install it once here and this PC is ready."}
-                    </span>
-                  </div>
-                  <button className="btn sm" onClick={() => navigate({ name: "settings" })}>
-                    Details
-                  </button>
-                  <button
-                    className="btn sm primary"
-                    onClick={installQemu}
-                    disabled={installingQemu}
-                  >
-                    {installingQemu ? (
-                      <Loader2 size={13} className="spin" />
-                    ) : (
-                      <Download size={13} />
-                    )}
-                    {installingQemu ? "Installing…" : "Install QEMU"}
-                  </button>
-                </div>
-              )}
-
-              {qemu?.found && !qemu.whpx && (
-                <div
-                  className="card"
-                  style={{
-                    padding: "13px 16px",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 11,
-                    borderColor: "rgba(251,191,36,0.3)",
-                    background: "rgba(251,191,36,0.06)",
-                  }}
-                >
-                  <AlertTriangle size={17} style={{ color: "var(--amber)", flex: "none" }} />
-                  <div style={{ flex: 1, fontSize: 13 }}>
-                    <strong style={{ fontWeight: 600 }}>Hardware acceleration is off.</strong>{" "}
-                    <span style={{ color: "var(--text-2)" }}>
-                      Machines will run, but slowly. Turn on “Windows Hypervisor Platform”
-                      in Windows features, then restart Windows.
-                    </span>
-                  </div>
-                  <button
-                    className="btn sm"
-                    onClick={() => {
-                      useStore.getState().toast(
-                        "Look for “Windows Hypervisor Platform” in the list",
-                        "info",
-                      );
-                      api.openTarget("optionalfeatures.exe").catch(() => {});
-                    }}
-                  >
-                    Open Windows features
-                  </button>
-                </div>
-              )}
+                  Open Windows features
+                </button>
+              </div>
             </div>
           )}
 
@@ -167,7 +123,8 @@ export default function App() {
             ))}
           {route.name === "settings" && <Settings />}
           {route.name === "learn" && <Learn />}
-        {route.name === "apps" && <Apps />}
+          {route.name === "apps" && <Apps />}
+          {route.name === "packs" && <Packs />}
         </main>
       </div>
 

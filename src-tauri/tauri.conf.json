@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "AnyOS",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "identifier": "dev.anyos.app",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -16,8 +16,8 @@
         "title": "AnyOS",
         "width": 1320,
         "height": 787,
-        "minWidth": 1000,
-        "minHeight": 660,
+        "minWidth": 960,
+        "minHeight": 640,
         "center": true,
         "decorations": false,
         "transparent": false,
@@ -26,7 +26,7 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost http://tauri.localhost https://tauri.localhost ws://127.0.0.1:* http://127.0.0.1:* ws://localhost:1420 http://localhost:1420"
     }
   },
   "bundle": {
@@ -39,15 +39,23 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "resources": ["resources/qemu/*"],
-    "createUpdaterArtifacts": true
+    "createUpdaterArtifacts": true,
+    "resources": [
+      "resources/bin/*",
+      "resources/bootstrap.json"
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      }
+    }
   },
   "plugins": {
     "updater": {
       "endpoints": [
         "https://github.com/geethudinoyt/AnyOS/releases/latest/download/latest.json"
       ],
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM3NkNCNTQ2NEQxNzIxNjkKUldScElSZE5SclZzTjRzLy9hRjFQa25sZHB0VGV1cElVTDJleHpWM0lmZVhnY3AxbHhHenJwcTEK"
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEFEOENCMkNCNTVDQzhGMUQKUldRZGo4eFZ5N0tNcmNraUVXOEQrbzdaM1dZdjk1RW5kMEgvYlJZTVJTV3dVQjMyZk9ETVJsSEgK"
     }
   }
 }

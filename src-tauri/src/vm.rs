@@ -2,7 +2,7 @@ use crate::{keys, qemu, seed, settings, store, vnc, AppState};
 use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::net::{TcpListener, TcpStream};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tauri::State;
 
 #[derive(Serialize, Clone)]
@@ -33,7 +33,7 @@ fn child_running(state: &AppState, id: &str) -> bool {
 
 fn view(rec: store::VmRecord, state: &AppState) -> VmView {
     let running = child_running(state, &rec.id) || record_alive(&rec);
-    let ws_port = state.ws_ports.lock().unwrap().get(&rec.id).copied();
+    let ws_port = state.ws_ports.lock().unwrap().get(&rec.id).map(|b| b.port);
     VmView {
         record: rec,
         running,
@@ -72,9 +72,7 @@ fn process_created(pid: u32) -> Option<u64> {
     const SYNCHRONIZE: u32 = 0x0010_0000;
     const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
     const STILL_ACTIVE: u32 = 259;
-    let handle = unsafe {
-        OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid)
-    };
+    let handle = unsafe { OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
     if handle.is_null() {
         return None;
     }
@@ -267,10 +265,7 @@ pub fn resume_vm(id: String) -> Result<(), String> {
 
 #[tauri::command]
 pub fn list_vms(state: State<'_, AppState>) -> Vec<VmView> {
-    store::list()
-        .into_iter()
-        .map(|r| view(r, &state))
-        .collect()
+    store::list().into_iter().map(|r| view(r, &state)).collect()
 }
 
 #[tauri::command]
@@ -322,7 +317,7 @@ fn user_data(
     s.push_str(
         r#"users:
   - name: __USER__
-    gecos: AnyOS User
+    gecos: AnyOS
     groups: [adm, sudo]
     sudo: "ALL=(ALL) NOPASSWD:ALL"
     shell: /bin/bash
@@ -340,7 +335,7 @@ fn user_data(
 chpasswd:
   expire: false
   users:
-    - {name: __USER__, password: "__PASS__", type: text}
+    - {name: __USER__, password: __PASS__, type: text}
 write_files:
   # Deliberately no /etc/gdm3/custom.conf here: that file is a dpkg conffile,
   # and creating it before gdm3 is installed makes dpkg stop at a conffile
@@ -452,22 +447,23 @@ runcmd:
     systemctl mask --now systemd-networkd-wait-online.service || true
   - [sh, -c, "dconf update || true"]
   - [sh, -c, "su - __USER__ -c 'mkdir -p ~/.config && touch ~/.config/gnome-initial-setup-done && xdg-user-dirs-update' || true"]
+  - |
+    # On Workbench (Xfce/LightDM) make sure autologin starts after cloud-init
+    # has finished creating the account. Harmless on GNOME images.
+    if systemctl is-enabled lightdm >/dev/null 2>&1; then systemctl restart lightdm >/dev/null 2>&1 || true; fi
 "#,
     );
+    // JSON string quoting is valid YAML double-quoted scalar syntax, so a
+    // password containing quotes, backslashes or newlines cannot break out of
+    // the cloud-config document.
+    let quoted_password = serde_json::to_string(password).unwrap_or_else(|_| "\"\"".into());
     s.replace("__USER__", user)
-        .replace("__PASS__", password)
+        .replace("__PASS__", &quoted_password)
         .replace("__CPUS__", &cpus.to_string())
 }
 
-fn default_user_data(ssh_key: Option<&str>, password: &str, cpus: u32) -> String {
-    let settings = settings::Settings::load();
-    user_data(
-        ssh_key,
-        host_timezone().as_deref(),
-        &settings.guest_user,
-        password,
-        cpus,
-    )
+fn default_user_data(ssh_key: Option<&str>, user: &str, password: &str, cpus: u32) -> String {
+    user_data(ssh_key, host_timezone().as_deref(), user, password, cpus)
 }
 
 /// A short, readable password for one machine. Unique per install so a leaked
@@ -509,7 +505,10 @@ mod tests {
             "anyos",
             4,
         );
-        assert!(yaml.contains(r#"tz="Asia/Calcutta""#), "zone missing:\n{yaml}");
+        assert!(
+            yaml.contains(r#"tz="Asia/Calcutta""#),
+            "zone missing:\n{yaml}"
+        );
         // The alias has to be resolved inside the guest before it is applied.
         assert!(yaml.contains("/usr/share/zoneinfo/tzdata.zi"));
         // tzdata.zi stores links as "L <target> <alias>", so match the alias
@@ -568,48 +567,132 @@ mod tests {
     }
 }
 
-#[tauri::command]
-pub async fn create_vm(
-    state: State<'_, AppState>,
-    req: CreateVmRequest,
-) -> Result<VmView, String> {
+/// Virtual size of the Workbench overlay. The base image is sparse, so this
+/// costs no real disk space until the user writes data.
+pub const WORKBENCH_MIN_DISK_GB: u32 = 40;
+
+/// Create a machine record and its disk. Shared by the Tauri command and the
+/// automatic first-run setup.
+pub fn create_vm_inner(mut req: CreateVmRequest) -> Result<store::VmRecord, String> {
     store::ensure_dirs().map_err(|e| e.to_string())?;
     let id = uuid::Uuid::new_v4().to_string();
     let dir = store::vm_dir(&id);
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let disk = dir.join("disk.qcow2");
 
-    let qemu_img = qemu::find_qemu_img()
-        .ok_or("qemu-img is missing. Open Settings and press Install QEMU, then try again.")?;
+    let qemu_img = qemu::find_qemu_img().ok_or(
+        "The AnyOS engine is not ready yet. Setup needs to finish before a machine can be created.",
+    )?;
+    let disk = dir.join("disk.qcow2");
     let disk_s = disk.display().to_string();
 
-    let cloud = req.source_kind == "cloud";
-    let mut cmd = qemu::hidden_command(&qemu_img);
-    if cloud {
-        let src = req.cloud_image.clone().ok_or("cloud image missing")?;
-        cmd.arg("convert").args(["-O", "qcow2", &src, &disk_s]);
-    } else {
-        cmd.args([
-            "create",
-            "-f",
-            "qcow2",
-            &disk_s,
-            &format!("{}G", req.disk_gb),
-        ]);
+    let is_cloud = req.source_kind == "cloud";
+    let is_workbench = req.source_kind == "workbench";
+    if !is_cloud && !is_workbench && req.source_kind == "iso" {
+        let iso = req.iso_path.as_deref().unwrap_or("");
+        if iso.is_empty() || !Path::new(iso).is_file() {
+            return Err(
+                "The installer image is missing. Download it again from the catalog.".into(),
+            );
+        }
     }
-    let out = cmd.output().map_err(|e| e.to_string())?;
-    if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).to_string());
+    if !is_cloud && !is_workbench && req.source_kind != "iso" {
+        return Err(format!("Unsupported machine source: {}", req.source_kind));
     }
 
-    if cloud {
-        let _ = qemu::hidden_command(&qemu_img)
-            .args(["resize", &disk_s, &format!("{}G", req.disk_gb)])
-            .output();
+    // Clamp before touching the disk so a malformed request cannot ask for a
+    // terabyte of RAM or an absurd disk.
+    req.memory_mb = req.memory_mb.clamp(1024, 65_536);
+    req.cpus = req.cpus.clamp(1, 64);
+    req.disk_gb = if is_workbench {
+        req.disk_gb.clamp(WORKBENCH_MIN_DISK_GB, 512)
+    } else {
+        req.disk_gb.clamp(8, 512)
+    };
+    let name = req.name.trim();
+    if name.is_empty() || name.chars().count() > 64 {
+        return Err("Give this machine a name between 1 and 64 characters.".into());
+    }
+    req.name = name.to_string();
+
+    let settings = settings::Settings::load();
+    let guest_user = settings.guest_user.clone();
+    if guest_user.is_empty() {
+        return Err("The account name in Settings is not valid.".into());
+    }
+
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let create_result: Result<(), String> = (|| {
+        let mut cmd = qemu::hidden_command(&qemu_img);
+        if is_cloud {
+            let src = req
+                .cloud_image
+                .clone()
+                .ok_or("The cloud image is not downloaded.")?;
+            if !Path::new(&src).is_file() {
+                return Err(
+                    "The downloaded cloud image is missing. Download it again from the catalog."
+                        .into(),
+                );
+            }
+            cmd.arg("convert").args(["-O", "qcow2", &src, &disk_s]);
+            let out = cmd.output().map_err(|e| e.to_string())?;
+            if !out.status.success() {
+                return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+            }
+            let _ = qemu::hidden_command(&qemu_img)
+                .args(["resize", &disk_s, &format!("{}G", req.disk_gb)])
+                .output();
+        } else if is_workbench {
+            let base = store::workbench_image();
+            if !base.is_file() {
+                return Err(
+                    "AnyOS Workbench has not finished downloading. Run setup again.".into(),
+                );
+            }
+            let base_s = base.display().to_string();
+            let mut cmd = qemu::hidden_command(&qemu_img);
+            cmd.args([
+                "create",
+                "-f",
+                "qcow2",
+                "-F",
+                "qcow2",
+                "-b",
+                &base_s,
+                &disk_s,
+                &format!("{}G", WORKBENCH_MIN_DISK_GB),
+            ]);
+            let out = cmd.output().map_err(|e| e.to_string())?;
+            if !out.status.success() {
+                return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+            }
+            if req.disk_gb > WORKBENCH_MIN_DISK_GB {
+                let _ = qemu::hidden_command(&qemu_img)
+                    .args(["resize", &disk_s, &format!("{}G", req.disk_gb)])
+                    .output();
+            }
+        } else {
+            let out = qemu::hidden_command(&qemu_img)
+                .args([
+                    "create",
+                    "-f",
+                    "qcow2",
+                    &disk_s,
+                    &format!("{}G", req.disk_gb),
+                ])
+                .output()
+                .map_err(|e| e.to_string())?;
+            if !out.status.success() {
+                return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+            }
+        }
+        Ok(())
+    })();
+    if let Err(e) = create_result {
+        let _ = std::fs::remove_dir_all(&dir);
+        return Err(e);
     }
 
     let mut seed_path = None;
-    let settings = settings::Settings::load();
     let guest_password = {
         let configured = settings.guest_password.trim();
         if configured.is_empty() {
@@ -618,16 +701,30 @@ pub async fn create_vm(
             configured.to_string()
         }
     };
-    if cloud {
+    if is_cloud || is_workbench {
         let sp = dir.join("seed.img");
         let key = crate::keys::ensure_keypair();
         seed::write_seed(
             &sp,
-            &default_user_data(key.as_deref(), &guest_password, req.cpus),
+            &default_user_data(key.as_deref(), &guest_user, &guest_password, req.cpus),
             "instance-id: anyos\nlocal-hostname: anyos\n",
         )
         .map_err(|e| e.to_string())?;
         seed_path = Some(sp.display().to_string());
+    }
+
+    // A machine name should not make two machines fight over one host folder.
+    let mut share = settings.share_dir_for(&req.name);
+    if store::list().iter().any(|r| r.share_dir() == share) {
+        let base = settings.share_dir_for(&req.name);
+        let short = &id[..8.min(id.len())];
+        share = base.with_file_name(format!(
+            "{}-{}",
+            base.file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("Machine"),
+            short
+        ));
     }
 
     let use_gl = false; // native presenter is not shippable yet; see start_vm
@@ -636,14 +733,20 @@ pub async fn create_vm(
         name: req.name,
         distro_id: req.distro_id,
         distro_name: req.distro_name,
-        memory_mb: req.memory_mb.max(1024),
-        cpus: req.cpus.max(1),
-        disk_gb: req.disk_gb.max(8),
+        memory_mb: req.memory_mb,
+        cpus: req.cpus,
+        disk_gb: req.disk_gb,
         created_at: chrono::Utc::now().to_rfc3339(),
         source_kind: req.source_kind,
         iso_path: req.iso_path,
-        cloud_image: req.cloud_image,
+        cloud_image: if is_workbench {
+            Some(store::workbench_image().display().to_string())
+        } else {
+            req.cloud_image
+        },
         seed_path,
+        guest_user,
+        share_dir: share.display().to_string(),
         vnc_display: qemu::free_vnc_display(),
         ssh_port: qemu::free_port(),
         monitor_port: qemu::free_port(),
@@ -658,7 +761,44 @@ pub async fn create_vm(
         guest_password,
     };
     store::save(&rec).map_err(|e| e.to_string())?;
+    Ok(rec)
+}
+
+#[tauri::command]
+pub async fn create_vm(state: State<'_, AppState>, req: CreateVmRequest) -> Result<VmView, String> {
+    let rec = create_vm_inner(req)?;
     Ok(view(rec, &state))
+}
+
+#[tauri::command]
+pub fn create_workbench_vm() -> Result<String, String> {
+    ensure_workbench_vm()
+}
+
+/// Called at the end of first-run setup. Returns the existing Workbench machine
+/// when there is one, otherwise creates "My Linux PC".
+pub fn ensure_workbench_vm() -> Result<String, String> {
+    if let Some(existing) = store::list()
+        .into_iter()
+        .find(|r| r.source_kind == "workbench")
+    {
+        return Ok(existing.id);
+    }
+    let settings = settings::Settings::load();
+    let req = CreateVmRequest {
+        name: "My Linux PC".into(),
+        distro_id: "anyos-workbench".into(),
+        distro_name: "AnyOS Workbench".into(),
+        memory_mb: settings.default_memory_mb.clamp(4096, 16_384),
+        cpus: settings.default_cpus.clamp(2, 16),
+        disk_gb: settings.default_disk_gb.max(WORKBENCH_MIN_DISK_GB),
+        source_kind: "workbench".into(),
+        iso_path: None,
+        cloud_image: None,
+        profile: None,
+    };
+    let rec = create_vm_inner(req)?;
+    Ok(rec.id)
 }
 
 fn graceful_stop(child: &mut std::process::Child, monitor_port: u16) {
@@ -716,6 +856,21 @@ pub(crate) fn ssh_ready(port: u16) -> bool {
             std::time::Duration::from_millis(700),
         )
         .is_ok()
+}
+
+/// QEMU option values separate on commas; double them inside a file path.
+fn escape_drive_path(path: &str) -> String {
+    path.replace(',', ",,")
+}
+
+fn last_lines(text: &str, count: usize) -> String {
+    let lines: Vec<&str> = text
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    let start = lines.len().saturating_sub(count);
+    lines[start..].join("\n")
 }
 
 /// Rounds a requested screen into a guest mode: multiple of 8, sane bounds, and
@@ -793,7 +948,10 @@ pub fn start_vm(
         // Resume also has to work for a machine this app is holding paused.
         if rec.suspended {
             if !resume_record(&rec) {
-                return Err("The machine is paused and would not wake. Stop it, then start it again.".into());
+                return Err(
+                    "The machine is paused and would not wake. Stop it, then start it again."
+                        .into(),
+                );
             }
             rec.suspended = false;
         }
@@ -803,7 +961,9 @@ pub fn start_vm(
     if record_alive(&rec) {
         // Opening a machine that was suspended for us means waking it up.
         if rec.suspended && !resume_record(&rec) {
-            return Err("The machine is paused and would not wake. Stop it, then start it again.".into());
+            return Err(
+                "The machine is paused and would not wake. Stop it, then start it again.".into(),
+            );
         }
         rec.suspended = false;
         let vnc_port = 5900 + rec.vnc_display;
@@ -814,7 +974,7 @@ pub fn start_vm(
         }
         // An adopted machine keeps its agent; keep the folder syncing too.
         if rec.agent_port != 0 && !rec.agent_token.is_empty() {
-            let host_dir = settings::Settings::load().share_dir_for(&rec.name);
+            let host_dir = rec.share_dir();
             tauri::async_runtime::spawn(crate::agent::sync_loop(
                 id.clone(),
                 rec.agent_port,
@@ -829,130 +989,216 @@ pub fn start_vm(
         return Ok(view(rec, &state));
     }
 
-    let qemu = qemu::find_qemu().ok_or(
-        "QEMU is missing. Open Settings and press Install QEMU, or set ANYOS_QEMU to a QEMU install.",
-    )?;
+    let qemu = qemu::find_qemu()
+        .ok_or("The AnyOS engine is not ready. Finish the Getting AnyOS Ready setup first.")?;
     let status = qemu::detect();
-    // kernel-irqchip=on with WHPX keeps interrupts in the kernel instead of
-    // bouncing every one through userspace; it is the single biggest win for a
-    // many-vCPU guest doing real work. The Hyper-V enlightenments cut the cost
-    // of the IPIs and spinlocks that a compile or a renderer's worker pool
-    // generates constantly. Both are ignored safely if unsupported.
-    let (accel, cpu) = if status.whpx {
-        (
-            "whpx,kernel-irqchip=on",
-            "Skylake-Client-v4,hv-relaxed=on,hv-vapic=on,hv-spinlocks=0x1fff,hv-time=on",
-        )
-    } else {
-        ("tcg,thread=multi", "max")
-    };
+    // If a content update replaced the engine, a copy of the previous runtime
+    // is kept beside it. A broken update should never leave the person unable
+    // to start their machines: try the previous engine before giving up.
+    let mut engine_candidates: Vec<(PathBuf, bool)> = vec![(qemu, false)];
+    let previous_dir = store::data_dir().join("runtime").join("qemu.previous");
+    let previous_exe = ["qemu-system-x86_64.exe", "qemu-system-x86_64"]
+        .iter()
+        .map(|name| previous_dir.join(name))
+        .find(|p| p.is_file());
+    if let Some(previous) = previous_exe {
+        engine_candidates.push((previous, true));
+    }
 
     let dir = store::vm_dir(&id);
     let disk = dir.join("disk.qcow2");
     let log = dir.join("console.log");
+    let start_log = dir.join("qemu-start.log");
     let (disp_w, disp_h) = display_mode(width, height);
     let vga_mode = format!("virtio-vga,xres={disp_w},yres={disp_h},edid=on");
+    let disk_opt = escape_drive_path(&disk.display().to_string());
+    let seed_opt = rec.seed_path.as_ref().map(|s| escape_drive_path(s));
+    let iso_opt = rec.iso_path.as_ref().map(|s| escape_drive_path(s));
 
-    let mut cmd = qemu::hidden_command(&qemu);
-    cmd.args([
-        "-accel",
-        accel,
-        "-cpu",
-        cpu,
-        "-smp",
-        // One socket, N cores. llvmpipe's worker pool and most build tools
-        // schedule better than the default "N sockets of 1 core" topology.
-        &format!("{},sockets=1,cores={},threads=1", rec.cpus, rec.cpus),
-        "-m",
-        &rec.memory_mb.to_string(),
-        "-machine",
-        "q35",
-        "-rtc",
-        "base=utc",
-        "-drive",
-        // discard/detect-zeroes let the guest's fstrim and a package build's
-        // temporary files reclaim space immediately instead of growing the
-        // image forever; writeback batches the small writes a compile makes.
-        &format!(
-            "file={},if=virtio,format=qcow2,cache=writeback,discard=unmap,detect-zeroes=unmap",
-            disk.display()
-        ),
-        "-netdev",
-        &format!(
-            "user,id=n0,hostfwd=tcp::{}-:22,hostfwd=tcp:127.0.0.1:{}-:7788",
-            rec.ssh_port, rec.agent_port
-        ),
-        "-device",
-        "virtio-net-pci,netdev=n0",
-        "-device",
-        "virtio-rng-pci",
-        "-device",
-        "qemu-xhci",
-        "-device",
-        "usb-tablet",
-        // A real preferred mode in the EDID makes the guest boot at a
-        // resolution that matches this screen, instead of the 1280x800 fallback
-        // (soft upscaling) or 16:9 on a 16:10 display (black bars).
-        "-device",
-        &if rec.use_gl {
-            "virtio-vga-gl".to_string()
-        } else {
-            vga_mode
-        },
-        "-serial",
-        &format!("file:{}", log.display()),
-        "-monitor",
-        &format!("tcp:127.0.0.1:{},server,nowait", rec.monitor_port),
-        "-name",
-        &rec.name,
-    ]);
-
-    // Two display paths: the native GL window (embedded in the app, hardware
-    // 3D) or the VNC stream (works everywhere and carries clipboard nicely).
-    if rec.use_gl {
-        cmd.args(["-display", "sdl,gl=on"]);
-        // SDL defaults to DPI-unaware, and Windows refuses SetParent between
-        // windows with different awareness. Match the app so it can embed.
-        cmd.env("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2");
+    // WHPX with kernel-irqchip is fastest. Some Windows builds or CPUID
+    // combinations reject it, so try progressively more conservative startup
+    // modes before giving up. A failed start is detected quickly and the next
+    // mode is tried automatically.
+    let skylake = "Skylake-Client-v4,hv-relaxed=on,hv-vapic=on,hv-spinlocks=0x1fff,hv-time=on";
+    let attempts: Vec<(&str, &str, &str)> = if status.whpx {
+        vec![
+            ("whpx,kernel-irqchip=on", skylake, "WHPX (fast)"),
+            ("whpx", skylake, "WHPX (compatible)"),
+            ("tcg,thread=multi", "max", "software (slow)"),
+        ]
     } else {
-        cmd.args([
-            "-vnc",
-            &format!("127.0.0.1:{}", rec.vnc_display),
-            "-display",
-            "none",
-        ]);
-    }
+        vec![("tcg,thread=multi", "max", "software (slow)")]
+    };
 
-    if let Some(iso) = &rec.iso_path {
-        if Path::new(iso).exists() {
+    let build_cmd =
+        |engine: &Path, accel: &str, cpu: &str| -> Result<std::process::Command, String> {
+            let mut cmd = qemu::hidden_command(&engine.to_path_buf());
             cmd.args([
+                "-accel",
+                accel,
+                "-cpu",
+                cpu,
+                "-smp",
+                // One socket, N cores. llvmpipe's worker pool and most build tools
+                // schedule better than the default "N sockets of 1 core" topology.
+                &format!("{},sockets=1,cores={},threads=1", rec.cpus, rec.cpus),
+                "-m",
+                &rec.memory_mb.to_string(),
+                "-machine",
+                "q35",
+                "-rtc",
+                "base=utc",
                 "-drive",
-                &format!("file={iso},format=raw,media=cdrom"),
-                "-boot",
-                "order=d,menu=off",
+                // discard/detect-zeroes let the guest's fstrim and a package build's
+                // temporary files reclaim space immediately instead of growing the
+                // image forever; writeback batches the small writes a compile makes.
+                &format!(
+                "file={},if=virtio,format=qcow2,cache=writeback,discard=unmap,detect-zeroes=unmap",
+                disk_opt
+            ),
+                "-netdev",
+                &format!(
+                    // Both forwarded ports bind to loopback on the host. The guest
+                    // is behind QEMU user-mode NAT, so it has no LAN exposure.
+                    "user,id=n0,hostfwd=tcp:127.0.0.1:{}-:22,hostfwd=tcp:127.0.0.1:{}-:7788",
+                    rec.ssh_port, rec.agent_port
+                ),
+                "-device",
+                "virtio-net-pci,netdev=n0",
+                "-device",
+                "virtio-rng-pci",
+                "-device",
+                "qemu-xhci",
+                "-device",
+                "usb-tablet",
+                // A real preferred mode in the EDID makes the guest boot at a
+                // resolution that matches this screen, instead of the 1280x800 fallback
+                // (soft upscaling) or 16:9 on a 16:10 display (black bars).
+                "-device",
+                if rec.use_gl {
+                    "virtio-vga-gl"
+                } else {
+                    &vga_mode
+                },
+                "-serial",
+                &format!("file:{}", log.display()),
+                "-monitor",
+                &format!("tcp:127.0.0.1:{},server,nowait", rec.monitor_port),
+                "-name",
+                &rec.name,
             ]);
+
+            // Two display paths: the native GL window (embedded in the app, hardware
+            // 3D) or the VNC stream (works everywhere and carries clipboard nicely).
+            if rec.use_gl {
+                cmd.args(["-display", "sdl,gl=on"]);
+                // SDL defaults to DPI-unaware, and Windows refuses SetParent between
+                // windows with different awareness. Match the app so it can embed.
+                cmd.env("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2");
+            } else {
+                cmd.args([
+                    "-vnc",
+                    &format!("127.0.0.1:{}", rec.vnc_display),
+                    "-display",
+                    "none",
+                ]);
+            }
+
+            if let Some(iso) = &iso_opt {
+                if Path::new(rec.iso_path.as_deref().unwrap_or("")).exists() {
+                    cmd.args([
+                        "-drive",
+                        &format!("file={iso},format=raw,media=cdrom"),
+                        "-boot",
+                        "order=d,menu=off",
+                    ]);
+                }
+            }
+            if let Some(sp) = &seed_opt {
+                if Path::new(rec.seed_path.as_deref().unwrap_or("")).exists() {
+                    // The NoCloud seed is a FAT volume labelled CIDATA. It must be a
+                    // real block device, not an ISO9660 optical drive.
+                    cmd.args([
+                        "-drive",
+                        &format!("file={sp},format=raw,if=virtio,readonly=on"),
+                    ]);
+                }
+            }
+
+            // Capture QEMU's own diagnostics rather than letting them disappear in
+            // a GUI process with no console. If startup fails, the UI gets the real
+            // reason instead of a black screen.
+            let err_file = std::fs::File::create(&start_log).map_err(|e| e.to_string())?;
+            cmd.stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::from(err_file));
+            Ok(cmd)
+        };
+
+    let mut child_and_label: Option<(std::process::Child, String)> = None;
+    let mut last_error = String::new();
+    'engines: for (engine_path, is_previous) in &engine_candidates {
+        for (index, (accel, cpu, label)) in attempts.iter().enumerate() {
+            let mut cmd = build_cmd(engine_path, accel, cpu)?;
+            let mut child = match cmd.spawn() {
+                Ok(c) => c,
+                Err(e) => {
+                    last_error = format!("Could not start the engine: {e}");
+                    continue;
+                }
+            };
+            let started = std::time::Instant::now();
+            let mut early_exit = None;
+            while started.elapsed() < std::time::Duration::from_millis(650) {
+                match child.try_wait() {
+                    Ok(Some(status)) => {
+                        early_exit = Some(status);
+                        break;
+                    }
+                    Ok(None) => std::thread::sleep(std::time::Duration::from_millis(35)),
+                    Err(_) => break,
+                }
+            }
+            if let Some(status) = early_exit {
+                let details = std::fs::read_to_string(&start_log).unwrap_or_default();
+                last_error = format!(
+                    "{} could not start ({}). {}",
+                    label,
+                    status,
+                    last_lines(&details, 6)
+                );
+                if index + 1 < attempts.len() {
+                    continue;
+                }
+                // This engine exhausted every startup mode. If a previous
+                // runtime exists, the outer loop tries it next.
+                break;
+            }
+            let final_label = if *is_previous {
+                format!("{label} (previous engine)")
+            } else {
+                label.to_string()
+            };
+            child_and_label = Some((child, final_label));
+            break 'engines;
         }
     }
-    if let Some(sp) = &rec.seed_path {
-        if Path::new(sp).exists() {
-            // The NoCloud seed is a FAT volume labelled CIDATA. It must be a
-            // real block device — an optical drive only accepts ISO9660, which
-            // is why cloud-init reported DataSourceNone before.
-            cmd.args([
-                "-drive",
-                &format!("file={sp},format=raw,if=virtio,readonly=on"),
-            ]);
-        }
+    let Some((child, startup_mode)) = child_and_label else {
+        return Err(format!("The Linux engine could not start. {last_error}"));
+    };
+    if startup_mode.contains("previous engine") {
+        let _ = std::fs::write(
+            dir.join("startup-mode.txt"),
+            "The updated engine failed to start; AnyOS rolled back to the previous engine for this launch.",
+        );
+    } else if startup_mode.starts_with("software") && status.whpx {
+        // Keep this in the machine folder; the UI still works, just slower.
+        let _ = std::fs::write(
+            dir.join("startup-mode.txt"),
+            "Hardware acceleration could not start; AnyOS fell back to software emulation.",
+        );
     }
 
-    // Shared folder. Note: no vvfat drive here. QEMU's vvfat driver caches the
-    // host directory at boot and can abort the whole VM on bulk writes, so the
-    // folder is a real directory on both sides and files move over SSH.
-    let settings = settings::Settings::load();
-    let share = settings.share_dir_for(&rec.name);
-    let _ = std::fs::create_dir_all(&share);
-
-    let child = cmd.spawn().map_err(|e| e.to_string())?;
     qemu::raise_priority(&child);
     // Remember the pid: process handles are the only race-free way to tell a
     // paused machine from a dead one, and the HMP socket is single-client.
@@ -961,10 +1207,20 @@ pub fn start_vm(
     let _ = store::save(&rec);
     state.children.lock().unwrap().insert(id.clone(), child);
 
+    // Shared folder. Note: no vvfat drive here. QEMU's vvfat driver caches the
+    // host directory at boot and can abort the whole VM on bulk writes, so the
+    // folder is a real directory on both sides and files move over the agent.
+    let share = rec.share_dir();
+    let _ = std::fs::create_dir_all(&share);
+    if rec.share_dir.trim().is_empty() {
+        rec.share_dir = share.display().to_string();
+        let _ = store::save(&rec);
+    }
+
     // Prepare the folder inside the guest, install the agent, then keep the
     // folder in step with Windows for as long as the machine runs.
     let ssh_port = rec.ssh_port;
-    let user = settings.guest_user.clone();
+    let user = rec.user();
     let agent_port = rec.agent_port;
     let agent_token = rec.agent_token.clone();
     let monitor_port = rec.monitor_port;
@@ -973,9 +1229,10 @@ pub fn start_vm(
     let host_dir = share.clone();
     let state_file = store::vm_dir(&id).join("sync-state.json");
     let sync_id = id.clone();
+    let sync_user = user.clone();
     std::thread::spawn(move || {
-        ensure_share(ssh_port, &user);
-        if crate::agent::install(ssh_port, &user, &agent_token) {
+        ensure_share(ssh_port, &sync_user);
+        if crate::agent::install(ssh_port, &sync_user, &agent_token) {
             tauri::async_runtime::spawn(crate::agent::sync_loop(
                 sync_id,
                 agent_port,
@@ -995,7 +1252,7 @@ pub fn start_vm(
             let app_handle = app.clone();
             let vm_id = id.clone();
             let port = rec.ssh_port;
-            let user = settings.guest_user.clone();
+            let user = user.clone();
             std::thread::spawn(move || run_profile(&app_handle, &vm_id, port, &user, &profile));
         }
     }
@@ -1050,8 +1307,7 @@ echo ANYOS_SHARE_OK
 
 /// Copy the host folder into the machine's ~/AnyOS.
 fn push_share(rec: &store::VmRecord) -> Result<usize, String> {
-    let settings = settings::Settings::load();
-    let dir = settings.share_dir_for(&rec.name);
+    let dir = rec.share_dir();
     if !dir.exists() {
         return Ok(0);
     }
@@ -1065,7 +1321,7 @@ fn push_share(rec: &store::VmRecord) -> Result<usize, String> {
     let tar = std::env::temp_dir().join(format!("anyos-push-{}.tar", rec.id));
     let _ = std::fs::remove_file(&tar);
 
-    let made = qemu::hidden_command(&std::path::PathBuf::from("tar"))
+    let made = qemu::hidden_command(&qemu::host_tool("tar"))
         .args([
             "-C",
             &dir.display().to_string(),
@@ -1081,7 +1337,7 @@ fn push_share(rec: &store::VmRecord) -> Result<usize, String> {
     }
 
     let key = keys::private_key_path();
-    let copied = qemu::hidden_command(&std::path::PathBuf::from("scp"))
+    let copied = qemu::hidden_command(&qemu::host_tool("scp"))
         .args([
             "-i",
             &key.display().to_string(),
@@ -1096,7 +1352,7 @@ fn push_share(rec: &store::VmRecord) -> Result<usize, String> {
             "-o",
             "BatchMode=yes",
             &tar.display().to_string(),
-            &format!("{}@127.0.0.1:/tmp/anyos-push.tar", settings.guest_user),
+            &format!("{}@127.0.0.1:/tmp/anyos-push.tar", rec.user()),
         ])
         .status()
         .map(|s| s.success())
@@ -1112,7 +1368,7 @@ tar -xf /tmp/anyos-push.tar -C "$HOME/AnyOS"
 rm -f /tmp/anyos-push.tar
 echo ANYOS_PUSH_OK
 "#;
-    if ssh_script(rec.ssh_port, &settings.guest_user, script, |_| {}) {
+    if ssh_script(rec.ssh_port, &rec.user(), script, |_| {}) {
         Ok(count)
     } else {
         Err("The machine did not accept the files".into())
@@ -1121,8 +1377,7 @@ echo ANYOS_PUSH_OK
 
 /// Copy ~/AnyOS from the machine into the host folder.
 fn pull_share(rec: &store::VmRecord) -> Result<usize, String> {
-    let settings = settings::Settings::load();
-    let dir = settings.share_dir_for(&rec.name);
+    let dir = rec.share_dir();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
 
     let remote = r#"set -e
@@ -1131,7 +1386,7 @@ tar -C "$HOME/AnyOS" -cf /tmp/anyos-pull.tar .
 echo ANYOS_PULL_OK
 "#;
     let mut names = 0usize;
-    let ok = ssh_script(rec.ssh_port, &settings.guest_user, remote, |line| {
+    let ok = ssh_script(rec.ssh_port, &rec.user(), remote, |line| {
         if line.starts_with("ANYOS_PULL_OK") {
             names = 1;
         }
@@ -1143,7 +1398,7 @@ echo ANYOS_PULL_OK
     let key = keys::private_key_path();
     let tar = std::env::temp_dir().join(format!("anyos-pull-{}.tar", rec.id));
     let _ = std::fs::remove_file(&tar);
-    let copied = qemu::hidden_command(&std::path::PathBuf::from("scp"))
+    let copied = qemu::hidden_command(&qemu::host_tool("scp"))
         .args([
             "-i",
             &key.display().to_string(),
@@ -1157,7 +1412,7 @@ echo ANYOS_PULL_OK
             "UserKnownHostsFile=NUL",
             "-o",
             "BatchMode=yes",
-            &format!("{}@127.0.0.1:/tmp/anyos-pull.tar", settings.guest_user),
+            &format!("{}@127.0.0.1:/tmp/anyos-pull.tar", rec.user()),
             &tar.display().to_string(),
         ])
         .status()
@@ -1167,7 +1422,7 @@ echo ANYOS_PULL_OK
         return Err("Could not download the folder".into());
     }
 
-    let extracted = qemu::hidden_command(&std::path::PathBuf::from("tar"))
+    let extracted = qemu::hidden_command(&qemu::host_tool("tar"))
         .args([
             "-C",
             &dir.display().to_string(),
@@ -1184,11 +1439,13 @@ echo ANYOS_PULL_OK
 
     let _ = ssh_script(
         rec.ssh_port,
-        &settings.guest_user,
+        &rec.user(),
         "rm -f /tmp/anyos-pull.tar",
         |_| {},
     );
-    Ok(std::fs::read_dir(&dir).map(|it| it.flatten().count()).unwrap_or(0))
+    Ok(std::fs::read_dir(&dir)
+        .map(|it| it.flatten().count())
+        .unwrap_or(0))
 }
 
 #[tauri::command]
@@ -1230,7 +1487,12 @@ fn run_profile(app: &tauri::AppHandle, id: &str, port: u16, user: &str, profile:
     for attempt in 0..10 {
         ok = ssh_script(port, user, &script, |line| {
             if line.starts_with("Setting up") || line.starts_with("Preparing") {
-                emit_provision(app, id, "running", &line.chars().take(90).collect::<String>());
+                emit_provision(
+                    app,
+                    id,
+                    "running",
+                    &line.chars().take(90).collect::<String>(),
+                );
             }
         });
         if ok {
@@ -1278,12 +1540,17 @@ fn emit_provision(app: &tauri::AppHandle, id: &str, status: &str, message: &str)
 }
 
 /// Run a script over the machine's SSH channel, reporting each output line.
-pub(crate) fn ssh_script(port: u16, user: &str, script: &str, mut on_line: impl FnMut(&str)) -> bool {
+pub(crate) fn ssh_script(
+    port: u16,
+    user: &str,
+    script: &str,
+    mut on_line: impl FnMut(&str),
+) -> bool {
     let key = keys::private_key_path();
     if !key.exists() {
         return false;
     }
-    let mut cmd = qemu::hidden_command(&std::path::PathBuf::from("ssh"));
+    let mut cmd = qemu::hidden_command(&qemu::host_tool("ssh"));
     cmd.args([
         "-i",
         &key.display().to_string(),
@@ -1301,11 +1568,14 @@ pub(crate) fn ssh_script(port: u16, user: &str, script: &str, mut on_line: impl 
         "ConnectTimeout=8",
         &format!("{user}@127.0.0.1"),
         "sh",
-        "-s",
+        "-c",
+        "sh -s 2>&1",
     ]);
+    // stderr is merged into stdout inside the guest, so a chatty package
+    // manager can never fill an unread pipe and deadlock the session.
     cmd.stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped());
+        .stderr(std::process::Stdio::null());
 
     let Ok(mut child) = cmd.spawn() else {
         return false;
@@ -1329,9 +1599,8 @@ pub fn provision_desktop(app: tauri::AppHandle, id: String) -> Result<(), String
     if !record_alive(&rec) {
         return Err("Start the machine first — the desktop is installed from inside it.".into());
     }
-    let settings = settings::Settings::load();
     let port = rec.ssh_port;
-    let user = settings.guest_user.clone();
+    let user = rec.user();
 
     std::thread::spawn(move || {
         emit_provision(&app, &id, "running", "Waiting for the machine…");
@@ -1459,4 +1728,3 @@ pub async fn delete_vm(state: State<'_, AppState>, id: String) -> Result<(), Str
     }
     Ok(())
 }
-

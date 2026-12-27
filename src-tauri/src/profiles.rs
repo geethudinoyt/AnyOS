@@ -60,7 +60,14 @@ Press the down-arrow on the machine card to bring this folder to Windows.
         id: "web",
         name: "Web development",
         blurb: "Node, npm and a compiler toolchain, ready for a first real project.",
-        packages: &["git", "curl", "build-essential", "nodejs", "npm", "python3-pip"],
+        packages: &[
+            "git",
+            "curl",
+            "build-essential",
+            "nodejs",
+            "npm",
+            "python3-pip",
+        ],
         readme: r#"# Start here — web development
 
 Node.js, npm and the build toolchain are installed.
@@ -254,8 +261,7 @@ The machine is behind AnyOS's own network, so it is not reachable from your LAN.
 ];
 
 pub fn list() -> Vec<Profile> {
-    KITS
-        .iter()
+    KITS.iter()
         .map(|k| Profile {
             id: k.id.to_string(),
             name: k.name.to_string(),

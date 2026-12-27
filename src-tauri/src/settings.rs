@@ -11,7 +11,7 @@ pub struct Settings {
     pub default_memory_mb: u32,
     pub default_cpus: u32,
     pub default_disk_gb: u32,
-    /// Where shared folders live. Empty means "Documents\AnyOS".
+    /// Where shared folders live. Empty means "%USERPROFILE%\AnyOS".
     pub share_root: String,
     /// Open a machine's display fullscreen, the way a PC boots to its desktop.
     #[serde(default = "default_fullscreen")]
@@ -92,7 +92,11 @@ impl Settings {
             }
         }
         let safe = safe.trim_matches('-').to_string();
-        let safe = if safe.is_empty() { "Machine".to_string() } else { safe };
+        let safe = if safe.is_empty() {
+            "Machine".to_string()
+        } else {
+            safe
+        };
         self.share_root().join(safe)
     }
 }
@@ -109,12 +113,28 @@ pub fn save_settings(settings: Settings) -> Result<Settings, String> {
     if clean.guest_user.is_empty() {
         clean.guest_user = "anyos".into();
     }
-    // The name becomes a Linux account, so keep it to what useradd accepts.
-    clean.guest_user.retain(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
-    if clean.guest_user.is_empty() {
+    // The name becomes a Linux account and is inserted into cloud-config. Keep
+    // it to the portable POSIX login shape (no leading dash or digit).
+    clean
+        .guest_user
+        .retain(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    clean.guest_user.truncate(32);
+    let starts_ok = clean
+        .guest_user
+        .chars()
+        .next()
+        .map(|c| c.is_ascii_lowercase() || c == '_')
+        .unwrap_or(false);
+    if !starts_ok {
         clean.guest_user = "anyos".into();
     }
-    clean.guest_password = clean.guest_password.trim().to_string();
+    clean.guest_password = clean
+        .guest_password
+        .trim()
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(128)
+        .collect();
     clean.default_memory_mb = clean.default_memory_mb.clamp(1024, 65536);
     clean.default_cpus = clean.default_cpus.clamp(1, 32);
     clean.default_disk_gb = clean.default_disk_gb.clamp(8, 512);
@@ -146,4 +166,3 @@ pub fn data_dir() -> Result<String, String> {
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir.display().to_string())
 }
-

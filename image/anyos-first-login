@@ -1,0 +1,24 @@
+#!/bin/sh
+# Runs once per Xfce login inside AnyOS Workbench. Keeps the shared folder and
+# welcome files present and stops the desktop from blanking or locking while it
+# is shown inside AnyOS.
+mkdir -p "$HOME/AnyOS"
+xdg-user-dirs-update 2>/dev/null || true
+mkdir -p "$HOME/Desktop" "$HOME/Documents"
+[ -f "$HOME/Desktop/Start Here.txt" ] || cp "/etc/skel/Desktop/Start Here.txt" "$HOME/Desktop/" 2>/dev/null || true
+[ -f "$HOME/Documents/AnyOS Guide.txt" ] || cp "/etc/skel/Documents/AnyOS Guide.txt" "$HOME/Documents/" 2>/dev/null || true
+# Existing homes created before the clean panel profile get it once and the
+# panel is restarted so the taskbar fits the AnyOS display correctly.
+PANEL_SRC="/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
+PANEL_DST="$HOME/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
+if [ -f "$PANEL_SRC" ] && [ ! -f "$HOME/.config/xfce4/anyos-panel-version" ]; then
+  mkdir -p "$(dirname "$PANEL_DST")" "$HOME/.config/xfce4"
+  cp "$PANEL_SRC" "$PANEL_DST"
+  cp /etc/skel/.config/xfce4/anyos-panel-version "$HOME/.config/xfce4/anyos-panel-version" 2>/dev/null || echo 1 > "$HOME/.config/xfce4/anyos-panel-version"
+  xfce4-panel -r >/dev/null 2>&1 &
+fi
+xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/blank-on-ac -n -t int -s 0 2>/dev/null || true
+xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/dpms-enabled -n -t bool -s false 2>/dev/null || true
+xfconf-query -c xfce4-screensaver -p /lock/enabled -n -t bool -s false 2>/dev/null || true
+xfconf-query -c xfce4-session -p /shutdown/LockScreen -n -t bool -s false 2>/dev/null || true
+rm -f "$HOME/.config/autostart/anyos-first-login.desktop"

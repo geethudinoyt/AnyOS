@@ -122,8 +122,9 @@ export function TerminalScreen({ id }: { id: string }) {
     const onResize = () => {
       if (disposed) return;
       fit.fit();
-      if (session !== null)
-        invoke("resize_terminal", { session, cols: term.cols, rows: term.rows }).catch(() => {});
+      // Refitting the local terminal is safe at any time. Do not inject a
+      // remote `stty` command here: if vim, htop or another full-screen app is
+      // open, that text would be interpreted as keystrokes by that program.
     };
     const observer = new ResizeObserver(onResize);
     observer.observe(node);

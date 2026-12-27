@@ -31,9 +31,9 @@ const GOALS: Goal[] = [
     label: "Learn Linux for the first time",
     icon: GraduationCap,
     picks: [
+      { id: "ubuntu-2404", why: "AnyOS Workbench is built on Ubuntu LTS: the distro almost every tutorial assumes." },
       { id: "linux-mint-22", why: "Familiar layout, forgiving defaults, huge community." },
-      { id: "ubuntu-desktop-2404", why: "The distro almost every tutorial assumes." },
-      { id: "zorin-17", why: "Looks like Windows, so nothing feels foreign." },
+      { id: "ubuntu-desktop-2404", why: "The full GNOME desktop, live and ready to try." },
     ],
   },
   {
@@ -42,8 +42,8 @@ const GOALS: Goal[] = [
     icon: Terminal,
     picks: [
       { id: "ubuntu-2404", why: "Every tool ships for it, and the LTS stays stable for years." },
-      { id: "fedora-42", why: "Newest compilers and runtimes, six months apart." },
-      { id: "arch", why: "You build the system, so you learn it deeply." },
+      { id: "ubuntu-2604", why: "The newest Ubuntu LTS with a newer kernel and toolchain." },
+      { id: "fedora-45", why: "Newest compilers and runtimes, six months apart." },
     ],
   },
   {
@@ -53,7 +53,7 @@ const GOALS: Goal[] = [
     picks: [
       { id: "debian-13", why: "The quiet, predictable base behind most of the internet." },
       { id: "rocky-9", why: "RHEL-compatible with a ten-year lifecycle." },
-      { id: "alpine-321", why: "Tiny and fast; the default for containers." },
+      { id: "alpine-323", why: "Tiny and fast; the default for containers." },
     ],
   },
   {
@@ -62,8 +62,8 @@ const GOALS: Goal[] = [
     icon: Cpu,
     picks: [
       { id: "ubuntu-2404", why: "ROS 2 targets Ubuntu LTS first." },
+      { id: "ubuntu-2604", why: "Newest Ubuntu LTS kernel and toolchain." },
       { id: "debian-13", why: "Stable toolchains for long-lived hardware projects." },
-      { id: "arch", why: "Newest kernels for fresh boards and sensors." },
     ],
   },
   {
@@ -71,9 +71,9 @@ const GOALS: Goal[] = [
     label: "Security and privacy",
     icon: Shield,
     picks: [
-      { id: "kali", why: "The pentest toolkit, preinstalled and maintained." },
-      { id: "tails", why: "Amnesic: forgets everything when you unplug it." },
-      { id: "debian-13", why: "A conservative base to harden yourself." },
+      { id: "debian-13", why: "A conservative base to study and harden yourself." },
+      { id: "ubuntu-2404", why: "Largest set of security guides and community answers." },
+      { id: "fedora-45", why: "Quick security updates and newer hardening features." },
     ],
   },
   {
@@ -81,9 +81,9 @@ const GOALS: Goal[] = [
     label: "Keep an old or small machine useful",
     icon: Boxes,
     picks: [
-      { id: "alpine-321", why: "Boots in seconds and idles in megabytes." },
-      { id: "tinycore", why: "A whole desktop in about 25 MB." },
-      { id: "void", why: "No systemd, small and quick on modest hardware." },
+      { id: "alpine-323", why: "Boots in seconds and idles in megabytes." },
+      { id: "debian-13", why: "Runs well on modest machines with no surprises." },
+      { id: "ubuntu-2404", why: "The largest software catalogue for older hardware." },
     ],
   },
 ];
@@ -131,7 +131,7 @@ const COMMANDS = [
   { cmd: "cp a b", what: "Copy. mv a b moves or renames." },
   { cmd: "nano file", what: "Edit a text file. Ctrl+O saves, Ctrl+X exits." },
   { cmd: "sudo apt update", what: "Refresh the package list (Debian/Ubuntu)." },
-  { cmd: "sudo apt install git", what: "Install a package." },
+  { cmd: "sudo apt install htop", what: "Install a package in Workbench." },
   { cmd: "df -h", what: "How full is the disk." },
   { cmd: "htop", what: "See what is using the CPU and memory." },
 ];
@@ -139,8 +139,8 @@ const COMMANDS = [
 /** The five things that make a first session go well, in order. */
 const FIRST_HOUR = [
   {
-    t: "Make your first machine",
-    w: "Pick Ubuntu in Distros, keep the Everyday preset, press Create & Start. The download is cached, so the second machine is fast.",
+    t: "Open your Linux PC",
+    w: "First launch downloads and verifies AnyOS Workbench automatically. Press Open my Linux PC and the desktop appears. No installer, no terminal, no setup questions.",
   },
   {
     t: "Learn three commands",

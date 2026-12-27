@@ -14,6 +14,19 @@ public/distros/**/*-thumb.jpg
 *.tmp
 .vite/
 
-# QEMU binaries copied in for release builds (see scripts/bundle-qemu.ps1)
-src-tauri/resources/qemu/*
-!src-tauri/resources/qemu/README.md
+# Build-time host helpers (see scripts/prepare-host-tools.ps1)
+src-tauri/resources/bin/*.exe
+src-tauri/resources/bin/*.dll
+src-tauri/resources/bin/LICENSE.txt
+src-tauri/resources/bin/ThirdPartyNotices.txt
+src-tauri/resources/bin/SOURCE.txt
+
+# Downloaded content packs and local preview builds
+release-content/
+release-preview/
+anyos-data/
+.tmp*
+
+# Python bytecode
+__pycache__/
+*.pyc

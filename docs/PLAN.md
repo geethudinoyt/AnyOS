@@ -1,0 +1,240 @@
+# AnyOS implementation plan
+
+Status: accepted implementation plan. This file is the source of truth for the work in progress.
+
+## Product goal
+
+AnyOS is a small Windows shell that prepares itself automatically. The installer stays small; on
+first launch, while online, the app downloads and verifies the engine runtime and the starter Linux
+system, shows a clear "Getting AnyOS ready" screen, and lands the user in a working Linux desktop.
+No Linux image, portable QEMU runtime, package toolchain, or manual browser download is required
+from the user.
+
+The app is designed for people who have never used Linux. They should be able to start working,
+learning, and building without knowing what a hypervisor, ISO, or package manager is. Power users
+still get a real terminal, root access, and the freedom to install anything inside Linux.
+
+## Core rules
+
+1. **Small shell, downloaded content.** The installer carries the app shell and bootstrapper only.
+   Runtime and Linux content are versioned content packs downloaded by the app.
+2. **Required setup is automatic.** First launch opens a Getting Ready screen and downloads every
+   required component with progress, speed, ETA, retries, resume, mirror failover, and verification.
+   The user does not press "Install QEMU" or visit a download page.
+3. **No dead ends while online.** No missing-QEMU/WebView/SSH/tool errors, no `winget`, no system
+   installs, no manual archives, no UAC prompt for the engine.
+4. **Optional things are chosen.** Extra distros, Workbench packs, and guest apps are downloaded only
+   after the user chooses them, with size and source shown.
+5. **Offline after setup.** Once installed, the Workbench machine and its tools work without a
+   network. A connection is needed only for first-time setup and optional additions.
+6. **No false claims.** A feature or distro is advertised only when it is verified.
+
+## First-run experience
+
+Installer: Tauri shell + minimal WebView2 bootstrapper (small).
+
+On first launch the app checks installed components and, when anything is missing, shows the
+full-screen **Getting AnyOS Ready** flow:
+
+1. Checking this PC (virtualization, free disk space).
+2. Downloading the engine pack (portable QEMU + `qemu-img` + firmware).
+3. Verifying and unpacking the engine.
+4. Downloading the AnyOS Workbench content pack (prebuilt Linux desktop image).
+5. Verifying the Workbench image.
+6. Creating the first Linux machine (copy-on-write overlay, cloud-init seed).
+7. Starting Linux.
+
+If the connection drops, the screen says it is waiting for the network and resumes automatically.
+If a mirror fails, it switches mirrors. If the app is closed, downloads resume on the next launch.
+Corrupt or missing installed components are repaired automatically.
+
+## Download architecture
+
+- **Manifest:** versioned JSON with component id, name, version, size, extract size, SHA-256, asset
+  kind, destination, and an ordered list of mirror URLs. Built-in fallback manifest so setup works
+  even if the manifest cannot be refreshed.
+- **Downloader:** written in Rust, runs entirely inside the app. No `winget`, `curl`, `tar`, or
+  external installer. Native TLS for Windows certificate stores and system proxy support.
+- **Reliability:** parallel chunked Range downloads, per-chunk resume, whole-file SHA-256, retries
+  with exponential backoff, mirror rotation, persistent `.part` state, atomic finalisation.
+- **Extraction:** in-process zip extraction with path-traversal protection; content installed under
+  the app data directory (not Program Files, no admin rights).
+- **Self-healing:** startup status check validates marker files and asset sizes; missing pieces are
+  reported to the setup flow and downloaded again automatically.
+- **Disk checks:** total required space is checked before downloading; a clear message explains any
+  shortfall. `ANYOS_DATA_DIR` can redirect data storage for tests or advanced users.
+- **Hosting:** primary GitHub Release assets, secondary mirrors configurable in the manifest.
+  `scripts/build-content.ps1` packages assets and writes the manifest. Release automation publishes
+  both.
+
+## Content packs
+
+| Component | Asset | Installed location | Notes |
+|---|---|---|---|
+| Engine | `anyos-engine-<ver>.zip` | `<data>/runtime/qemu` | Portable QEMU runtime, GPLv2 notices and source offer included in release |
+| Workbench | `anyos-workbench-<ver>.qcow2` | `<data>/images/workbench.qcow2` | Prebuilt Debian 13 + Xfce desktop + curated tools + guest agent + offline guide |
+
+The Workbench image is prepared by us, so first boot does not depend on third-party package mirrors.
+Workbench tool set includes desktop essentials, web browser, office suite, development toolchain
+(C/C++, Python, Node, Go, git, build tools), media/graphics basics, networking tools, documentation,
+and learning material. Heavier or specialist tools are Workbench Packs downloaded on demand.
+
+A machine created from Workbench uses a qcow2 overlay backed by the read-only base image, plus a
+cloud-init seed for the user account, SSH key, hostname, timezone, and agent token.
+
+## Security and engine fixes
+
+- Forward guest SSH and agent ports on `127.0.0.1` only.
+- Store `guest_user`, per-machine share directory, and base image reference in every machine record.
+- Strictly validate all user-controlled paths, filenames, URLs, names, and credentials.
+- Enforce HTTPS for downloads (plus local `file://` for development/tests only).
+- VNC WebSocket bridge requires a random per-machine token and validates it during handshake;
+  proxies are cleaned up when a machine stops.
+- Narrow Tauri CSP and capabilities; validate opener targets.
+- Guest agent uses constant-time token comparison, loopback binding, read timeouts, and body limits.
+- Share sync: reject traversal components and backslashes, propagate real deletions including the
+  last file, detect conflicts instead of silently overwriting, exclude temp files, and use async
+  sleeps.
+- QEMU launch captures stderr, detects immediate exits, and reports actionable errors. WHPX startup
+  failures retry with a simpler configuration and fall back to TCG with a visible explanation.
+- Prefer bundled host tools (OpenSSH portable build in release resources) over system tools; key
+  generation moves in-process where practical. Release packaging documents any remaining helper.
+- Remove auto-install QEMU/winget paths and all manual-install UI copy.
+
+## Distro catalog and tools
+
+- Validate every catalog URL and SHA-256 in CI. Remove or replace dead entries.
+- Add capability metadata per distro (cloud-init, agent, desktop, package manager, live-only).
+- Upgraded apps catalog: package-manager adapters for apt, dnf, pacman, zypper, apk, xbps, and nix;
+  install/uninstall with explicit confirmation, sizes, and streaming logs.
+- Starter kits clearly state extra download size and ask before installing; Workbench ships with its
+  curated tools already included.
+
+## Beginner UX
+
+- Getting Ready screen with clear phases and a calm recovery state.
+- Goal-based home: Learn Linux, Write code, Office and study, Create, Build and tinker.
+- Library shows machines and a ready-to-start Workbench card.
+- Downloads show size, source, checksum status, speed and ETA.
+- Learn page grows offline guides; first-hour guidance stays inside the app.
+- Settings: masked password with reveal, accurate storage paths, data folder picker/explanation,
+  system check, repair action, and no misleading copy.
+- Accessibility: keyboard focus states, icon-button labels, reduced motion, responsive layout.
+
+## Build, CI, release and verification
+
+- Fix BOMs, corrupted docs, version drift, and stale claims.
+- Add CI: frontend build/tests, Rust fmt/clippy/tests, catalog validation, content packaging checks,
+  installer build, secret scan.
+- Add release workflow for signed updater artifacts and content assets.
+- Acceptance tests:
+  - fresh online Windows: install, launch, automatic setup completes, Linux desktop opens;
+  - network drops mid-download: auto-resumes; app restart resumes from partial data;
+  - corrupt part or dead mirror: recovers automatically;
+  - no QEMU/OpenSSH/curl/tar needed on host; no UAC for engine; no manual download;
+  - installed app works offline afterwards;
+  - optional distro and app downloads ask first;
+  - path traversal, loopback-only port and auth tests pass.
+
+## Explicit non-goals for this delivery
+
+- Bundling all Linux distributions or every Linux package in the installer.
+- Guaranteeing downloads without any internet connection or free disk space.
+- Claiming SmartScreen is clean without a purchased Authenticode certificate.
+- Shipping the experimental native GL 3D presenter as stable before input/clipboard/fullscreen
+  integration is verified.
+
+## Implementation status
+
+Implemented in the working tree:
+
+- Repo hygiene: BOMs, README/release docs, version 0.3.0, CI and release workflows.
+- Automatic setup: manifest, parallel chunked resumable downloader with Range support, SHA-256
+  verification, mirror failover, offline wait/resume, in-process zip extraction, startup status and
+  self-repair, plus the full-screen Getting AnyOS Ready UI.
+- Security/correctness: loopback-only forwarded ports, per-machine user/share folder, strict image
+  and path validation, SHA-512 support, token-authenticated VNC bridge, CSP/capability tightening,
+  hardened agent, rewritten shared-folder sync (deletions, conflicts, traversal, async), QEMU
+  startup error capture with WHPX fallback, legacy data-folder migration.
+- Content pipeline: `scripts/build-content.ps1`, `scripts/build-workbench.sh`,
+  `scripts/prepare-host-tools.ps1`, `scripts/make-latest.ps1`.
+- Catalog/tools: 9 verified distro entries with live URLs and official checksums; package-manager
+  adapters for apps; honest capability gating for desktop/starter kits.
+- Product: automatic Workbench machine creation, optional downloads confirmed first, updated Learn,
+  Settings, README and release docs.
+- Bounded self-improvement: `doctor.rs` self-check + safe self-repair (Settings → Self-check &
+  improvement), independent content-pack update checks from the published `bootstrap.json`, cached
+  content manifests, versioned Workbench base filenames + `workbench.current` pointer so updates
+  never change an existing machine's backing file, atomic runtime swap with `runtime/qemu.previous`
+  kept for rollback, and `scripts/build-content.ps1` writes versioned Workbench destinations.
+
+Verified locally:
+
+- `npm run build`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`
+  (31 tests), catalog validator (9/9 URLs live), guest-agent Python compile.
+- Real bootstrap run through the built debug app with a local manifest: engine downloaded and
+  unpacked, Workbench installed, markers written, SSH key generated, overlay VM record and seed
+  created, Getting Ready reached the Ready screen.
+- Real QEMU 11.2.0 x86_64 runtime: overlay/snapshot commands validated; QEMU argument set accepted;
+  Debian 13 cloud image booted under TCG, cloud-init completed, SSH login worked, agent installed
+  and `/health` + `/notices` answered through the forwarded host port.
+- Host tool download and `make-latest.ps1` tested with pinned/mock inputs.
+- Real AnyOS Workbench 0.3.0 image built from Debian 13 (Trixie): full Debian kernel with DRM,
+  Xorg, LightDM autologin, Xfce, Firefox ESR, Thunderbird, LibreOffice, GIMP/Inkscape/Krita, VLC,
+  FFmpeg, full development toolchains and the rest of the curated set; cloud-init/SSH state cleaned.
+  Compressed release asset: 2,070,356,992 bytes (1.93 GiB), under GitHub's 2 GiB per-file limit
+  (SHA-256 `2d3e924c42f93c1527ff39d28fb16fe09398831912564f1aa89a1dd66b80ad52`).
+  Xfce uses a clean single full-width top panel profile (`image/xfce/xfce4-panel.xml`) instead of
+  Debian's default two-panel layout, whose bottom dock and status area were clipped in the VM display.
+  The panel layout was verified visually at 1280x800 and inside the running app
+  (`docs/media/workbench-preview.png`).
+- Full end-to-end test through the actual debug app and CDP-driven UI:
+  fresh data folder -> Getting AnyOS Ready -> verified install of the real engine pack (82 MB) and
+  real Workbench image -> Ready screen -> click Open my Linux PC -> QEMU 11.2 starts with WHPX ->
+  noVNC shows the Xfce desktop -> cloud-init creates a fresh `anyos` user -> Start Here.txt and
+  AnyOS Guide.txt appear -> agent `/health` responds -> shared folder sync works both ways.
+- Second full end-to-end run with the final panel-corrected Workbench image: fresh data folder,
+  verified setup, Ready screen, Open my Linux PC, WHPX boot, fresh user from a clean base image,
+  single top Xfce panel with no clipped dock/icons, Start Here guide, agent health, preview saved to
+  `docs/media/workbench-preview.png`.
+- Windows installer packaging verified locally: NSIS `AnyOS_0.3.0_x64-setup.exe` (13.05 MiB) and
+  MSI `AnyOS_0.3.0_x64_en-US.msi` (14.85 MiB) with test-key updater signatures and `latest.json`.
+  These were test-signed previews only (not for production); local build outputs were removed after
+  verification to save disk space and are reproduced by the scripts/release workflow.
+- Self-improvement end-to-end through the actual Settings UI: doctor reports 100/100; local update
+  manifest `1.0-test` -> `2.0-test` detected; Install update downloads both components, rotates the
+  engine to a new version, leaves `runtime/qemu.previous`, installs Workbench 2.0 as a new versioned
+  file, updates `workbench.current`, keeps the existing VM's old backing base intact, caches the
+  new manifest and reports the latest content afterwards.
+
+Additional polish completed after the first verification pass:
+
+- Workbench Xfce panel layout fixed (single clean full-width top panel, no clipped dock/status area)
+  and verified visually; preview saved at `docs/media/workbench-preview.png`.
+- Optional **Workbench Packs** page (`src/screens/Packs.tsx`, `src-tauri/src/packs.rs`): Data & AI,
+  Game development, 3D/CAD/PCB, Arduino & electronics, Video & streaming, Home server, Security lab,
+  Study & notes. Sizes/packages are shown, confirmation is required, installs stream inside the running
+  apt-based Linux machine; UI verified via `docs/media/packs-preview.png`.
+- Workbench downloads are validated with `qemu-img check` before activation.
+- If a newly updated engine fails to start, `start_vm` now falls back to `runtime/qemu.previous`.
+- Catalog Fedora mirror switched to `mirrors.kernel.org` for reliable validation.
+- Local test-signed NSIS/MSI installers and `latest.json` packaging verified (13.05 MiB / 14.85 MiB).
+- Final WHPX-built Workbench image: 2,075,594,240 bytes (1.93 GiB), SHA-256
+  `3f5b1884482661e104d0db76e0043d0c46277ecaac1ea65b9ea86b5d21327da4`, `qemu-img check` clean.
+  Fresh-app E2E passed again (Ready -> Open -> WHPX -> fresh `anyos` user -> agent health).
+- Real Workbench Packs E2E through the app: the first Study pack attempt exposed that Debian 13 no
+  longer packages `anki`; the pack was replaced with `granule`, `goldendict-ng`, `zim` and
+  `xournalpp` (Debian Trixie packages, ~200 MB download). Rerun through the Packs UI with native
+  confirmation and streamed apt output reached **Installed**, and all four binaries were confirmed on
+  PATH inside the running Workbench. Updated UI preview: `docs/media/packs-preview.png`.
+- Production updater key generated at `%USERPROFILE%\.tauri\anyos.key` (password in
+  `anyos.key.password`), matching public key embedded in `src-tauri/tauri.conf.json`, encrypted
+  GitHub Actions secrets set, and a local production-signed `tauri build` completed with no key
+  mismatch (NSIS 13.05 MiB, MSI 14.86 MiB).
+
+Still dependent on publishing/external accounts:
+
+- The verified Workbench image and engine pack have not been uploaded as GitHub Release assets yet;
+  the release workflow does this on a tag once the signing secrets and a Workbench build runner exist.
+- Signed installers/updater artifacts need the maintainer's Tauri signing key (`TAURI_SIGNING_*`).
+- Final clean-machine acceptance on a second Windows PC, plus Authenticode purchase.

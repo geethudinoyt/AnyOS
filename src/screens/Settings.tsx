@@ -12,17 +12,17 @@ import {
   RefreshCw,
   RotateCcw,
   Trash2,
-  Download,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { useStore } from "../lib/store";
 import { navigate } from "../lib/router";
 import { api } from "../lib/api";
 import type { HostCapacity, Settings as AppSettings } from "../types";
+import { SelfCare } from "../components/SelfCare";
 
 export function Settings() {
   const qemu = useStore((s) => s.qemu);
-  const installQemu = useStore((s) => s.installQemu);
-  const installingQemu = useStore((s) => s.installingQemu);
   const refreshQemu = useStore((s) => s.refreshQemu);
   const toast = useStore((s) => s.toast);
   const settings = useStore((s) => s.settings);
@@ -38,6 +38,7 @@ export function Settings() {
   const [checking, setChecking] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const catalog = useStore((s) => s.catalog);
   const customCount = catalog.filter((d) => d.id.startsWith("custom-")).length;
 
@@ -176,14 +177,26 @@ export function Settings() {
                   name in the library to see it.
                 </div>
               </div>
-              <input
-                className="input settings-input"
-                type="text"
-                value={form.guest_password}
-                placeholder="Generated per machine"
-                spellCheck={false}
-                onChange={(e) => set("guest_password", e.target.value)}
-              />
+              <div className="settings-control">
+                <input
+                  className="input settings-input"
+                  type={showPassword ? "text" : "password"}
+                  value={form.guest_password}
+                  placeholder="Generated per machine"
+                  spellCheck={false}
+                  autoComplete="new-password"
+                  onChange={(e) => set("guest_password", e.target.value)}
+                />
+                <button
+                  className="btn sm ghost"
+                  type="button"
+                  title={showPassword ? "Hide password" : "Show password"}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  onClick={() => setShowPassword((v) => !v)}
+                >
+                  {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
+                </button>
+              </div>
             </div>
             <div className="settings-note">
               Applies to machines created from now on. Existing machines keep the account
@@ -253,8 +266,8 @@ export function Settings() {
               <div className="settings-label">
                 <div className="k">Fullscreen</div>
                 <div className="s">
-                  Entering a desktop takes the whole screen. Escape or the back arrow
-                  returns to AnyOS.
+                  Entering a desktop takes the whole screen. Press Ctrl+Alt+Shift+Q (or use the
+                  back arrow) to return to AnyOS.
                 </div>
               </div>
               <input
@@ -325,9 +338,9 @@ export function Settings() {
           <div className="card settings-card">
             <div className="settings-row" style={{ paddingTop: 0 }}>
               <div className="settings-label">
-                <div className="k">QEMU</div>
+                <div className="k">AnyOS Engine</div>
                 <div className="s">
-                  {qemu?.version ?? "Not detected — AnyOS needs QEMU to run machines."}
+                  {qemu?.version ?? "The engine is downloaded and verified automatically during setup."}
                 </div>
               </div>
               {qemu?.found ? (
@@ -340,18 +353,9 @@ export function Settings() {
                   </button>
                 </div>
               ) : (
-                <button
-                  className="btn sm primary"
-                  onClick={() => installQemu()}
-                  disabled={installingQemu}
-                >
-                  {installingQemu ? (
-                    <RefreshCw size={14} className="spin" />
-                  ) : (
-                    <Download size={14} />
-                  )}
-                  {installingQemu ? "Installing…" : "Install QEMU"}
-                </button>
+                <span className="status-pill" style={{ color: "var(--amber)" }}>
+                  Finishing setup on next launch
+                </span>
               )}
             </div>
             <div className="mini-facts">
@@ -392,24 +396,6 @@ export function Settings() {
               {qemu?.path ?? "QEMU not found"}
             </div>
 
-            {!qemu?.found && (
-              <div className="settings-note" style={{ paddingBottom: 16 }}>
-                Install QEMU once and every machine works. The button uses winget, which
-                ships with Windows 10/11; Windows may ask for permission. If that fails,
-                download a build from{" "}
-                <a
-                  href="#"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    api.openTarget("https://qemu.weilnetz.de/w64/").catch(() => {});
-                  }}
-                >
-                  qemu.weilnetz.de/w64
-                </a>{" "}
-                and restart AnyOS.
-              </div>
-            )}
-
             {qemu?.found && !qemu.whpx && (
               <div
                 className="settings-note"
@@ -436,8 +422,8 @@ export function Settings() {
                 style={{ paddingBottom: 16, color: "var(--amber)" }}
               >
                 Only {(cap.disk_free_mb / 1024).toFixed(0)} GB free on the drive that
-                holds machine data. Each machine needs 10–40 GB, so free up space before
-                downloading a distro.
+                holds machine data. Each Linux machine needs at least 10 GB and grows
+                as you use it. Free up space before creating another machine.
               </div>
             )}
           </div>
@@ -466,7 +452,7 @@ export function Settings() {
           <div className="card settings-card">
             <div className="settings-row">
               <div className="settings-label">
-                <div className="k">AnyOS {version || "0.1.0"}</div>
+                <div className="k">AnyOS {version || "0.3.0"}</div>
                 <div className="s">{note}</div>
                 {updatePct !== null && (
                   <div className="progress" style={{ marginTop: 10 }}>
@@ -495,8 +481,10 @@ export function Settings() {
             <button className="btn primary" onClick={save} disabled={!dirty || saving}>
               <Save size={15} /> {saving ? "Saving…" : dirty ? "Save changes" : "Saved"}
             </button>
-            <span className="version">AnyOS {version || "0.1.0"}</span>
+            <span className="version">AnyOS {version || "0.3.0"}</span>
           </div>
+
+          <SelfCare />
 
           <div className="section-label" style={{ color: "var(--red)" }}>
             <Trash2 size={13} /> Start over
@@ -508,7 +496,8 @@ export function Settings() {
                 <div className="s">
                   Removes every machine and its disk, the downloaded images and any
                   distros you added, then puts the settings back to their defaults.
-                  The folders in Documents\AnyOS are kept — those are your files.
+                  Your shared folders (in your user folder under AnyOS by default) are kept —
+                  those are your files.
                 </div>
               </div>
               <div style={{ display: "flex", gap: 8 }}>
@@ -540,13 +529,13 @@ export function Settings() {
               <ul className="reset-list">
                 <li><b>{vms.length}</b> machine{vms.length === 1 ? "" : "s"} and their disks</li>
                 <li><b>{customCount}</b> custom distro{customCount === 1 ? "" : "s"} you added</li>
-                <li>every downloaded image (they re-download when needed)</li>
+                <li>downloaded distro images (the engine and Workbench stay installed)</li>
                 <li>settings, back to their defaults</li>
               </ul>
               <div className="field" style={{ marginTop: 14 }}>
                 <label>Kept</label>
                 <div className="settings-note" style={{ paddingBottom: 0 }}>
-                  Your shared folders in Documents\AnyOS, and your SSH keys.
+                  Your shared folders (in your user folder under AnyOS by default) and your SSH keys.
                 </div>
               </div>
             </div>

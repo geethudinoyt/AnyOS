@@ -39,15 +39,15 @@ export const FACTS: Record<string, DistroFacts> = {
     installer: "Cloud image · no installer",
     init: "systemd",
   },
-  "ubuntu-2510": {
-    tagline: "Newest kernel, newest ideas.",
+  "ubuntu-2604": {
+    tagline: "The newest Ubuntu long-term support release.",
     highlights: [
-      "Far newer kernel and toolchain than the LTS",
-      "Useful when you need a driver the LTS does not have yet",
-      "Nine months of updates, by design",
+      "Newer kernel and toolchain than 24.04 LTS",
+      "Long-term security updates, like 24.04",
+      "A good choice for fresh hardware and new projects",
     ],
     packageManager: "apt · deb, snap",
-    releaseModel: "Interim · 9 months",
+    releaseModel: "LTS · 5 years, 10 with ESM",
     architecture: "x86_64 · ARM64",
     installer: "Cloud image · no installer",
     init: "systemd",
@@ -65,7 +65,7 @@ export const FACTS: Record<string, DistroFacts> = {
     installer: "Cloud image · no installer",
     init: "systemd",
   },
-  "fedora-42": {
+  "fedora-45": {
     tagline: "Bleeding edge that still ships on time.",
     highlights: [
       "Often the first distro to adopt new upstream technology",
@@ -78,7 +78,7 @@ export const FACTS: Record<string, DistroFacts> = {
     installer: "Anaconda · cloud image",
     init: "systemd",
   },
-  "alpine-321": {
+  "alpine-323": {
     tagline: "Five megabytes of Linux, all muscle.",
     highlights: [
       "The default base image for a huge share of containers",

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { ask } from "@tauri-apps/plugin-dialog";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -73,6 +74,15 @@ export function DistroScreen({
   }, [distro.id]);
 
   const get = async () => {
+    const size = distro.size_mb > 0 ? `\n\nDownload size: about ${formatSize(distro.size_mb)}.` : "";
+    const integrity = distro.sha256 || distro.sha512
+      ? "\nThe file will be checked after it downloads."
+      : "\nHeads up: this entry has no checksum published, so its integrity cannot be verified.";
+    const yes = await ask(
+      `Download ${distro.name} ${distro.version} from the internet now?${size}${integrity}`,
+      { title: "Download Linux image", kind: "info" },
+    );
+    if (!yes) return;
     setBusy(true);
     try {
       const path = await prepare(distro);

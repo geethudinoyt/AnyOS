@@ -4,10 +4,12 @@ import { api } from "./api";
 import type {
   AgentHealth,
   AgentNotices,
+  BootstrapStatus,
   Distro,
   DistroProfile,
   QemuStatus,
   Settings,
+  SetupEvent,
   Vm,
 } from "../types";
 
@@ -33,7 +35,12 @@ interface Store {
   healthRepairAt: Record<string, number>;
   diskWarned: Record<string, boolean>;
   qemu: QemuStatus | null;
-  installingQemu: boolean;
+  bootstrap: BootstrapStatus | null;
+  setupEvent: SetupEvent | null;
+  setupVmId: string | null;
+  setupDismissed: boolean;
+  setupRunning: boolean;
+  setupError: string | null;
   settings: Settings | null;
   ready: boolean;
   displayVm: string | null;
@@ -45,7 +52,10 @@ interface Store {
 
   init: () => Promise<void>;
   refreshQemu: () => Promise<void>;
-  installQemu: () => Promise<void>;
+  refreshBootstrap: () => Promise<BootstrapStatus | null>;
+  runBootstrap: () => Promise<void>;
+  afterSetupReady: (vmId?: string | null) => Promise<void>;
+  dismissSetup: () => void;
   refreshCatalog: () => Promise<void>;
   refreshHealth: () => Promise<void>;
   refreshNotices: () => Promise<void>;
@@ -58,6 +68,7 @@ interface Store {
   toast: (msg: string, kind?: Toast["kind"]) => void;
   dismissToast: (id: number) => void;
   startVm: (id: string) => Promise<void>;
+  startWorkbench: () => Promise<void>;
   stopVm: (id: string) => Promise<void>;
   suspendVm: (id: string) => Promise<void>;
   deleteVm: (id: string) => Promise<void>;
@@ -65,9 +76,6 @@ interface Store {
 }
 
 let toastId = 1;
-// One install at a time: a second caller (another banner, or Start) waits on
-// the same winget run instead of starting a competing one.
-let qemuInstall: Promise<void> | null = null;
 
 export const useStore = create<Store>((set, get) => ({
   vms: [],
@@ -80,7 +88,12 @@ export const useStore = create<Store>((set, get) => ({
   healthRepairAt: {},
   diskWarned: {},
   qemu: null,
-  installingQemu: false,
+  bootstrap: null,
+  setupEvent: null,
+  setupVmId: null,
+  setupDismissed: false,
+  setupRunning: false,
+  setupError: null,
   settings: null,
   ready: false,
   displayVm: null,
@@ -91,14 +104,18 @@ export const useStore = create<Store>((set, get) => ({
   provision: {},
 
   init: async () => {
-    const [qemu, catalog, vms, settings, profiles] = await Promise.all([
-      api.qemuStatus().catch(() => null),
-      api.catalog().catch(() => [] as Distro[]),
-      api.listVms().catch(() => [] as Vm[]),
-      api.getSettings().catch(() => null),
-      api.profiles().catch(() => [] as DistroProfile[]),
-    ]);
-    set({ qemu, catalog, vms, settings, profiles, ready: true });
+    // Listen before reading state so a setup event emitted immediately after
+    // launch (for example on resume) cannot be missed.
+    await listen<SetupEvent>("anyos://setup", (e) => {
+      const ev = e.payload;
+      set({ setupEvent: ev, setupError: ev.phase === "error" ? ev.message : null });
+      if (ev.phase === "ready") {
+        set({ setupVmId: ev.vm_id ?? null, setupDismissed: false, setupError: null });
+        void get().afterSetupReady(ev.vm_id ?? null);
+      }
+      if (ev.phase === "error") set({ setupRunning: false, setupError: ev.message });
+      if (ev.phase === "updated") set({ setupRunning: false, setupError: null });
+    });
 
     await listen<{ filename: string; downloaded: number; total: number }>(
       "anyos://download",
@@ -106,7 +123,7 @@ export const useStore = create<Store>((set, get) => ({
         set((s) => ({
           downloads: { ...s.downloads, [e.payload.filename]: e.payload },
         }));
-      }
+      },
     );
 
     // Desktop installs run inside the guest; the backend streams progress.
@@ -115,10 +132,36 @@ export const useStore = create<Store>((set, get) => ({
       (e) => {
         const { id, status, message } = e.payload;
         set((s) => ({ provision: { ...s.provision, [id]: { status, message } } }));
-        if (status === "done") get().toast("Desktop installed", "success");
+        if (status === "done") {
+          get().toast("Desktop installed", "success");
+          void get().refreshVms();
+        }
         if (status === "failed") get().toast(message || "Desktop install failed", "error");
-      }
+      },
     );
+
+    const [qemu, bootstrap, catalog, vms, settings, profiles] = await Promise.all([
+      api.qemuStatus().catch(() => null),
+      api.bootstrapStatus().catch(() => null),
+      api.catalog().catch(() => [] as Distro[]),
+      api.listVms().catch(() => [] as Vm[]),
+      api.getSettings().catch(() => null),
+      api.profiles().catch(() => [] as DistroProfile[]),
+    ]);
+    const workbench = vms.find((v) => v.source_kind === "workbench");
+    const prepared = Boolean(bootstrap?.ready && qemu?.found && qemu?.qemu_img);
+    set({
+      qemu,
+      bootstrap,
+      catalog,
+      vms,
+      settings,
+      profiles,
+      ready: true,
+      // A machine that already finished setup goes straight to the library.
+      setupDismissed: prepared,
+      setupVmId: prepared && workbench ? workbench.id : null,
+    });
   },
 
   refreshQemu: async () => {
@@ -126,29 +169,70 @@ export const useStore = create<Store>((set, get) => ({
     set({ qemu });
   },
 
-  installQemu: async () => {
-    if (qemuInstall) return qemuInstall;
-    qemuInstall = (async () => {
-      set({ installingQemu: true });
-      get().toast("Installing QEMU — Windows may ask for permission…", "info");
-      try {
-        const qemu = await api.installQemu();
-        set({ qemu });
-        get().toast(
-          qemu.whpx ? "QEMU is ready with hardware acceleration" : "QEMU is ready",
-          "success",
-        );
-      } catch (e) {
-        const msg = String(e);
-        get().toast(msg.length > 420 ? `${msg.slice(0, 420)}…` : msg, "error");
-        await get().refreshQemu();
-      } finally {
-        set({ installingQemu: false });
-        qemuInstall = null;
-      }
-    })();
-    return qemuInstall;
+  refreshBootstrap: async () => {
+    const bootstrap = await api.bootstrapStatus().catch(() => get().bootstrap);
+    set({ bootstrap });
+    return bootstrap;
   },
+
+  afterSetupReady: async (vmId) => {
+    const [bootstrap, qemu, catalog, vms] = await Promise.all([
+      api.bootstrapStatus().catch(() => get().bootstrap),
+      api.qemuStatus().catch(() => get().qemu),
+      api.catalog().catch(() => get().catalog),
+      api.listVms().catch(() => get().vms),
+    ]);
+    const resolvedVm =
+      vmId ?? get().setupVmId ?? vms.find((v) => v.source_kind === "workbench")?.id ?? null;
+    set({
+      bootstrap,
+      qemu,
+      catalog,
+      vms,
+      setupVmId: resolvedVm,
+      setupRunning: false,
+      setupError: null,
+    });
+  },
+
+  runBootstrap: async () => {
+    if (get().setupRunning) return;
+    // Double-check the backend before showing progress; a previous window may
+    // already have completed setup.
+    const status = await api.bootstrapStatus().catch(() => null);
+    if (!status) {
+      set({ setupError: "Could not read the setup state. Press Retry to try again." });
+      return;
+    }
+    if (status.ready) {
+      set({ bootstrap: status });
+      await get().afterSetupReady();
+      if (get().qemu?.found && get().qemu?.qemu_img) return;
+      set({
+        setupError:
+          "The engine files are installed but could not be detected. Restart AnyOS; if this keeps happening, reinstall the app so setup can repair the runtime.",
+      });
+      return;
+    }
+    set({ bootstrap: status, setupError: status.message });
+    if (status && !status.message) {
+      set({ setupRunning: true, setupError: null });
+      try {
+        await api.bootstrapRun();
+      } catch (e) {
+        set({ setupError: String(e) });
+      } finally {
+        const latest = await get().refreshBootstrap();
+        if (latest?.ready) {
+          await get().afterSetupReady(get().setupVmId);
+        } else {
+          set({ setupRunning: false });
+        }
+      }
+    }
+  },
+
+  dismissSetup: () => set({ setupDismissed: true }),
 
   refreshCatalog: async () => {
     const catalog = await api.catalog().catch(() => get().catalog);
@@ -161,11 +245,12 @@ export const useStore = create<Store>((set, get) => ({
     await Promise.all(
       running.map(async (v) => {
         next[v.id] = await api.agentHealth(v.id).catch(() => null);
-      })
+      }),
     );
 
     // Self-healing: if a running machine stops answering, reinstall the agent
-    // once in a while instead of leaving the person with a dead panel.
+    // once in a while instead of leaving the person with a dead panel. Do not
+    // thrash while the guest is still booting.
     const misses = { ...get().healthMisses };
     const repairedAt = { ...get().healthRepairAt };
     for (const v of running) {
@@ -175,7 +260,7 @@ export const useStore = create<Store>((set, get) => ({
       }
       misses[v.id] = (misses[v.id] ?? 0) + 1;
       const last = repairedAt[v.id] ?? 0;
-      if (misses[v.id] >= 3 && Date.now() - last > 60_000) {
+      if (misses[v.id] >= 6 && Date.now() - last > 180_000) {
         repairedAt[v.id] = Date.now();
         misses[v.id] = 0;
         get().toast(`Reconnecting to ${v.name}…`, "info");
@@ -198,12 +283,10 @@ export const useStore = create<Store>((set, get) => ({
         delete warned[id];
       }
     }
-    set({ health: next, diskWarned: warned });
+    set({ diskWarned: warned });
   },
 
   refreshNotices: async () => {
-    // Kept for the notification centre; the library no longer polls it, so a
-    // machine card stays quiet unless something is actually wrong.
     const now = Date.now();
     if (now - get().noticesAt < 30_000) return;
     const running = get().vms.filter((v) => v.running);
@@ -211,7 +294,7 @@ export const useStore = create<Store>((set, get) => ({
     await Promise.all(
       running.map(async (v) => {
         next[v.id] = await api.agentNotices(v.id).catch(() => null);
-      })
+      }),
     );
     set({ notices: next, noticesAt: now });
   },
@@ -239,7 +322,6 @@ export const useStore = create<Store>((set, get) => ({
 
   openDisplay: (id) => {
     const vm = get().vms.find((v) => v.id === id);
-    // A suspended machine is still running, just paused: wake it as we open.
     if (vm?.suspended) {
       api
         .resumeVm(id)
@@ -264,18 +346,11 @@ export const useStore = create<Store>((set, get) => ({
     set((s) => ({ toasts: [...s.toasts, { id, msg, kind }] }));
     setTimeout(() => get().dismissToast(id), 5200);
   },
-  dismissToast: (id) =>
-    set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
+  dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 
   startVm: async (id) => {
     set((s) => ({ busy: { ...s.busy, [id]: true } }));
     try {
-      // If QEMU is missing, set it up and carry on instead of failing the
-      // click; the install shows its own progress and errors.
-      if (get().qemu && !get().qemu!.found) {
-        await get().installQemu();
-        if (!get().qemu?.found) return;
-      }
       // Give the guest the shape of this screen, so a fullscreen desktop fills
       // it exactly instead of being letterboxed. CSS pixels, because that is
       // the size noVNC draws into.
@@ -286,6 +361,16 @@ export const useStore = create<Store>((set, get) => ({
       get().toast(String(e), "error");
     } finally {
       set((s) => ({ busy: { ...s.busy, [id]: false } }));
+    }
+  },
+
+  startWorkbench: async () => {
+    try {
+      const id = await api.createWorkbenchVm();
+      await get().refreshVms();
+      await get().startVm(id);
+    } catch (e) {
+      get().toast(String(e), "error");
     }
   },
 
@@ -319,10 +404,8 @@ export const useStore = create<Store>((set, get) => ({
       downloads: { ...s.downloads, [d.filename]: { downloaded: 0, total: 0 } },
     }));
     try {
-      return await api.prepareImage(d.url, d.filename, d.sha256);
+      return await api.prepareImage(d.url, d.filename, d.sha256, d.sha512 ?? "");
     } catch (e) {
-      // A failed download must not leave the card stuck at "Create": forget
-      // the progress so the next click starts clean and says "Get".
       set((s) => {
         const downloads = { ...s.downloads };
         delete downloads[d.filename];
@@ -332,4 +415,3 @@ export const useStore = create<Store>((set, get) => ({
     }
   },
 }));
-

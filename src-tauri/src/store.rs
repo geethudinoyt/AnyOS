@@ -1,10 +1,44 @@
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+/// Root for everything the app downloads and creates.
+///
+/// LocalAppData rather than Roaming: a Linux disk can be tens of gigabytes and
+/// must never be copied to a domain server by Windows roaming profiles. An
+/// explicit override keeps tests and portable installs out of the user profile.
 pub fn data_dir() -> PathBuf {
-    dirs::data_dir()
+    if let Ok(custom) = std::env::var("ANYOS_DATA_DIR") {
+        let custom = custom.trim();
+        if !custom.is_empty() {
+            return PathBuf::from(custom);
+        }
+    }
+    dirs::data_local_dir()
+        .or_else(dirs::data_dir)
         .unwrap_or_else(|| PathBuf::from("."))
         .join("AnyOS")
+}
+
+/// One-time move from the old Roaming AppData location to LocalAppData.
+/// Called during app setup, before anything reads or creates the data folder.
+pub fn migrate_legacy_location() {
+    if std::env::var("ANYOS_DATA_DIR")
+        .map(|v| !v.trim().is_empty())
+        .unwrap_or(false)
+    {
+        return;
+    }
+    let (Some(local), Some(roaming)) = (dirs::data_local_dir(), dirs::data_dir()) else {
+        return;
+    };
+    let legacy = roaming.join("AnyOS");
+    let current = local.join("AnyOS");
+    if legacy.is_dir() && !current.exists() {
+        if let Some(parent) = current.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = std::fs::rename(&legacy, &current);
+    }
 }
 
 pub fn vms_dir() -> PathBuf {
@@ -15,6 +49,50 @@ pub fn images_dir() -> PathBuf {
     data_dir().join("images")
 }
 
+pub fn runtime_dir() -> PathBuf {
+    data_dir().join("runtime").join("qemu")
+}
+
+pub fn downloads_dir() -> PathBuf {
+    data_dir().join("downloads")
+}
+
+/// Name of the file (inside `images/`) that the current Workbench base image
+/// lives in. Keeping the base image at a versioned filename means a content
+/// update can install a new base without changing the backing file of
+/// existing machine overlays.
+pub fn workbench_pointer() -> PathBuf {
+    images_dir().join("workbench.current")
+}
+
+pub fn workbench_image() -> PathBuf {
+    if let Ok(name) = std::fs::read_to_string(workbench_pointer()) {
+        let name = name.trim();
+        if !name.is_empty() && !name.contains('/') && !name.contains('\\') && !name.contains("..") {
+            let candidate = images_dir().join(name);
+            if candidate.is_file() {
+                return candidate;
+            }
+        }
+    }
+    images_dir().join("workbench.qcow2")
+}
+
+/// Point new machines at an installed Workbench base image.
+pub fn set_workbench_image(path: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(images_dir())?;
+    let name = path.file_name().and_then(|n| n.to_str()).ok_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid Workbench path")
+    })?;
+    if name.contains("..") || name.contains('/') || name.contains('\\') {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "invalid Workbench name",
+        ));
+    }
+    std::fs::write(workbench_pointer(), format!("{name}\n"))
+}
+
 pub fn vm_dir(id: &str) -> PathBuf {
     vms_dir().join(id)
 }
@@ -22,6 +100,8 @@ pub fn vm_dir(id: &str) -> PathBuf {
 pub fn ensure_dirs() -> std::io::Result<()> {
     std::fs::create_dir_all(vms_dir())?;
     std::fs::create_dir_all(images_dir())?;
+    std::fs::create_dir_all(runtime_dir())?;
+    std::fs::create_dir_all(downloads_dir())?;
     Ok(())
 }
 
@@ -39,6 +119,15 @@ pub struct VmRecord {
     pub iso_path: Option<String>,
     pub cloud_image: Option<String>,
     pub seed_path: Option<String>,
+    /// Linux account inside this machine. Changing the default for *new*
+    /// machines must never retarget existing ones.
+    #[serde(default)]
+    pub guest_user: String,
+    /// Stable host-side shared folder for this machine. Stored per record so
+    /// renaming a machine or changing the share root cannot silently point the
+    /// sync loop at an empty folder.
+    #[serde(default)]
+    pub share_dir: String,
     pub vnc_display: u16,
     pub ssh_port: u16,
     #[serde(default)]
@@ -70,6 +159,27 @@ pub struct VmRecord {
     /// Console password for the account created inside the machine.
     #[serde(default)]
     pub guest_password: String,
+}
+
+impl VmRecord {
+    /// The account this particular machine was built with. Older records did
+    /// not store one; fall back to the current default only for those.
+    pub fn user(&self) -> String {
+        if self.guest_user.trim().is_empty() {
+            crate::settings::Settings::load().guest_user
+        } else {
+            self.guest_user.clone()
+        }
+    }
+
+    /// Host folder mirrored with `~/AnyOS` inside this machine.
+    pub fn share_dir(&self) -> PathBuf {
+        if self.share_dir.trim().is_empty() {
+            crate::settings::Settings::load().share_dir_for(&self.name)
+        } else {
+            PathBuf::from(&self.share_dir)
+        }
+    }
 }
 
 pub fn save(rec: &VmRecord) -> anyhow::Result<()> {

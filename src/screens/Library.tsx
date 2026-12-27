@@ -37,6 +37,8 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
   const provision = useStore((s) => s.provision);
   const health = useStore((s) => s.health);
   const settings = useStore((s) => s.settings);
+  const bootstrap = useStore((s) => s.bootstrap);
+  const startWorkbench = useStore((s) => s.startWorkbench);
   const toast = useStore((s) => s.toast);
   const [points, setPoints] = useState<Record<string, boolean>>({});
 
@@ -83,6 +85,12 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
     api.provisionDesktop(id).catch((e) => toast(String(e), "error"));
   };
 
+  // One-click GNOME provisioning currently uses apt and is only offered on
+  // Debian/Ubuntu-family cloud images. Other distros stay honest: use the ISO
+  // desktop editions or AnyOS Workbench.
+  const supportsAptDesktop = (vm: Vm) =>
+    /ubuntu|debian|mint|kali|pop|zorin/i.test(`${vm.distro_id} ${vm.distro_name}`);
+
   const accentFor = (vm: Vm) =>
     catalog.find((c) => c.id === vm.distro_id)?.accent ?? "#8a8a93";
 
@@ -99,38 +107,79 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
             <div className="empty-orb">
               <MonitorPlay size={34} strokeWidth={1.4} />
             </div>
-            <h3>Your first Linux machine</h3>
+            <h3>{bootstrap?.ready ? "Your Linux PC is ready" : "Your first Linux machine"}</h3>
             <p>
-              AnyOS downloads a real Linux system, boots it, and hands you a desktop
-              in one click. Nothing is installed on Windows, and nothing can break it.
+              {bootstrap?.ready
+                ? "AnyOS Workbench is installed and checked. Open your Linux desktop to browse, write code, make things and learn — everything runs inside AnyOS, never on Windows itself."
+                : "Choose a Linux system and AnyOS will download, verify and start it for you."}
             </p>
           </div>
           <div className="welcome-steps">
-            <div className="welcome-step">
-              <span className="num">1</span>
-              <div>
-                <b>Pick a distro</b>
-                <span>Ubuntu is the easiest first one — most guides online assume it.</span>
-              </div>
-            </div>
-            <div className="welcome-step">
-              <span className="num">2</span>
-              <div>
-                <b>It downloads once, then boots</b>
-                <span>The image is cached, so later machines start in seconds.</span>
-              </div>
-            </div>
-            <div className="welcome-step">
-              <span className="num">3</span>
-              <div>
-                <b>Experiment without fear</b>
-                <span>Save a restore point in the desktop toolbar and undo anything.</span>
-              </div>
-            </div>
+            {bootstrap?.ready ? (
+              <>
+                <div className="welcome-step">
+                  <span className="num">1</span>
+                  <div>
+                    <b>Open your ready Linux PC</b>
+                    <span>
+                      Workbench is already installed, checked and waiting. It starts in seconds.
+                    </span>
+                  </div>
+                </div>
+                <div className="welcome-step">
+                  <span className="num">2</span>
+                  <div>
+                    <b>Your files stay with you</b>
+                    <span>
+                      Everything in Linux's ~/AnyOS folder appears in your Windows AnyOS folder.
+                    </span>
+                  </div>
+                </div>
+                <div className="welcome-step">
+                  <span className="num">3</span>
+                  <div>
+                    <b>Experiment without fear</b>
+                    <span>
+                      Save a restore point on the machine card, or delete the machine and start
+                      fresh — Windows is never touched.
+                    </span>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="welcome-step">
+                  <span className="num">1</span>
+                  <div>
+                    <b>Pick a distro</b>
+                    <span>Ubuntu is the easiest first one — most guides online assume it.</span>
+                  </div>
+                </div>
+                <div className="welcome-step">
+                  <span className="num">2</span>
+                  <div>
+                    <b>It downloads once, then boots</b>
+                    <span>You confirm the download first; later machines start from the cache.</span>
+                  </div>
+                </div>
+                <div className="welcome-step">
+                  <span className="num">3</span>
+                  <div>
+                    <b>Experiment without fear</b>
+                    <span>Delete or restore a machine without touching Windows.</span>
+                  </div>
+                </div>
+              </>
+            )}
           </div>
           <div className="welcome-actions">
-            <button className="btn primary" onClick={onBrowse}>
-              <Compass size={16} /> Find your first distro
+            {bootstrap?.ready && (
+              <button className="btn primary" onClick={() => void startWorkbench()}>
+                <Play size={15} /> Open my Linux PC
+              </button>
+            )}
+            <button className={`btn ${bootstrap?.ready ? "" : "primary"}`} onClick={onBrowse}>
+              <Compass size={16} /> Explore other Linux systems
             </button>
             <button className="btn" onClick={() => navigate({ name: "learn" })}>
               <GraduationCap size={15} /> What is Linux?
@@ -171,9 +220,16 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
             {vms.filter((v) => v.running).length} running
           </div>
         </div>
-        <button className="btn" onClick={onBrowse}>
-          <Compass size={15} /> Add a distro
-        </button>
+        <div style={{ display: "flex", gap: 8 }}>
+          {bootstrap?.ready && !vms.some((v) => v.source_kind === "workbench") && (
+            <button className="btn" onClick={() => void startWorkbench()}>
+              <Play size={14} /> New Workbench PC
+            </button>
+          )}
+          <button className="btn" onClick={onBrowse}>
+            <Compass size={15} /> Add a distro
+          </button>
+        </div>
       </div>
 
       <div className="vm-grid">
@@ -194,7 +250,7 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                     <div
                       className="vm-name"
                       title={`Console login: ${
-                        settings?.guest_user ?? "anyos"
+                        vm.guest_user || settings?.guest_user || "anyos"
                       } / ${vm.guest_password || "anyos"}`}
                     >
                       {vm.name}
@@ -319,10 +375,11 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                         <MonitorSmartphone size={12} /> Desktop ready
                       </span>
                     ) : (
-                      vm.running && (
+                      vm.running &&
+                      supportsAptDesktop(vm) && (
                         <button
                           className="btn sm ghost"
-                          title="Install a GNOME desktop in the guest"
+                          title="Install a GNOME desktop in the guest (downloads about 1.5 GB inside Linux)"
                           onClick={() => setDesktopFor(vm.id)}
                         >
                           <MonitorSmartphone size={13} /> Desktop

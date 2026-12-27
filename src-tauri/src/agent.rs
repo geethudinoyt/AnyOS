@@ -123,7 +123,7 @@ for q in /sys/block/vd*/queue/scheduler /sys/block/vd*/queue/nr_requests /sys/bl
 done
 sudo -n systemctl restart anyos-agent
 for i in 1 2 3 4 5 6 7 8 9 10; do
-  if curl -fsS -H "Authorization: Bearer {token}" http://127.0.0.1:7788/health >/dev/null 2>&1; then
+  if python3 -c "import urllib.request; r=urllib.request.Request('http://10.0.2.15:7788/health', headers={{'Authorization':'Bearer {token}'}}); urllib.request.urlopen(r, timeout=2).read()" >/dev/null 2>&1; then
     echo ANYOS_AGENT_READY
     exit 0
   fi
@@ -152,11 +152,16 @@ exit 1
     ready
 }
 
-fn client() -> reqwest::Client {
+fn client_with_timeout(secs: u64) -> reqwest::Client {
     reqwest::Client::builder()
-        .timeout(Duration::from_secs(20))
+        .connect_timeout(Duration::from_secs(8))
+        .timeout(Duration::from_secs(secs))
         .build()
         .unwrap_or_default()
+}
+
+fn client() -> reqwest::Client {
+    client_with_timeout(20)
 }
 
 pub async fn health(port: u16, token: &str) -> Option<AgentHealth> {
@@ -258,10 +263,186 @@ fn local_manifest(root: &Path) -> Vec<Entry> {
     out
 }
 
+/// Validate a path that came from the guest. Linux allows backslashes, colons
+/// and other characters in file names that Windows treats as separators or
+/// drives; accepting them would let a guest write outside the shared folder.
+fn safe_rel_path(rel: &str) -> Option<PathBuf> {
+    if rel.is_empty()
+        || rel.len() > 4096
+        || rel.contains('\\')
+        || rel.contains('\0')
+        || rel.contains(':')
+    {
+        return None;
+    }
+    let path = Path::new(rel);
+    if path.is_absolute() {
+        return None;
+    }
+    let mut out = PathBuf::new();
+    for part in path.components() {
+        match part {
+            std::path::Component::Normal(name) => {
+                let s = name.to_string_lossy();
+                let lower = s.to_ascii_lowercase();
+                // Temp files from either side and Windows device names.
+                if lower.ends_with(".anyos-tmp")
+                    || lower.ends_with(".anyos-tmp.tmp")
+                    || lower == ".git"
+                    || lower == "node_modules"
+                    || lower == "target"
+                    || matches!(
+                        lower.as_str(),
+                        "con"
+                            | "prn"
+                            | "aux"
+                            | "nul"
+                            | "com1"
+                            | "com2"
+                            | "com3"
+                            | "com4"
+                            | "com5"
+                            | "com6"
+                            | "com7"
+                            | "com8"
+                            | "com9"
+                            | "lpt1"
+                            | "lpt2"
+                            | "lpt3"
+                            | "lpt4"
+                            | "lpt5"
+                            | "lpt6"
+                            | "lpt7"
+                            | "lpt8"
+                            | "lpt9"
+                    )
+                {
+                    return None;
+                }
+                out.push(name);
+            }
+            _ => return None,
+        }
+    }
+    (!out.as_os_str().is_empty()).then_some(out)
+}
+
+fn host_path(host_dir: &Path, rel: &Path) -> PathBuf {
+    host_dir.join(rel)
+}
+
+fn same_file(a: &Entry, b: &Entry) -> bool {
+    a.size == b.size && (a.mtime - b.mtime).abs() <= 0.75
+}
+
+fn changed_since(e: &Entry, baseline: &Seen) -> bool {
+    e.size != baseline.size || e.mtime > baseline.mtime + 0.75
+}
+
+fn conflict_target(host_dir: &Path, rel: &Path) -> PathBuf {
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+    let parent = rel.parent().unwrap_or_else(|| Path::new(""));
+    let stem = rel.file_stem().and_then(|s| s.to_str()).unwrap_or("file");
+    let ext = rel.extension().and_then(|s| s.to_str());
+    let mut n = 0;
+    loop {
+        let suffix = if n == 0 {
+            format!("{stem} (from Linux {stamp})")
+        } else {
+            format!("{stem} (from Linux {stamp} {n})")
+        };
+        let name = match ext {
+            Some(ext) => format!("{suffix}.{ext}"),
+            None => suffix,
+        };
+        let candidate = host_dir.join(parent).join(name);
+        if !candidate.exists() {
+            return candidate;
+        }
+        n += 1;
+    }
+}
+
+async fn pull_remote(
+    http: &reqwest::Client,
+    base: &str,
+    token: &str,
+    e: &Entry,
+    rel: &Path,
+    host_dir: &Path,
+    as_conflict: bool,
+) -> bool {
+    if e.size > 200 * 1024 * 1024 {
+        return false;
+    }
+    let Ok(res) = http
+        .get(format!("{base}/file"))
+        .query(&[("p", &e.p)])
+        .bearer_auth(token)
+        .send()
+        .await
+    else {
+        return false;
+    };
+    if !res.status().is_success() {
+        return false;
+    }
+    let Ok(bytes) = res.bytes().await else {
+        return false;
+    };
+    let target = if as_conflict {
+        conflict_target(host_dir, rel)
+    } else {
+        host_path(host_dir, rel)
+    };
+    if let Some(parent) = target.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let tmp = target.with_extension("anyos-tmp");
+    if std::fs::write(&tmp, &bytes).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+        return false;
+    }
+    if target.exists() {
+        let _ = std::fs::remove_file(&target);
+    }
+    if std::fs::rename(&tmp, &target).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+        return false;
+    }
+    set_mtime(&target, e.mtime);
+    true
+}
+
+async fn push_local(
+    http: &reqwest::Client,
+    base: &str,
+    token: &str,
+    e: &Entry,
+    rel: &Path,
+    host_dir: &Path,
+) -> bool {
+    if e.size > 200 * 1024 * 1024 {
+        return false;
+    }
+    let Ok(body) = std::fs::read(host_path(host_dir, rel)) else {
+        return false;
+    };
+    http.put(format!("{base}/file"))
+        .query(&[("p", &e.p), ("m", &format!("{:.3}", e.mtime))])
+        .bearer_auth(token)
+        .body(body)
+        .send()
+        .await
+        .map(|r| r.status().is_success())
+        .unwrap_or(false)
+}
+
 /// Keep a machine's `~/AnyOS` and its Windows folder in step.
 ///
 /// Polling a manifest is deliberate: it needs no inotify plumbing, survives a
 /// guest reboot, and the folder is small enough that a 3 s cadence is free.
+#[allow(clippy::too_many_arguments)]
 pub async fn sync_loop(
     id: String,
     agent_port: u16,
@@ -280,16 +461,18 @@ pub async fn sync_loop(
         return;
     }
     let _slot = SyncSlot(id);
-    let http = client();
+    // Large files can take longer than a health check; this client lives for
+    // the whole sync session.
+    let http = client_with_timeout(300);
     let base = format!("http://127.0.0.1:{agent_port}");
-    let mut last_error = false;
     let mut state = load_state(&state_path);
 
     loop {
+        tokio::time::sleep(Duration::from_secs(3)).await;
         if !crate::vm::machine_alive(monitor_port, pid, pid_start) {
             return;
         }
-        std::thread::sleep(Duration::from_secs(3));
+        let _ = std::fs::create_dir_all(&host_dir);
 
         let remote = match http
             .get(format!("{base}/sync"))
@@ -297,130 +480,142 @@ pub async fn sync_loop(
             .send()
             .await
         {
-            Ok(res) => match res.json::<Manifest>().await {
+            Ok(res) if res.status().is_success() => match res.json::<Manifest>().await {
                 Ok(m) => m.files,
                 Err(_) => continue,
             },
-            Err(_) => {
-                if !last_error {
-                    last_error = true;
-                }
-                continue;
-            }
+            _ => continue,
         };
-        last_error = false;
 
         let local = local_manifest(&host_dir);
-        let mut local_by: std::collections::HashMap<&str, &Entry> = Default::default();
+        let mut local_by: std::collections::HashMap<String, Entry> = Default::default();
         for e in &local {
-            local_by.insert(e.p.as_str(), e);
+            if safe_rel_path(&e.p).is_some() && !e.p.ends_with(".anyos-tmp") {
+                local_by.insert(e.p.clone(), e.clone());
+            }
         }
-        let mut remote_by: std::collections::HashMap<&str, &Entry> = Default::default();
+        let mut remote_by: std::collections::HashMap<String, Entry> = Default::default();
         for e in &remote {
-            remote_by.insert(e.p.as_str(), e);
+            if safe_rel_path(&e.p).is_some() && !e.p.ends_with(".anyos-tmp") {
+                remote_by.insert(e.p.clone(), e.clone());
+            }
         }
 
-        // Deletions: a path we have seen before, now missing on one side while
-        // still present and untouched on the other, was deleted by the user.
-        // Unchanged means "same size and not newer than what we last synced" —
-        // an edited-then-deleted file is treated as an edit and resurrected.
-        if !state.files.is_empty() && !remote.is_empty() && !local.is_empty() {
-            let mut deleted = 0;
-            for (path, seen) in state.files.clone() {
-                if deleted >= 200 {
-                    break;
+        let mut paths = std::collections::BTreeSet::new();
+        paths.extend(local_by.keys().cloned());
+        paths.extend(remote_by.keys().cloned());
+        paths.extend(state.files.keys().cloned());
+
+        for path in paths {
+            let Some(rel) = safe_rel_path(&path) else {
+                continue;
+            };
+            let l = local_by.get(&path);
+            let r = remote_by.get(&path);
+            let baseline = state.files.get(&path);
+
+            match (l, r) {
+                (Some(l), Some(r)) => {
+                    if same_file(l, r) {
+                        continue;
+                    }
+                    let l_changed = baseline.map(|b| changed_since(l, b)).unwrap_or(false);
+                    let r_changed = baseline.map(|b| changed_since(r, b)).unwrap_or(false);
+                    if l_changed && r_changed {
+                        // Both sides edited the same file. Keep the Windows
+                        // copy, preserve the Linux copy as a conflict file
+                        // instead of silently throwing either edit away.
+                        let _ = pull_remote(&http, &base, &token, r, &rel, &host_dir, true).await;
+                        let _ = push_local(&http, &base, &token, l, &rel, &host_dir).await;
+                    } else if r.mtime > l.mtime + 0.5 {
+                        let _ = pull_remote(&http, &base, &token, r, &rel, &host_dir, false).await;
+                    } else {
+                        let _ = push_local(&http, &base, &token, l, &rel, &host_dir).await;
+                    }
                 }
-                let l = local_by.get(path.as_str());
-                let r = remote_by.get(path.as_str());
-                let unchanged = |m: f64, size: u64| size == seen.size && m <= seen.mtime + 1.0;
-                match (l, r) {
-                    (Some(l), None) if unchanged(l.mtime, l.size) => {
-                        let target =
-                            host_dir.join(path.replace('/', std::path::MAIN_SEPARATOR_STR));
-                        if std::fs::remove_file(&target).is_ok() {
-                            deleted += 1;
+                (Some(l), None) => {
+                    if let Some(b) = baseline {
+                        if !changed_since(l, b) {
+                            // Deleted in Linux while unchanged on Windows.
+                            let target = host_path(&host_dir, &rel);
+                            if std::fs::remove_file(&target).is_ok() {
+                                remove_empty_parents(&host_dir, target.parent());
+                            }
+                            continue;
                         }
                     }
-                    (None, Some(r)) if unchanged(r.mtime, r.size) => {
-                        let _ = http
-                            .delete(format!("{base}/file"))
-                            .query(&[("p", &path)])
-                            .bearer_auth(&token)
-                            .send()
-                            .await;
-                        deleted += 1;
-                    }
-                    _ => {}
+                    // New or edited on Windows (possibly while deleted in Linux).
+                    let _ = push_local(&http, &base, &token, l, &rel, &host_dir).await;
                 }
+                (None, Some(r)) => {
+                    if let Some(b) = baseline {
+                        if !changed_since(r, b) {
+                            // Deleted on Windows while unchanged in Linux.
+                            let _ = http
+                                .delete(format!("{base}/file"))
+                                .query(&[("p", &path)])
+                                .bearer_auth(&token)
+                                .send()
+                                .await;
+                            continue;
+                        }
+                    }
+                    // New or edited in Linux (possibly while deleted on Windows).
+                    let _ = pull_remote(&http, &base, &token, r, &rel, &host_dir, false).await;
+                }
+                (None, None) => {}
             }
         }
 
-        // Guest -> host
-        for e in &remote {
-            if e.size > 200 * 1024 * 1024 {
-                continue;
-            }
-            let pull = match local_by.get(e.p.as_str()) {
-                None => true,
-                Some(l) => e.mtime > l.mtime + 0.5,
-            };
-            if !pull {
-                continue;
-            }
-            let Ok(res) = http
-                .get(format!("{base}/file"))
-                .query(&[("p", &e.p)])
-                .bearer_auth(&token)
-                .send()
-                .await
-            else {
-                continue;
-            };
-            let Ok(bytes) = res.bytes().await else { continue };
-            let target = host_dir.join(e.p.replace('/', std::path::MAIN_SEPARATOR_STR));
-            if let Some(parent) = target.parent() {
-                let _ = std::fs::create_dir_all(parent);
-            }
-            let tmp = target.with_extension("anyos-tmp");
-            if std::fs::write(&tmp, &bytes).is_ok() {
-                let _ = std::fs::rename(&tmp, &target);
-                set_mtime(&target, e.mtime);
-            }
-        }
-
-        // Host -> guest
-        for e in &local {
-            if e.size > 200 * 1024 * 1024 {
-                continue;
-            }
-            let push = match remote_by.get(e.p.as_str()) {
-                None => true,
-                Some(r) => e.mtime > r.mtime + 0.5,
-            };
-            if !push {
-                continue;
-            }
-            let Ok(body) = std::fs::read(host_dir.join(e.p.replace('/', std::path::MAIN_SEPARATOR_STR)))
-            else {
-                continue;
-            };
-            let _ = http
-                .put(format!("{base}/file"))
-                .query(&[("p", &e.p), ("m", &format!("{:.3}", e.mtime))])
-                .bearer_auth(&token)
-                .body(body)
-                .send()
-                .await;
-        }
-
-        // Remember what both sides now hold, so the next tick can tell a
-        // deletion from a new file.
+        // Remember only files that actually exist on BOTH sides now. A file
+        // that is still waiting to be uploaded (for example a conflict copy)
+        // must not enter the baseline yet, otherwise the next tick would think
+        // Linux deleted it and remove it.
+        let remote_after = match http
+            .get(format!("{base}/sync"))
+            .bearer_auth(&token)
+            .send()
+            .await
+        {
+            Ok(res) if res.status().is_success() => match res.json::<Manifest>().await {
+                Ok(m) => m.files,
+                Err(_) => continue,
+            },
+            _ => continue,
+        };
+        let remote_names: std::collections::HashSet<String> = remote_after
+            .into_iter()
+            .map(|e| e.p)
+            .filter(|p| safe_rel_path(p).is_some())
+            .collect();
         let after = local_manifest(&host_dir);
         state.files = after
             .into_iter()
-            .map(|e| (e.p.clone(), Seen { mtime: e.mtime, size: e.size }))
+            .filter(|e| safe_rel_path(&e.p).is_some() && remote_names.contains(&e.p))
+            .map(|e| {
+                (
+                    e.p.clone(),
+                    Seen {
+                        mtime: e.mtime,
+                        size: e.size,
+                    },
+                )
+            })
             .collect();
         save_state(&state_path, &state);
+    }
+}
+
+fn remove_empty_parents(root: &Path, start: Option<&Path>) {
+    let mut current = start.map(Path::to_path_buf);
+    while let Some(dir) = current {
+        if dir == root || !dir.starts_with(root) {
+            break;
+        }
+        if std::fs::remove_dir(&dir).is_err() {
+            break;
+        }
+        current = dir.parent().map(Path::to_path_buf);
     }
 }
 
@@ -466,15 +661,14 @@ pub fn agent_reinstall(id: String) -> Result<(), String> {
     if rec.agent_token.is_empty() || rec.agent_port == 0 {
         return Err("machine has no agent yet".into());
     }
-    let settings = crate::settings::Settings::load();
     let ssh = rec.ssh_port;
-    let user = settings.guest_user.clone();
+    let user = rec.user();
     let token = rec.agent_token.clone();
     let agent_port = rec.agent_port;
     let monitor = rec.monitor_port;
     let pid = rec.pid;
     let pid_start = rec.pid_start;
-    let host_dir = settings.share_dir_for(&rec.name);
+    let host_dir = rec.share_dir();
     let state_path = store::vm_dir(&id).join("sync-state.json");
 
     std::thread::spawn(move || {
@@ -482,14 +676,7 @@ pub fn agent_reinstall(id: String) -> Result<(), String> {
             let _ = install(ssh, &user, &token);
         }
         tauri::async_runtime::spawn(sync_loop(
-            id,
-            agent_port,
-            token,
-            host_dir,
-            monitor,
-            pid,
-            pid_start,
-            state_path,
+            id, agent_port, token, host_dir, monitor, pid, pid_start, state_path,
         ));
     });
     Ok(())
@@ -504,3 +691,32 @@ pub async fn agent_health(id: String) -> Result<Option<AgentHealth>, String> {
     Ok(health(rec.agent_port, &rec.agent_token).await)
 }
 
+#[cfg(test)]
+mod tests {
+    use super::safe_rel_path;
+    use std::path::PathBuf;
+
+    #[test]
+    fn guest_paths_cannot_escape_the_shared_folder() {
+        assert_eq!(
+            safe_rel_path("notes/todo.txt"),
+            Some(PathBuf::from("notes").join("todo.txt"))
+        );
+        assert!(safe_rel_path("../secret.txt").is_none());
+        assert!(safe_rel_path("notes/../../secret.txt").is_none());
+        assert!(safe_rel_path("..\\..\\secret.txt").is_none());
+        assert!(safe_rel_path("C:/Windows/win.ini").is_none());
+        assert!(safe_rel_path("/etc/passwd").is_none());
+        assert!(safe_rel_path("dir\\file.txt").is_none());
+        assert!(safe_rel_path("").is_none());
+    }
+
+    #[test]
+    fn temporary_and_reserved_names_are_ignored() {
+        assert!(safe_rel_path("file.anyos-tmp").is_none());
+        assert!(safe_rel_path("CON").is_none());
+        assert!(safe_rel_path("nested/NUL").is_none());
+        assert!(safe_rel_path(".git/config").is_none());
+        assert!(safe_rel_path("project/node_modules/x.js").is_none());
+    }
+}

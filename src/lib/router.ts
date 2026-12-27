@@ -11,6 +11,7 @@ export type Route =
   | { name: "distro"; id: string }
   | { name: "learn" }
   | { name: "apps" }
+  | { name: "packs" }
   | { name: "settings" };
 
 export function parseRoute(hash: string): Route {
@@ -26,6 +27,8 @@ export function parseRoute(hash: string): Route {
       return { name: "learn" };
     case "apps":
       return { name: "apps" };
+    case "packs":
+      return { name: "packs" };
     case "settings":
       return { name: "settings" };
     default:
@@ -45,6 +48,8 @@ export function routeHref(route: Route): string {
       return "#/learn";
     case "apps":
       return "#/apps";
+    case "packs":
+      return "#/packs";
     case "settings":
       return "#/settings";
   }

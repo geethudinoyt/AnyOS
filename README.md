@@ -2,328 +2,229 @@
 
 # AnyOS
 
-**Run any Linux. Beautifully.**
+**Linux on Windows, without the setup homework.**
 
-A fast, native, one-click Linux machine for Windows â€” built on QEMU, wrapped in an interface that feels like it belongs on your desktop.
+A small Windows app that prepares itself: it downloads, verifies and installs the engine and a complete Linux desktop the first time it runs, then opens a real Linux machine in one click.
 
 [![CI](https://github.com/geethudinoyt/AnyOS/actions/workflows/ci.yml/badge.svg)](https://github.com/geethudinoyt/AnyOS/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3fb950.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-8a8a93.svg)](#requirements)
 
-<img src="docs/media/desktop.png" alt="A GNOME desktop running inside AnyOS" width="100%">
+<img src="docs/media/workbench-preview.png" alt="AnyOS Workbench running inside AnyOS: Xfce desktop with a clean top panel and Start Here on the desktop" width="100%">
+
+*Live preview from the verified AnyOS Workbench 0.3.0 build inside the app.*
 
 </div>
 
 ---
 
-> Contributing? Start with [CONTRIBUTING.md](CONTRIBUTING.md). Security issues go
-> through [private reporting](SECURITY.md), never a public issue.
+> Contributing? Start with [CONTRIBUTING.md](CONTRIBUTING.md). Security issues go through [private reporting](SECURITY.md), never a public issue. The implementation plan lives in [docs/PLAN.md](docs/PLAN.md).
 
-## Why
+## The idea
 
-Running Linux on Windows has always meant a compromise:
+Most people who want to try Linux do not want a hypervisor lesson. They want a computer that works.
 
-- **VirtualBox** â€” free, but clunky and dated.
-- **Hyper-V** â€” Windows Pro only, and buried in admin tools.
-- **WSL** â€” brilliant, but not a real operating system.
-- **Parallels / VMware** â€” polished, paid, and not really for this.
+AnyOS is a small shell, like a game launcher: the installer stays tiny, and the first launch downloads the engine and a ready-made Linux Workbench with a clear **Getting AnyOS Ready** screen. Everything is checked before it is used, interrupted downloads resume, dead mirrors are skipped automatically, and nothing is installed system-wide or needs an administrator prompt.
 
-AnyOS is the missing piece: **pick a distro, click once, get a desktop.** No installers. No config files. No terminal.
+Once setup finishes, the Linux desktop and its tools work offline. There is no terminal required — but the terminal is there when you want it, with full root access inside the machine.
 
-## What it does
+## What happens on first launch
 
-- **19 distros** in a searchable catalog â€” Ubuntu, Debian, Fedora, Arch, Alpine, Mint, Kali and more
-- **Add any distro** â€” paste an ISO link (CachyOS, Bazzite, Nobara, Qubes, next month's release) and it joins your catalog
-- **A page per distro** â€” screenshots, licence-attributed images, package manager, release model, highlights and links, scraped and bundled so it works offline
-- **Starter kits** â€” choose "Robotics and drones", "Web development", "Data and AI" or "CS basics" and the machine installs the toolchain and a START-HERE guide for you
-- **Learn** â€” a reason-based distro chooser, the ten commands that cover most days, a glossary and reading that carries across every distro
-- **One-click boot** â€” download, verify, create and start in a single flow
-- **A desktop that opens like a PC** â€” full screen, screen-matched resolution, toolbar out of the way, `Ctrl+Alt+Shift+Q` back to AnyOS
-- **An honest exit** â€” shut the Linux machine down and AnyOS closes the desktop, returns to the library and says so, instead of leaving a black screen
-- **One-click desktop** â€” turn a server image into a GNOME desktop from inside the running machine
-- **Suspend instead of shutting down** â€” close AnyOS and your machines come back in a second, not after a cold boot
-- **Shared folders** â€” every machine gets `~/AnyOS` and a matching folder on Windows; a small guest agent keeps both sides in step automatically, with send/collect as a fallback
-- **A real terminal** â€” open a shell inside the machine with a proper PTY; vim, htop and less all behave
-- **Machine health** â€” CPU, memory and free disk straight from inside the guest, not guessed from the host
-- **Fullscreen by default** â€” opening a machine takes the whole screen, like switching to a PC; the toolbar slides away and returns when the pointer rests at the top edge
-- **Presets that fit your PC** â€” Everyday, Work and 3D & CAD are sized from your real cores and memory, so a 3D machine gets 20 GB on a 32 GB laptop and 8 GB on a 16 GB one
-- **Tuned for heavy work** â€” one socket of real cores, Hyper-V paravirtual clocks and spinlocks, kernel-side interrupt handling, a write-back disk with discard, above-normal QEMU priority, and a guest that keeps its shader cache and page cache
-- **Self-healing** â€” if the guest agent stops answering, AnyOS reinstalls and restarts it on its own, with one quiet notice instead of a dead panel
-- **Settings that matter** â€” the account created inside new machines, default RAM/CPU/disk, and where files live
-- **A native desktop resolution** â€” the guest's preferred mode comes from this screen, so a fullscreen desktop fills it exactly instead of being letterboxed
-- **Keyboard and clipboard that behave** â€” Ctrl, Alt, Shift and Super reach the guest, and cut text goes both ways
-- **No telemetry. Ever.**
+1. **Checking this PC** — disk space, hardware information.
+2. **Downloading the AnyOS Engine** — a portable QEMU runtime stored inside the AnyOS data folder.
+3. **Verifying and unpacking the engine** — SHA-256 checked, in-process zip extraction.
+4. **Downloading AnyOS Workbench** — a prebuilt Debian 13 + Xfce desktop image with tools already installed.
+5. **Verifying Workbench** — SHA-256 checked.
+6. **Creating your first Linux machine** — a copy-on-write overlay, user account, SSH key, timezone and shared folder.
+7. **Starting Linux** — the desktop opens fullscreen.
 
-## Screens
+While this runs:
 
-| Library | Distros | Learn |
-|---|---|---|
-| ![Library](docs/media/library.png) | ![Distros](docs/media/catalog.png) | ![Learn](docs/media/learn.png) |
+- **The app downloads everything itself.** No `winget`, no manual QEMU install, no browser downloads, no "missing dependency" banners.
+- **Downloads are resumable and verified.** Parallel Range chunks, per-file SHA-256, automatic retries with backoff, mirror failover and persistent partial data across app restarts.
+- **No internet is not treated as a crash.** Setup shows "Waiting for the internet connection" and continues automatically when the connection returns.
+- **No admin rights are needed** for the engine or Linux content. Everything lives under `%LOCALAPPDATA%\AnyOS` unless `ANYOS_DATA_DIR` says otherwise.
 
-| Terminal | Desktop (fullscreen) |
-|---|---|
-| ![A shell inside the machine](docs/media/terminal.png) | ![A fullscreen desktop](docs/media/desktop.png) |
+## Self-check, self-repair and content updates
 
-## Built for students
+AnyOS is built to keep improving safely after it is installed:
 
-Most VM managers hand you a login prompt and wish you luck. AnyOS tries to
-answer the two questions that actually stop people: *which distro* and *what do
-I do now*.
+- **Doctor** (`Settings → Self-check & improvement`) checks the data folder, engine, Workbench image,
+  setup content, WHPX acceleration, helper tools, free disk space and every machine record.
+- **Automatic repair** re-downloads and verifies missing or broken engine/Workbench content through
+  the same setup pipeline, and recreates the default Workbench machine when needed. It never edits
+  the app's code and never downloads in the background.
+- **Independent content updates** — `bootstrap_check_updates` reads the latest published
+  `bootstrap.json`. When a newer engine or Workbench is published, Settings shows what will change
+  and its size; **Install update** downloads, verifies and activates it while machines are stopped.
+- **Rollback-safe updates** — the previous engine runtime is kept in `runtime/qemu.previous`, and
+  Workbench images use versioned filenames (`images/workbench-<version>.qcow2`) plus a
+  `workbench.current` pointer. Existing machines keep their original backing file, so updating
+  Workbench never corrupts a machine you already have.
+- **Crash-safe downloads** — partial chunks survive restarts; SHA-256 is verified before anything is
+  unpacked; corrupt staging files are discarded and fetched again automatically. Workbench images
+  also pass `qemu-img check` before they are activated.
+- **Engine rollback** — if an updated engine fails to start after a content update, AnyOS
+  automatically tries the previous runtime kept at `runtime/qemu.previous` before reporting a failure.
+- **Guest self-healing** — the in-guest agent is reinstalled automatically if it stops answering,
+  and start-up mode falls back through WHPX variants to software emulation if hardware
+  acceleration is unavailable.
 
-- **Learn** ranks distros against what you came to do â€” learn, code, run servers,
-  build robots, study security, revive old hardware â€” and says why.
-- **Starter kits** install a real toolchain inside the machine (compiler, git,
-  Python, CMake, ARM cross-compiler, Jupyterâ€¦), then drop a `START-HERE.md` in
-  your shared folder with the next three things to try and where to read more.
-- Everything you write lands in the shared folder, so it is on Windows even if
-  the machine is deleted.
+## What is in AnyOS Workbench
 
-## The guest agent
+Workbench is a prebuilt Linux image hosted as a content pack — not assembled by running package managers on the user's first boot. The build script is [`scripts/build-workbench.sh`](scripts/build-workbench.sh).
 
-Talking to a machine by shelling out to `ssh`/`scp` and parsing text only goes so
-far. AnyOS installs a small, dependency-free agent (Python 3, standard library)
-inside the guest on first boot:
+- **Desktop:** Debian 13 (Trixie), Xfce, LightDM autologin, a single clean full-width top panel (Applications menu, window buttons, status tray, clock, session controls, show desktop), desktop icons, file manager, terminal.
+- **Internet and office:** Firefox ESR, Thunderbird, LibreOffice, Evince, archive manager.
+- **Development:** Git, GCC/G++, make, CMake, GDB, Python 3 with pip/venv/numpy/matplotlib, Node.js + npm, Go, SQLite, vim, nano, tmux, ripgrep, jq.
+- **Media and graphics:** GIMP, Inkscape, Krita, FFmpeg, VLC, Audacity, ImageMagick.
+- **Learning and tinkering:** ARM and AVR cross-toolchains, avrdude, pyserial, networking tools, Wireshark CLI, Nmap.
+- **Utilities:** KeePassXC, FileZilla, Remmina, GParted, Timeshift, archive tools, offline starting guide.
+- **Guest agent:** health, notices, shared-folder sync and self-healing.
 
-```
-AnyOS  --HTTP on a forwarded loopback port-->  agent (as the normal user)
-        JSON, bearer-token authenticated        /health  /sync  /file
-```
+Heavier specialist stacks (Jupyter, Godot, Blender, FreeCAD, KiCad, Arduino, OBS, Podman, PostgreSQL, security tools and study notes) are not forced into every download — most are available as optional Workbench Packs, and anything else remains installable inside Linux like on any Debian machine.
 
-- **Live shared folder**: the agent lists `~/AnyOS`; AnyOS mirrors it both ways
-  every three seconds, newest file wins, atomic writes. **Deletions propagate**
-  (a file removed on either side is removed on the other), and timestamps are
-  preserved in both directions so the two sides settle instead of re-copying
-  forever.
-- **Real machine facts**: CPU load, memory, disk free and uptime come from the
-  guest itself and appear on the machine card.
-- **Notices**: pending package updates, `/var/run/reboot-required`, failed systemd
-  units and low disk are computed inside the guest and exposed at `/notices`,
-  ready for the notification centre. A low-disk condition still raises a toast.
-- **Tuning on every boot**: the same install pass writes the sysctls, the Mesa
-  shader-cache location and the disk scheduler, so machines created before a
-  tuning change get it too instead of only new ones.
-- **No privilege**: the agent runs as the user, has no command endpoint, and
-  cannot read outside `~/AnyOS`.
-- **Safe by construction**: it listens on the guest's QEMU NAT interface only
-  (there is no route from your LAN) and every request needs a 128-bit token that
-  is generated per machine and stored `0600` inside the guest.
-- **Degrades**: a machine without the agent still works through the manual
-  send/collect buttons.
+## Also included
+
+- **A verified distro catalog** — 9 entries (7 cloud images and 2 desktop ISOs), all with official checksums and checked URLs in CI. Extra distributions can be added with an `https://` ISO link and checksum.
+- **One-click machines for cloud images** — prepare an image, create an overlay disk, attach a cloud-init seed and boot. On Debian/Ubuntu families, an optional GNOME desktop install is offered with its download size shown first; other distros remain honest console images unless they are desktop ISOs or Workbench.
+- **Workbench Packs** — opt-in specialist toolkits installed inside a running Workbench/Ubuntu/Debian machine after confirming the size: Data & AI (Jupyter, pandas, scikit-learn, seaborn), Game development (Godot 3, SDL2, OpenAL, Vulkan), 3D/CAD/PCB (Blender, FreeCAD, OpenSCAD, KiCad), Arduino & electronics, Video & streaming (OBS, Kdenlive, HandBrake), Home server (Podman, nginx, PostgreSQL, Redis), Security lab and Study & notes (Granule flashcards, GoldenDict-ng, Zim, Xournal++). Preview: `docs/media/packs-preview.png`.
+- **Apps catalog** — 50+ apps install inside the running machine through apt, dnf, pacman, zypper, apk or xbps, with package-name translation and explicit confirmation before anything is downloaded.
+- **Starter kits** — web, robotics, data, media, game development, server and CS basics for Debian/Ubuntu machines, with a clear warning that they download extra packages.
+- **Shared folders** — `~/AnyOS` inside Linux mirrors a Windows folder. The agent syncs both ways every few seconds, propagates deletions, preserves timestamps and keeps a conflict copy instead of silently overwriting edits.
+- **Terminal** — a real login shell inside the machine.
+- **Machine health** — CPU, memory, disk free and uptime come from inside the guest.
+- **Suspend and resume** — closing AnyOS pauses running machines and resumes them next time.
+- **Restore points** — disk snapshots taken while a machine is stopped.
+- **Learn** — an offline-first guide with a goal-based chooser, first-hour tasks, a command reference, glossary and curated reading.
+- **Settings** — account inside new machines, default RAM/CPU/disk, local data folder, update check.
+- **No telemetry.**
 
 ## Security posture
 
-- VNC and SSH bind to `127.0.0.1` only.
-- One Ed25519 key per install; no shared credentials between machines.
-- **A unique console password per machine**, generated at creation, visible by
-  hovering the machine name. No shipped default password.
-- The shared folder is a dedicated directory, not your home directory.
-- The agent is token-authenticated and unprivileged.
-- Downloads go to a cache and are checksum-verified when a hash is known.
-
-Not done yet, and worth being explicit about: the installer is **not code-signed**
-(Windows SmartScreen will warn), the updater is not wired, and a few catalog
-entries still have an empty `sha256`. Those are the next release-engineering
-tasks, not features.
-
-## Instant resume
-
-Closing AnyOS pauses every running machine (`stop` over the QEMU monitor) and
-leaves the process alive. The next launch adopts the same process and sends
-`cont`, so a desktop that took 40 seconds to boot is back in about one. The
-machine card shows **Suspended** with a **Resume** button, and the pause button
-in the display bar does the same thing without closing the app.
-
-Liveness never asks the monitor socket, because it accepts one client at a
-time: the emulator's pid is stored when it starts and checked with a process
-handle. Pause and resume are *verified* â€” the app reads `info status` after
-sending the command and only then updates the record, so the UI can never claim
-a state the machine is not in.
-
-## How it works
-
-```
-â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-â”‚  AnyOS UI            Tauri + React + TS     â”‚
-â”œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”¤
-â”‚  AnyOS Engine        Rust                   â”‚
-â”‚  lifecycle Â· args Â· downloads Â· seed Â· VNC  â”‚
-â”œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”¤
-â”‚  QEMU                whpx + virtio          â”‚
-â”œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”¤
-â”‚  Windows 11          WHPX hypervisor        â”‚
-â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
-```
-
-- **QEMU** runs the guest, accelerated by **WHPX** with kernel-side interrupt
-  handling and Hyper-V enlightenments (`-accel whpx,kernel-irqchip=on`)
-- **VNC** carries the framebuffer; a Rust WebSocketâ†”TCP bridge feeds **noVNC** in the webview
-- **cloud-init** seeds (a tiny FAT disk labelled `CIDATA`) create the login user automatically
-- **SSH** is the second channel: it installs the desktop, mounts the shared folder and moves files
-- **qemu-img** manages growing `qcow2` disks
+- SSH and agent forwarders bind to `127.0.0.1` only; the guest is behind QEMU user-mode NAT.
+- VNC is loopback-only and the WebSocket bridge requires a random per-machine token during the handshake.
+- Each machine gets its own Linux account name stored in its record, its own generated password and agent token, and its own shared folder.
+- Shared-folder paths are validated on both sides; guest paths with backslashes, traversal components, Windows device names or temporary suffixes are refused.
+- Images and content are downloaded over HTTPS only, with SHA-256 or SHA-512 verification. Custom distro names and file names are sanitised; custom distro IDs cannot shadow built-ins.
+- Tauri runs with a restrictive CSP and no opener plugin; the custom open command only opens web links and AnyOS-owned folders.
+- QEMU startup errors are captured and WHPX failures fall back to progressively safer modes, then TCG with software rendering.
+- Guest agent authentication uses a constant-time token comparison, with request timeouts and body limits; it binds the QEMU NAT address rather than every interface.
+- Updates are verified with the Tauri minisign public key. The updater only checks when asked in Settings, and only downloads when **Install** is pressed.
 
 ## Requirements
 
 | | |
 |---|---|
-| OS | Windows 10 1803+ / Windows 11 |
-| CPU | x86_64 with virtualization enabled |
+| OS | Windows 10 1809+ / Windows 11, x86_64 |
+| CPU | x86_64 with virtualisation enabled for fast WHPX acceleration (TCG software fallback works without it, but is slow) |
 | RAM | 8 GB minimum, 16 GB recommended |
-| Disk | ~2 GB for the app, plus 10â€“40 GB per machine |
-| QEMU | Not needed up front: AnyOS installs it in one click (winget). A release can also bundle it, and `ANYOS_QEMU` overrides the copy that is used |
-
-> WHPX must be available. Check with `qemu-system-x86_64 -accel help`.
+| Disk | Small installer; after first-run setup roughly 2.5 GB of engine + Workbench data, plus the Linux disk you create |
+| Internet | Required for first-run setup and optional downloads; not required afterwards |
+| WebView2 | Preinstalled on Windows 11 and most Windows 10 PCs; the installer embeds Microsoft's small bootstrapper if it is missing |
 
 ## Build from source
 
+Tools: Node.js 20+, Rust (stable; 1.77+ declared, current stable recommended), WebView2.
+
 ```powershell
-git clone https://github.com/your-org/anyos
+git clone https://github.com/geethudinoyt/AnyOS
 cd anyos
-npm install
+npm ci
+npm run build
 npm run tauri dev
 ```
 
-Release build:
+A source checkout ships with an **empty setup manifest** (`src-tauri/resources/bootstrap.json`), because content packs are release artifacts. To run the first-run setup locally, build content packs and a manifest (see below), then point the app at the manifest:
 
 ```powershell
-npm run tauri build
+$env:ANYOS_BOOTSTRAP_MANIFEST = "D:\path\to\bootstrap.json"
+npm run tauri dev
 ```
 
-### Toolchain
+`file://` URLs in a manifest are accepted only in development builds or when `ANYOS_BOOTSTRAP_MANIFEST` is set; release builds require HTTPS.
 
-- Node.js 20+
-- Rust 1.77+
-- WebView2 (preinstalled on Windows 11)
+### Content packs and the setup manifest
 
-## Project layout
+```powershell
+# 1. Build the Workbench image (Linux host with qemu-utils + libguestfs-tools)
+VERSION=0.3.0 bash scripts/build-workbench.sh
+
+# 2. Package a QEMU runtime + the Workbench image and write bootstrap.json.
+#    -EngineDir points at a portable QEMU runtime folder (qemu-system-x86_64.exe,
+#    qemu-img.exe, DLLs and the share\ firmware/keymap folder).
+powershell -ExecutionPolicy Bypass -File scripts\build-content.ps1 `
+  -Version 0.3.0 `
+  -EngineDir "C:\Program Files\qemu" `
+  -WorkbenchImage "dist\content-src\anyos-workbench-0.3.0.qcow2" `
+  -BaseUrl "https://github.com/geethudinoyt/AnyOS/releases/download/v0.3.0" `
+  -InstallManifest
+```
+
+Release builds also run `scripts/prepare-host-tools.ps1`, which downloads a pinned portable Win32-OpenSSH build into `src-tauri/resources/bin` so a clean Windows PC does not need OpenSSH preinstalled.
+
+### Project layout
 
 ```
 anyos/
-â”œâ”€ src/                    React UI
-â”‚  â”œâ”€ components/          Titlebar, sidebar, distro tiles
-â”‚  â”œâ”€ data/                Curated facts + scraped media manifest
-â”‚  â”œâ”€ lib/                 Store, API, router, media helpers
-â”‚  â”œâ”€ screens/             Library, Catalog, Distro, Create, Display, Settings
-â”‚  â””â”€ styles/              Design tokens and global styles
-â”œâ”€ src-tauri/
-â”‚  â”œâ”€ src/
-â”‚  â”‚  â”œâ”€ qemu.rs           Binary discovery, acceleration detection
-â”‚  â”‚  â”œâ”€ vm.rs             Lifecycle, QEMU arguments, desktop install, share sync
-â”‚  â”‚  â”œâ”€ store.rs          On-disk machine records
-â”‚  â”‚  â”œâ”€ settings.rs       Account, defaults, folders
-â”‚  â”‚  â”œâ”€ seed.rs           cloud-init FAT seed builder
-â”‚  â”‚  â”œâ”€ vnc.rs            WebSocket â†” TCP VNC bridge
-â”‚  â”‚  â””â”€ catalog.rs        Distro catalog + resumable downloads
-â”‚  â””â”€ catalog.json         The distro list
-â”œâ”€ public/distros/         Downloaded logos + screenshots (offline)
-â”œâ”€ scripts/                Scraper, media optimiser, automation helpers
-â”œâ”€ docs/                   Measurements, traps and screenshots
-â””â”€ spike/                  Engine validation notes and scripts
+├─ src/                    React UI (SetupScreen, Library, Catalog, Apps, Learn, Settings)
+├─ src-tauri/
+│  ├─ src/
+│  │  ├─ bootstrap.rs      Automatic setup: manifest, chunked downloader, verify, extract
+│  │  ├─ qemu.rs           Engine discovery, WHPX detection, tool resolver
+│  │  ├─ vm.rs             Lifecycle, QEMU args, startup fallback, sharing, profiles
+│  │  ├─ agent.rs          Guest agent install, sync loop, health, notices
+│  │  ├─ vnc.rs            Token-authenticated WebSocket ↔ VNC bridge
+│  │  ├─ catalog.rs        Verified distro catalog, image cache, download verification
+│  │  ├─ apps.rs           Guest package-manager adapters and app catalog
+│  │  ├─ packs.rs          Optional Workbench Packs (size-shown, confirmed installs)
+│  │  └─ seed.rs           cloud-init NoCloud seed builder
+│  ├─ agent/               Guest agent (Python stdlib, installed into Workbench/guests)
+│  ├─ resources/           bootstrap.json template, optional bundled host helpers
+│  ├─ catalog.json         Verified distro list
+│  └─ apps.json            Curated app list
+├─ image/                  Workbench guest files (first-login script, autostart, guide, autologin)
+├─ scripts/                Content packing, Workbench build, catalog/secret checks, release helpers
+├─ docs/                   PLAN.md, release.md, spike.md, screenshots
+└─ .github/workflows/      CI and signed release pipeline
 ```
 
-## How shared folders work
+## Releasing
 
-Windows QEMU builds ship without 9p (`-virtfs` is disabled) and virtiofs needs a
-Linux daemon, so AnyOS does not pretend to have a filesystem driver:
+See [docs/release.md](docs/release.md). The release workflow builds the Workbench image, packages QEMU + Workbench into release assets, runs the signed Tauri build, generates `latest.json`, and opens a draft release with installers, signatures, content packs and the final manifest.
 
-- Every machine gets a folder at `C:\Users\<you>\AnyOS\<machine>` and a real
-  `~/AnyOS` directory inside the guest.
-- **Collect** pulls the guest folder onto the PC, **Send** pushes the PC folder
-  into the machine, both over the machine's SSH channel.
-- Stopping a machine collects its folder automatically, so work saved in the
-  guest is on Windows even if you never press a button.
+The app is MIT licensed. QEMU is GPLv2 and is downloaded as a separate runtime pack; third-party notices and the QEMU source offer must ship with the content pack.
 
-Files are ordinary files on both sides â€” no image, no cache, no driver to break.
-
-## Verified
+## Verified today
 
 | Test | Result |
 |---|---|
-| QEMU 11.1.0 on Windows 11 Home | âœ… |
-| WHPX acceleration | âœ… |
-| Ubuntu 24.04.5 cloud image boot | âœ… 26 s to login |
-| cloud-init NoCloud seed | âœ… user, key, hostname |
-| SSH into the guest | âœ… key-based, passwordless sudo |
-| GNOME 46 desktop inside the app | âœ… autologin, full-screen, 1:1 pixels |
-| Fullscreen on open | âœ… window is exactly the screen at 0,0; toolbar auto-hides |
-| Guest resolution matches the screen | âœ… EDID preferred mode 1704Ã—1064 on a 1706Ã—1066 display |
-| Host-aware presets | âœ… 3D preset reads 20 GB / 8 vCPU on a 32 GB host |
-| Hyper-V clock and spinlocks | âœ… guest runs on `hyperv_clocksource_tsc_page` |
-| Self-healing agent | âœ… stopped inside the guest, back online within 12 s |
-| Leave the desktop | âœ… Ctrl+Alt+Shift+Q returns to the library (real key event) |
-| Guest poweroff | âœ… desktop closes, library returns with a notice |
-| Recycled pid | âœ… liveness compares process creation time, not just the number |
-| virgl vs llvmpipe | âœ… glmark2 129 vs 63 (2.05Ã—), terrain 3 â†’ 57 FPS |
-| GL presenter (owned overlay) | âœ… GPU-rendered console inside AnyOS, hides on back, QEMU keeps running |
-| 400 MB SHA-256 inside the guest | âœ… 1.87 s on 4 vCPU |
-| One-click desktop install | âœ… live progress over SSH |
-| Shared folders (both directions) | âœ… live via the agent, send/collect as fallback |
-| Folder deletions | âœ… removed on one side, gone on the other within a tick |
-| Timestamp stability | âœ… identical mtimes on both sides, so copies settle |
-| Guest agent health | âœ… CPU/RAM/disk reported from inside the guest |
-| Terminal | âœ… real PTY; `uname`, `whoami` and full-screen apps work |
-| Per-machine console password | âœ… generated at creation, no shared default |
-| Suspend / resume | âœ… `VM status: paused`, resume back to running |
-| Suspend with a busy monitor | âœ… pid check replaces the racy probe; resume is verified with `info status` |
-| Starter kits | âœ… every package resolves in Ubuntu 24.04 |
-| Custom distro by ISO URL | âœ… added, listed, own page, removable |
-| Keyboard modifiers (Ctrl/Alt/Shift/Super) | âœ… after disabling QEMU's extended key events |
-| Second app launch | âœ… focuses the existing window |
-| `-cpu host` under WHPX | âš ï¸ faults â€” use `Skylake-Client-v4` |
-| 3D acceleration through VNC | âŒ see below |
-| vvfat shared folder | âŒ aborts the VM on bulk writes |
+| Frontend typecheck + Vite production build | ✅ |
+| Rust unit tests (31) | ✅ |
+| Catalog URL + checksum validation (9 entries) | ✅ |
+| Guest agent Python compile | ✅ |
+| Final Workbench 0.3.0 image build + SHA-256 verification | ✅ Debian 13 + Xfce, 1.93 GiB zstd qcow2, `qemu-img check` clean |
+| Actual app: first-run setup of real engine pack + real Workbench | ✅ Ready screen reached |
+| Actual app: Open my Linux PC → QEMU 11.2 (WHPX) → Xfce desktop on noVNC | ✅ verified with screenshots |
+| Workbench Xfce panel layout fix (no clipped dock, no overflowing status area) | ✅ verified visually in `docs/media/workbench-preview.png` |
+| Actual app: fresh user, autologin, offline guide files, agent `/health`, two-way shared-folder sync | ✅ |
+| Actual app: self-check 100/100 and content update 1.0 → 2.0 (versioned base + engine rollback copy) | ✅ |
+| Real QEMU 11.2 + Debian 13 cloud image under TCG: cloud-init, SSH, agent install, health | ✅ |
+| Windows installer packaging: NSIS 13.05 MiB + MSI 14.86 MiB + `.sig` | ✅ local build with the production signing key, no key mismatch |
+| Workbench Packs (8 packs, categories, sizes, confirmation, streaming install log) | ✅ UI verified; real Study & notes install completed in Workbench and verified on PATH |
+| Hosted GitHub Release assets + production-signed updater on a clean PC | ⏳ external publishing step |
+| Production-signed installer + updater round-trip | ⏳ needs repository signing secrets |
 
-### Why 3D is still software-rendered
+## Release artifacts
 
-`virtio-vga-gl` plus `-display egl-headless` does start on this build and the
-guest does report `+virgl`, but every GL command fails
-(`virtio_gpu_virgl_process_cmd: ctrl 0x103, error 0x1203`) and QEMU can no longer
-even `screendump` the framebuffer â€” so neither VNC nor the guest gets usable 3D.
+Installers, `latest.json`, `bootstrap.json` and the large content packs are intentionally
+**gitignored build outputs**; they are not stored in git. The verified local builds were removed after
+testing to save disk space. Rebuild them with `scripts/build-content.ps1` and `npm run tauri build`,
+or let the GitHub Release workflow publish them on a `v0.3.0` tag once the signing secrets exist.
 
-**Update:** a native GL presenter is proven *faster and working* on this
-machine. With `-device virtio-vga-gl -display sdl,gl=on`, the guest runs on
-`+virgl` and glmark2 scores **129 against 63 on llvmpipe (2.05Ã—)** â€” terrain
-alone goes from 3 FPS to 57. The guest window is presented as a borderless
-top-level window owned by AnyOS (a child window kills D3D presentation), so it
-keeps rendering while sitting exactly where the desktop should be. It stays
-behind `ANYOS_GL_PRESENTER=1` until the keyboard and clipboard bridges exist;
-the shipped default is VNC. See `docs/spike.md` Â§14.
+## Known limits
 
-Until then, AnyOS makes software rendering as fast as the hardware allows:
-every core in one socket, Hyper-V paravirtual clocks, spinlocks and time,
-kernel-side interrupt delivery, an above-normal QEMU process, llvmpipe told to
-use all cores, and a persistent Mesa shader cache so the second launch of a
-renderer does not recompile every shader.
-
-Full measurements and the traps behind them: [`docs/spike.md`](docs/spike.md).
-
-## Roadmap
-
-- [x] Engine spike (WHPX, cloud images, seeds, VNC)
-- [x] Tauri app shell and design system
-- [x] Catalog, downloads, machine lifecycle
-- [x] Embedded VNC display at native resolution
-- [x] Two-way clipboard
-- [x] Guest desktop out of the box (autologin, no blanking, host timezone)
-- [x] Distro pages with bundled, licenced media
-- [x] Shared folders with send/collect and auto-collect on stop
-- [x] One-click desktop install, single-instance app, real settings
-- [x] Suspend on close with instant resume
-- [x] Starter kits, Learn page and custom distros by ISO URL
-- [x] Fullscreen desktop on open, screen-matched resolution, heavy-3D presets
-- [x] Self-healing guest agent and engine tuning for software rendering
-- [x] Signed update artifacts and an in-app updater
-- [x] CI for checks and signed releases
-- [ ] Native GL presenter (real 3D for CAD and Blender)
-- [ ] Custom Rust RFB decoder + WebGL renderer
-- [ ] Managed catalog for organisations
-- [ ] Authenticode certificate for the installer
-
-## License
-
-AnyOS is **MIT** licensed. It bundles **QEMU**, which is **GPLv2** â€” see [NOTICE](NOTICE).
-
----
-
-<div align="center">
-<sub>Built with QEMU, Tauri and an unreasonable amount of care about pixels.</sub>
-</div>
+- Downloads cannot complete with no internet connection or a full disk; both states are explained clearly and resume automatically when fixed.
+- Hardware virtualisation (WHPX) is a Windows feature. AnyOS explains how to enable it and can fall back to software emulation, which is slow.
+- 3D inside Virtual machines still uses software rendering until the native GL presenter is finished and verified; Blender/CAD are best on real hardware or with a future GPU mode.
+- The installer is not code-signed with Authenticode yet, so SmartScreen may warn on first install. Update artifacts are signed with the project's minisign key.

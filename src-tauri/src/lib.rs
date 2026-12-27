@@ -1,7 +1,10 @@
 mod agent;
 mod apps;
+mod bootstrap;
 mod catalog;
+mod doctor;
 mod keys;
+mod packs;
 mod profiles;
 mod qemu;
 mod safety;
@@ -17,7 +20,7 @@ use tauri::Manager;
 
 pub struct AppState {
     pub children: Mutex<std::collections::HashMap<String, std::process::Child>>,
-    pub ws_ports: Mutex<std::collections::HashMap<String, u16>>,
+    pub ws_ports: Mutex<std::collections::HashMap<String, vnc::VncBridge>>,
     pub terminals: terminal::Terminals,
 }
 
@@ -35,7 +38,6 @@ pub fn run() {
     }));
 
     builder
-        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState {
@@ -63,15 +65,23 @@ pub fn run() {
             if let Ok(dir) = app.path().resource_dir() {
                 qemu::set_resource_dir(Some(dir));
             }
+            store::migrate_legacy_location();
             let _ = store::ensure_dirs();
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             qemu::qemu_status,
-            qemu::install_qemu,
             qemu::open_target,
+            bootstrap::bootstrap_status,
+            bootstrap::bootstrap_run,
+            bootstrap::bootstrap_check_updates,
+            bootstrap::bootstrap_install_update,
+            doctor::doctor_check,
+            doctor::doctor_repair,
             apps::list_apps,
             apps::install_app,
+            packs::list_packs,
+            packs::install_pack,
             safety::restore_point,
             safety::save_restore_point,
             safety::go_back,
@@ -83,6 +93,7 @@ pub fn run() {
             vm::list_vms,
             vm::get_vm,
             vm::create_vm,
+            vm::create_workbench_vm,
             vm::start_vm,
             vm::stop_vm,
             vm::delete_vm,
@@ -113,8 +124,3 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running AnyOS");
 }
-
-
-
-
-

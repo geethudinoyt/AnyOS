@@ -1,0 +1,19 @@
+Welcome to AnyOS Workbench
+==========================
+This is a complete Linux desktop. Nothing here can break Windows.
+
+Open the menu (bottom-left) to find:
+  - Firefox ESR for the web, Thunderbird for mail
+  - LibreOffice for documents, spreadsheets and slides
+  - GIMP, Inkscape and Krita for pictures and design
+  - Terminal for real Linux power
+
+Developer tools already installed: git, Python 3, Node.js, Go, GCC/G++, GDB, CMake.
+Files saved in ~/AnyOS appear in your Windows AnyOS folder automatically.
+Software updates: open Terminal and run: sudo apt update && sudo apt upgrade
+
+AnyOS guide
+-----------
+Terminal: xfce4-terminal
+Package manager: apt (Debian 13)
+Press Ctrl+Alt+Shift+Q to return to AnyOS.

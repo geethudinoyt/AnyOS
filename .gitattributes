@@ -1,4 +1,4 @@
-﻿# Normalise text to LF; keep binaries binary so diffs stay readable.
+# Normalise text to LF; keep binaries binary so diffs stay readable.
 * text=auto eol=lf
 *.cmd text eol=crlf
 *.bat text eol=crlf

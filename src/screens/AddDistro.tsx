@@ -49,6 +49,7 @@ export function AddDistroModal({
         url: url.trim(),
         filename: "",
         sha256: sha256.trim(),
+        sha512: "",
         size_mb: Number(size) || 0,
         memory_mb: 4096,
         disk_gb: 20,

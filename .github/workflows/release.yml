@@ -1,0 +1,125 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      publish_draft:
+        description: "Create a draft release from the current branch (tagless test)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  workbench:
+    name: Build Workbench image
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Free disk space on runner
+        run: |
+          # The Workbench build holds an uncompressed 40 GB virtual disk plus its
+          # compressed release copy at the same time. GitHub's Ubuntu runner has
+          # a small root volume, so remove preinstalled toolchains this job does
+          # not use before starting.
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/share/chromium \
+            /opt/microsoft/msedge /opt/microsoft/powershell /usr/lib/jvm
+          if [ -n "$AGENT_TOOLSDIRECTORY" ]; then
+            sudo rm -rf "$AGENT_TOOLSDIRECTORY"
+          fi
+          sudo apt-get clean
+          df -h /
+      - name: Install image build tools
+        run: |
+          sudo apt-get update
+          # libguestfs' supermin appliance needs a kernel in /boot, which the
+          # hosted runner image does not always ship.
+          sudo apt-get install -y qemu-utils libguestfs-tools linux-image-generic curl
+      - name: Build AnyOS Workbench
+        env:
+          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.3.0' }}
+        run: |
+          V="${VERSION#v}"
+          VERSION="$V" bash scripts/build-workbench.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: workbench-image
+          path: dist/content-src/anyos-workbench-*.qcow2
+          if-no-files-found: error
+          retention-days: 14
+
+  build:
+    name: Build installer and content pack
+    needs: workbench
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: workbench-image
+          path: dist/content-src
+      - name: Install QEMU build-time runtime
+        shell: pwsh
+        run: |
+          choco install qemu -y --no-progress
+          $q = @("C:\Program Files\qemu", "C:\Program Files (x86)\qemu") | Where-Object { Test-Path (Join-Path $_ "qemu-system-x86_64.exe") } | Select-Object -First 1
+          if (-not $q) { throw "QEMU installation folder not found after choco install." }
+          Write-Output "ENGINE_DIR=$q" >> $env:GITHUB_ENV
+      - name: Fetch portable OpenSSH helpers
+        shell: pwsh
+        run: ./scripts/prepare-host-tools.ps1
+      - name: Package content and bake the setup manifest
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_type == 'tag' && github.ref_name || '0.3.0' }}".TrimStart("v")
+          $image = Get-ChildItem dist/content-src/anyos-workbench-*.qcow2 | Select-Object -First 1
+          ./scripts/build-content.ps1 -Version $version -EngineDir $env:ENGINE_DIR -WorkbenchImage $image.FullName -OutDir dist/content -BaseUrl "https://github.com/geethudinoyt/AnyOS/releases/download/v$version" -InstallManifest
+      - name: Install frontend dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Build signed installers
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) { throw "TAURI_SIGNING_PRIVATE_KEY repository secret is not set." }
+          npm run tauri build
+      - name: Write updater manifest
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_type == 'tag' && github.ref_name || '0.3.0' }}".TrimStart("v")
+          ./scripts/make-latest.ps1 -Version $version -BundleDir src-tauri/target/release/bundle -OutFile dist/release/latest.json
+          # Copy the installers and signatures next to latest.json for one upload pattern.
+          Get-ChildItem src-tauri/target/release/bundle -Recurse -File |
+            Where-Object { $_.Name -match '\.(exe|msi)(\.sig)?$' } |
+            Copy-Item -Destination dist/release -Force
+      - name: Publish draft GitHub release
+        if: github.ref_type == 'tag' || inputs.publish_draft
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}-draft', '0.3.0') }}
+          draft: true
+          prerelease: false
+          generate_release_notes: true
+          files: |
+            dist/release/AnyOS_*.exe
+            dist/release/AnyOS_*.exe.sig
+            dist/release/AnyOS_*.msi
+            dist/release/AnyOS_*.msi.sig
+            dist/release/latest.json
+            dist/content/anyos-engine-*.zip
+            dist/content/anyos-workbench-*.qcow2
+            dist/content/bootstrap.json

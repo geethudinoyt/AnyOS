@@ -14,7 +14,7 @@ pub const TAG: &str = "anyos-restore";
 
 fn img(disk: &std::path::Path, args: &[&str]) -> Result<String, String> {
     let qemu_img = qemu::find_qemu_img()
-        .ok_or("qemu-img is missing. Open Settings and press Install QEMU, then try again.")?;
+        .ok_or("The AnyOS engine is not ready. Restart AnyOS so automatic setup can repair it.")?;
     let out = qemu::hidden_command(&qemu_img)
         .args(args)
         .arg(disk.display().to_string())
@@ -68,7 +68,9 @@ pub fn restore_point(id: String) -> Result<RestorePoint, String> {
 pub fn save_restore_point(id: String) -> Result<RestorePoint, String> {
     let rec = store::load(&id).map_err(|e| e.to_string())?;
     if vm::record_alive(&rec) {
-        return Err("Power the machine off first — restore points are taken while it is stopped.".into());
+        return Err(
+            "Power the machine off first — restore points are taken while it is stopped.".into(),
+        );
     }
     let disk = store::vm_dir(&id).join("disk.qcow2");
     let _ = img(&disk, &["snapshot", "-d", TAG]);
@@ -80,10 +82,16 @@ pub fn save_restore_point(id: String) -> Result<RestorePoint, String> {
 pub fn go_back(id: String) -> Result<RestorePoint, String> {
     let rec = store::load(&id).map_err(|e| e.to_string())?;
     if vm::record_alive(&rec) {
-        return Err("Power the machine off first — going back rewrites its disk, so it has to be stopped.".into());
+        return Err(
+            "Power the machine off first — going back rewrites its disk, so it has to be stopped."
+                .into(),
+        );
     }
     let disk = store::vm_dir(&id).join("disk.qcow2");
-    if !img(&disk, &["snapshot", "-l"]).unwrap_or_default().contains(TAG) {
+    if !img(&disk, &["snapshot", "-l"])
+        .unwrap_or_default()
+        .contains(TAG)
+    {
         return Err("There is no restore point yet. Save one while the machine is stopped.".into());
     }
     img(&disk, &["snapshot", "-a", TAG])?;
@@ -99,10 +107,13 @@ pub struct ResetReport {
 
 /// Erase every machine, image and custom distro, and put settings back to
 /// their defaults. `machines = false` only resets settings, which fixes a mess
-/// of preferences without touching a single disk. The folders in
-/// Documents\AnyOS are deliberately kept: those are the person's own files.
+/// of preferences without touching a single disk. The shared folders under
+/// %USERPROFILE%\AnyOS are deliberately kept: those are the person's own files.
 #[tauri::command]
-pub async fn reset_all(state: State<'_, crate::AppState>, machines: bool) -> Result<ResetReport, String> {
+pub async fn reset_all(
+    state: State<'_, crate::AppState>,
+    machines: bool,
+) -> Result<ResetReport, String> {
     let all = store::list();
     let mut count = 0;
     let mut custom = 0;
@@ -126,6 +137,12 @@ pub async fn reset_all(state: State<'_, crate::AppState>, machines: bool) -> Res
         let dir = store::images_dir();
         if let Ok(entries) = std::fs::read_dir(&dir) {
             for entry in entries.flatten() {
+                // The Workbench base image is part of the app's runtime, not a
+                // per-user download. Keeping it means "Start over" does not
+                // force a multi-gigabyte setup download again.
+                if entry.file_name() == "workbench.qcow2" {
+                    continue;
+                }
                 if std::fs::remove_file(entry.path()).is_ok() {
                     images += 1;
                 }

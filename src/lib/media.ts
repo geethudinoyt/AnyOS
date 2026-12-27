@@ -27,8 +27,16 @@ const EMPTY: DistroMedia = {
   screenshots: [],
 };
 
+// New catalog releases reuse the bundled, licence-attributed media of the
+// previous release of the same distribution until new screenshots are fetched.
+const MEDIA_ALIASES: Record<string, string> = {
+  "ubuntu-2604": "ubuntu-2510",
+  "fedora-45": "fedora-42",
+  "alpine-323": "alpine-321",
+};
+
 export function mediaFor(id: string): DistroMedia {
-  return MEDIA[id] ?? EMPTY;
+  return MEDIA[id] ?? MEDIA[MEDIA_ALIASES[id] ?? ""] ?? EMPTY;
 }
 
 /**
@@ -38,7 +46,7 @@ export function mediaFor(id: string): DistroMedia {
 const WIDE_MARK = new Set(["zorin-17"]);
 
 export function squareLogo(id: string): string | null {
-  const logo = MEDIA[id]?.logo ?? null;
+  const logo = MEDIA[id]?.logo ?? MEDIA[MEDIA_ALIASES[id] ?? ""]?.logo ?? null;
   return logo && !WIDE_MARK.has(id) ? logo : null;
 }
 
@@ -53,11 +61,11 @@ export function watchUrl(query: string): string {
  */
 const DOCS: Record<string, string> = {
   "ubuntu-2404": "https://help.ubuntu.com/",
-  "ubuntu-2510": "https://help.ubuntu.com/",
+  "ubuntu-2604": "https://help.ubuntu.com/",
   "ubuntu-desktop-2404": "https://help.ubuntu.com/",
   "debian-13": "https://www.debian.org/doc/",
-  "fedora-42": "https://docs.fedoraproject.org/",
-  "alpine-321": "https://wiki.alpinelinux.org/",
+  "fedora-45": "https://docs.fedoraproject.org/",
+  "alpine-323": "https://wiki.alpinelinux.org/",
   "rocky-9": "https://docs.rockylinux.org/",
   "almalinux-9": "https://wiki.almalinux.org/",
   "opensuse-leap": "https://doc.opensuse.org/",

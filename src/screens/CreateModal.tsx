@@ -1,12 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import {
-  AlertTriangle,
-  Download,
-  Loader2,
-  Rocket,
-  TerminalSquare,
-  MonitorSmartphone,
-} from "lucide-react";
+import { Loader2, Rocket, TerminalSquare, MonitorSmartphone } from "lucide-react";
+import { ask } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { useStore } from "../lib/store";
 import { DistroOrb } from "../components/DistroOrb";
@@ -22,9 +16,6 @@ export function CreateModal({
   onClose: () => void;
 }) {
   const settings = useStore((s) => s.settings);
-  const qemu = useStore((s) => s.qemu);
-  const installQemu = useStore((s) => s.installQemu);
-  const installingQemu = useStore((s) => s.installingQemu);
   const [name, setName] = useState(`${distro.name} ${distro.version}`);
   const [ram, setRam] = useState(settings?.default_memory_mb ?? distro.memory_mb);
   const [cpus, setCpus] = useState(
@@ -33,9 +24,9 @@ export function CreateModal({
   );
   const [disk, setDisk] = useState(settings?.default_disk_gb ?? distro.disk_gb);
   const [creating, setCreating] = useState(false);
-  // A desktop is what almost everyone wants from a Linux machine, so the
-  // "one click" path installs one instead of leaving a text console.
-  const [withDesktop, setWithDesktop] = useState(distro.kind === "cloud");
+  // Never opt a beginner into a ~1.5 GB in-guest package download silently.
+  // The default Workbench machine already has its desktop preloaded.
+  const [withDesktop, setWithDesktop] = useState(false);
   const profiles = useStore((s) => s.profiles);
   const [profile, setProfile] = useState<string | null>(null);
   const [preset, setPreset] = useState<string | null>(null);
@@ -82,8 +73,20 @@ export function CreateModal({
   const startVm = useStore((s) => s.startVm);
 
   const isCloud = distro.kind === "cloud";
+  const supportsApt = /ubuntu|debian|mint|kali|pop|zorin/i.test(`${distro.id} ${distro.name}`);
 
   const create = async () => {
+    const chosenProfile = profiles.find((p) => p.id === profile);
+    const extras: string[] = [];
+    if (withDesktop && isCloud && supportsApt) extras.push("the GNOME desktop (about 1.5 GB)");
+    if (chosenProfile && supportsApt) extras.push(`the “${chosenProfile.name}” starter kit (${chosenProfile.packages.join(", ")})`);
+    if (extras.length > 0) {
+      const ok = await ask(
+        `After the first boot, this machine will download and install ${extras.join(" and ")} from the internet inside the machine. Continue?`,
+        { title: "Extra downloads", kind: "info" },
+      );
+      if (!ok) return;
+    }
     setCreating(true);
     try {
       const vm = await api.createVm({
@@ -101,7 +104,7 @@ export function CreateModal({
       await refreshVms();
       onClose();
       await startVm(vm.id);
-      if (withDesktop && isCloud) {
+      if (withDesktop && isCloud && supportsApt) {
         api.provisionDesktop(vm.id).catch((e) => toast(String(e), "error"));
       }
     } catch (e) {
@@ -126,42 +129,6 @@ export function CreateModal({
         </div>
 
         <div className="modal-body">
-          {qemu?.found === false && (
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 11,
-                padding: "11px 13px",
-                marginBottom: 16,
-                borderRadius: 10,
-                border: "1px solid rgba(251,191,36,0.3)",
-                background: "rgba(251,191,36,0.06)",
-                fontSize: 12.5,
-              }}
-            >
-              <AlertTriangle size={16} style={{ color: "var(--amber)", flex: "none" }} />
-              <div style={{ flex: 1 }}>
-                <b style={{ fontWeight: 600 }}>QEMU is missing.</b>{" "}
-                <span style={{ color: "var(--text-2)" }}>
-                  Install it once and this dialog can create the machine.
-                </span>
-              </div>
-              <button
-                className="btn sm primary"
-                onClick={() => installQemu()}
-                disabled={installingQemu}
-              >
-                {installingQemu ? (
-                  <Loader2 size={13} className="spin" />
-                ) : (
-                  <Download size={13} />
-                )}
-                {installingQemu ? "Installing…" : "Install QEMU"}
-              </button>
-            </div>
-          )}
-
           <div className="field">
             <label>Name</label>
             <input className="input" value={name} onChange={(e) => setName(e.target.value)} />
@@ -234,9 +201,22 @@ export function CreateModal({
             />
           </div>
 
-          {profiles.length > 0 && (
+          {isCloud && !supportsApt && (
+            <div className="check-row" style={{ marginBottom: 14 }}>
+              <div>
+                <div className="k">Server-style starting image</div>
+                <div className="s">
+                  One-click desktop and starter-kit installation is only automated for
+                  Ubuntu and Debian families. AnyOS Workbench is the ready-to-use desktop;
+                  this image boots to a console you control.
+                </div>
+              </div>
+            </div>
+          )}
+
+          {profiles.length > 0 && supportsApt && (
             <div className="field">
-              <label>Start with a kit</label>
+              <label>Start with a kit (downloads extra packages after first boot)</label>
               <div className="kit-grid">
                 <button
                   type="button"
@@ -262,7 +242,7 @@ export function CreateModal({
             </div>
           )}
 
-          {isCloud && (
+          {isCloud && supportsApt && (
             <label className="check-row">
               <input
                 type="checkbox"
@@ -270,10 +250,10 @@ export function CreateModal({
                 onChange={(e) => setWithDesktop(e.target.checked)}
               />
               <div>
-                <div className="k">Set up a GNOME desktop</div>
+                <div className="k">Download a GNOME desktop after first boot</div>
                 <div className="s">
-                  Installs after the first boot, about 1.5 GB inside the machine. Leave
-                  it off for a server.
+                  Optional: downloads about 1.5 GB inside the machine and needs internet.
+                  For a ready desktop with no extra download, use AnyOS Workbench.
                 </div>
               </div>
             </label>
@@ -308,7 +288,7 @@ export function CreateModal({
           <button
             className="btn primary"
             onClick={create}
-            disabled={creating || qemu?.found === false}
+            disabled={creating}
           >
             {creating ? <Loader2 size={15} className="spin" /> : <Rocket size={15} />}
             {creating ? "Creating…" : "Create & Start"}
