@@ -147,7 +147,7 @@ npm run tauri dev
 ### Content packs and the setup manifest
 
 ```powershell
-# 1. Build the Workbench image (Linux host with qemu-utils + libguestfs-tools)
+# 1. Build the Workbench image (Linux host with qemu-system-x86, qemu-utils, cloud-image-utils, openssh-client)
 VERSION=0.3.0 bash scripts/build-workbench.sh
 
 # 2. Package a QEMU runtime + the Workbench image and write bootstrap.json.
