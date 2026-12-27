@@ -195,7 +195,7 @@ See [docs/release.md](docs/release.md). The release workflow builds the Workbenc
 
 The app is MIT licensed. QEMU is GPLv2 and is downloaded as a separate runtime pack; third-party notices and the QEMU source offer must ship with the content pack.
 
-## Verified today
+## Verified
 
 | Test | Result |
 |---|---|
@@ -210,17 +210,32 @@ The app is MIT licensed. QEMU is GPLv2 and is downloaded as a separate runtime p
 | Actual app: fresh user, autologin, offline guide files, agent `/health`, two-way shared-folder sync | ✅ |
 | Actual app: self-check 100/100 and content update 1.0 → 2.0 (versioned base + engine rollback copy) | ✅ |
 | Real QEMU 11.2 + Debian 13 cloud image under TCG: cloud-init, SSH, agent install, health | ✅ |
-| Windows installer packaging: NSIS 13.05 MiB + MSI 14.86 MiB + `.sig` | ✅ local build with the production signing key, no key mismatch |
+| Windows installer packaging: NSIS 13.05 MiB + MSI 14.86 MiB + `.sig` | ✅ production signing key verified locally and in CI |
 | Workbench Packs (8 packs, categories, sizes, confirmation, streaming install log) | ✅ UI verified; real Study & notes install completed in Workbench and verified on PATH |
-| Hosted GitHub Release assets + production-signed updater on a clean PC | ⏳ external publishing step |
-| Production-signed installer + updater round-trip | ⏳ needs repository signing secrets |
+| Tagged Release workflow: Workbench build, content packaging, signing, draft/publish | ✅ [run 52157450901](https://github.com/geethudinoyt/AnyOS/actions/runs/52157450901) |
+| Published [v0.3.0 GitHub Release](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.3.0): 8 assets, public URLs, SHA-256 digests and engine download | ✅ engine hash and Workbench/asset digests match `bootstrap.json` |
+| Clean secondary Windows PC installation test | ⏳ needs a separate test PC |
+| Auto-update round-trip from v0.3.0 to a future release | ⏳ needs a newer release to exist; v0.1.0 installs upgrade manually once because v0.3.0 rotated the updater key |
 
-## Release artifacts
+## Published release
 
-Installers, `latest.json`, `bootstrap.json` and the large content packs are intentionally
-**gitignored build outputs**; they are not stored in git. The verified local builds were removed after
-testing to save disk space. Rebuild them with `scripts/build-content.ps1` and `npm run tauri build`,
-or let the GitHub Release workflow publish them on a `v0.3.0` tag once the signing secrets exist.
+[AnyOS 0.3.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.3.0) was published on
+2026-12-27. Installers and large content assets are gitignored build outputs produced by the tagged
+Release workflow; they are not stored in git.
+
+| Asset | Size | SHA-256 |
+|---|---:|---|
+| `AnyOS_0.3.0_x64-setup.exe` | 13,685,786 bytes | `a4700ad4405c9f37e8a7c01095fa49b641db4410361f6c40eda786a62a7448b2` |
+| `AnyOS_0.3.0_x64_en-US.msi` | 15,581,184 bytes | `2ec6a3009eeacbc483543992d304a2805907963d6572e27bc22400af415dc51f` |
+| `anyos-engine-0.3.0.zip` | 88,318,756 bytes | `b6dae4301d081a18d6d70a194b2cf0f0fe61ae01357a790e66cf74f691870f13` |
+| `anyos-workbench-0.3.0.qcow2` | 2,076,143,104 bytes (1.93 GiB) | `8802d8c24b0db6c43046a794def8a1ec2f5db8fae3547ce4f36b0e5e30ed3392` |
+
+`latest.json` and updater `.sig` files are signed by the repository's production Tauri key. The
+manifest is reachable at
+[`/releases/latest/download/bootstrap.json`](https://github.com/geethudinoyt/AnyOS/releases/latest/download/bootstrap.json),
+and the engine/workbench URLs in it resolve publicly. Rebuild locally with
+`scripts/build-workbench.sh` + `scripts/build-content.ps1` + `npm run tauri build`, or push a new
+`v*` tag to let the Release workflow build and publish the next version.
 
 ## Known limits
 

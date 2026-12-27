@@ -158,6 +158,19 @@ The app's **Check content** action (`bootstrap_check_updates`) fetches the manif
 all Linux machines to be shut down; the downloaded manifest is cached in
 `%LOCALAPPDATA%\AnyOS\content-manifest.json` and used by later launches.
 
+## Published v0.3.0 release
+
+Tag `v0.3.0` was built and published by the Release workflow on 2026-12-27. The public release page is
+<https://github.com/geethudinoyt/AnyOS/releases/tag/v0.3.0>. It contains the NSIS and MSI installers
+with updater `.sig` files, `latest.json`, `bootstrap.json`, the engine pack and the compressed
+Workbench image. Public download URLs, manifest hashes and GitHub asset digests were verified after
+publishing.
+
+The GitHub-hosted runner cannot use libguestfs appliance networking (passt is blocked and slirp DNS
+does not resolve external names), so `scripts/build-workbench.sh` now uses direct QEMU with a
+cloud-init builder account and SSH, installing the same curated package set and applying the same
+AnyOS guest files. The workflow uses KVM when `/dev/kvm` is writable and TCG otherwise.
+
 ## Still external
 
 - **Authenticode certificate.** Buy an OV/EV certificate and configure

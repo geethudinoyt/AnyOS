@@ -232,9 +232,35 @@ Additional polish completed after the first verification pass:
   GitHub Actions secrets set, and a local production-signed `tauri build` completed with no key
   mismatch (NSIS 13.05 MiB, MSI 14.86 MiB).
 
-Still dependent on publishing/external accounts:
+Release pipeline (completed 2026-12-27):
 
-- The verified Workbench image and engine pack have not been uploaded as GitHub Release assets yet;
-  the release workflow does this on a tag once the signing secrets and a Workbench build runner exist.
-- Signed installers/updater artifacts need the maintainer's Tauri signing key (`TAURI_SIGNING_*`).
-- Final clean-machine acceptance on a second Windows PC, plus Authenticode purchase.
+- Commit `98777cf` on `main`; annotated tag `v0.3.0`; GitHub Release
+  <https://github.com/geethudinoyt/AnyOS/releases/tag/v0.3.0> published 2026-12-27T19:29:55Z.
+- **Release workflow run [52157450901](https://github.com/geethudinoyt/AnyOS/actions/runs/52157450901)
+  succeeded** (Workbench image job 6m26s; Windows installer/content job 11m15s).
+- `scripts/build-workbench.sh` was rewritten for CI to boot the Debian 13 cloud image under KVM with
+  a throwaway cloud-init builder account, install packages over SSH, apply the same AnyOS guest
+  files, remove the builder and flatten/compress the overlay. This avoided GitHub-hosted runner
+  restrictions that broke libguestfs appliance networking (passt namespace/seccomp and slirp DNS).
+- The workflow keeps packaged content outside `dist/` because Vite empties `dist/` during the
+  frontend build, and verifies all release assets exist before publishing.
+- Published Workbench image: `anyos-workbench-0.3.0.qcow2`, 2,076,143,104 bytes (1.93 GiB),
+  SHA-256 `8802d8c24b0db6c43046a794def8a1ec2f5db8fae3547ce4f36b0e5e30ed3392`.
+- Published engine pack: `anyos-engine-0.3.0.zip`, 88,318,756 bytes, SHA-256
+  `b6dae4301d081a18d6d70a194b2cf0f0fe61ae01357a790e66cf74f691870f13` (downloaded from the public
+  release and hash matched).
+- Published installers: `AnyOS_0.3.0_x64-setup.exe` 13,685,786 bytes (SHA-256
+  `a4700ad4405c9f37e8a7c01095fa49b641db4410361f6c40eda786a62a7448b2`) and
+  `AnyOS_0.3.0_x64_en-US.msi` 15,581,184 bytes (SHA-256
+  `2ec6a3009eeacbc483543992d304a2805907963d6572e27bc22400af415dc51f`), with `.sig` files signed by
+  the production key, plus `latest.json` and `bootstrap.json`.
+- Public `releases/latest/download/bootstrap.json` and `latest.json` return 200; all asset URLs
+  return 200 with the expected sizes; GitHub's SHA-256 asset digests match the manifest for engine,
+  Workbench, installers and manifests.
+
+Still external / future:
+
+- Clean-machine acceptance on a second physical Windows PC and Authenticode certificate purchase.
+- Auto-update verification from v0.3.0 to a newer release (requires publishing v0.3.x/v0.4.0).
+- Existing v0.1.0 preview installs need one manual v0.3.0 install because v0.3.0 rotated the updater
+  signing key; updates from v0.3.0 onward verify with the new key.
