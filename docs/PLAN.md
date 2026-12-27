@@ -265,7 +265,7 @@ Still external / future:
 - Existing v0.1.0 preview installs need one manual v0.3.0 install because v0.3.0 rotated the updater
   signing key; updates from v0.3.0 onward verify with the new key.
 
-## Polish round (post-0.3.0, unreleased changes on main)
+## Polish round (released in v0.3.1)
 
 - **Real terminal PTY resize.** `src-tauri/agent/anyos-pty-bridge.py` runs over a plain SSH
   channel, owns a real `pty.fork()` login shell, and accepts framed input (`D` + length + bytes)
@@ -332,3 +332,21 @@ while `speaker-test -D pulse` played a 440 Hz tone produced a nonzero WAV (2,054
 peak 24770). Full app E2E on a fresh copy of the published Workbench image: QEMU started with HDA +
 DirectSound, `ensure_audio` installed PulseAudio in the background, `/proc/asound/cards` showed
 `HDA Intel`, `pactl` reported sink `Mute: no` at 75%, and `speaker-test -D pulse` completed cleanly.
+
+## v0.3.1 published
+
+- Commit `486d1e9` on `main`; annotated tag `v0.3.1`; GitHub Release
+  <https://github.com/geethudinoyt/AnyOS/releases/tag/v0.3.1> published 2026-12-27T21:16:35Z.
+- Release workflow run `52170255905` succeeded (Workbench build 7m44s, Windows installer/content
+  job 10m42s); CI on `main` for the same commit also runs.
+- Published v0.3.1 assets: `AnyOS_0.3.1_x64-setup.exe` 13,699,858 bytes (`bbbb529a...`),
+  `AnyOS_0.3.1_x64_en-US.msi` 15,597,568 bytes (`e1f4b415...`),
+  `anyos-engine-0.3.1.zip` 88,318,756 bytes (`cb572193b084cbf87b25ab2205f0f2fcaeba2baf6c6f1ef761e004356e530afa`),
+  `anyos-workbench-0.3.1.qcow2` 1,911,539,200 bytes / 1.78 GiB
+  (`a5e0137496c3cd353471b4b2bfbd023a455edead8b37ea5471c3117d91bac94a`), plus `latest.json` and
+  `bootstrap.json`. Latest endpoints return 200 and `latest.json` reports version 0.3.1.
+- Verified the published v0.3.1 Workbench image through the actual app: booted with QEMU Intel HDA
+  (DirectSound), `/proc/asound/cards` showed HDA Intel, PulseAudio was already installed in the
+  image, the default sink was unmuted at 75% from the login helper, and `speaker-test -D pulse`
+  completed. Also verified the 0.3.0 image repair path: with the audio-hardware build, the
+  background `ensure_audio` helper installed PulseAudio on first boot and unmuted the sink.

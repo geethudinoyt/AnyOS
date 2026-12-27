@@ -158,6 +158,14 @@ The app's **Check content** action (`bootstrap_check_updates`) fetches the manif
 all Linux machines to be shut down; the downloaded manifest is cached in
 `%LOCALAPPDATA%\AnyOS\content-manifest.json` and used by later launches.
 
+## Published v0.3.1 release
+
+Tag `v0.3.1` was built and published by the Release workflow on 2026-12-27
+(<https://github.com/geethudinoyt/AnyOS/releases/tag/v0.3.1>). It contains the audio fix and the
+polish round, with a rebuilt Workbench image that includes PulseAudio/ALSA and the size-headroom
+cleanup. View the release for asset SHA-256 hashes and GitHub digests; `latest.json` and
+`bootstrap.json` under `/releases/latest/download/` resolve to 0.3.1.
+
 ## Published v0.3.0 release
 
 Tag `v0.3.0` was built and published by the Release workflow on 2026-12-27. The public release page is

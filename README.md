@@ -12,7 +12,7 @@ A small Windows app that prepares itself: it downloads, verifies and installs th
 
 <img src="docs/media/workbench-preview.png" alt="AnyOS Workbench running inside AnyOS: Xfce desktop with a clean top panel and Start Here on the desktop" width="100%">
 
-*Live preview from the verified AnyOS Workbench 0.3.0 build inside the app.*
+*Live preview from a verified AnyOS Workbench build inside the app.*
 
 </div>
 
@@ -219,31 +219,36 @@ The app is MIT licensed. QEMU is GPLv2 and is downloaded as a separate runtime p
 | Terminal real PTY resize (out-of-band resize frames + SIGWINCH) | ? guest harness: 24?80 ? 31?101, foreground process got SIGWINCH; shell opened live in the app |
 | Workbench Packs persistence and uninstall in the real app | ? marker persists across navigation; Remove clears ownership and removes binaries; base tools kept |
 | High-DPI / accessibility audit (900?560, 1024?640, 1280?720, 1440?900; 7 screens + Setup) | ? no horizontal overflow, unnamed controls or clipped setup components; window fits monitor work area |
-| Workbench size headroom (trim locales/docs, clean APT caches, fstrim, 2 MiB clusters) | ? measured 1.78 GiB image (161 MiB smaller), 240.5 MB under 2 GiB; trimmed image boots to Xfce |
+| Workbench size headroom (trim locales/docs, clean APT caches, fstrim, 2 MiB clusters) | ? published v0.3.1 image is 1,911,539,200 bytes (1.78 GiB), 164.6 MB smaller than v0.3.0 and 235.9 MB under 2 GiB; trimmed image boots to Xfce |
 | Tagged Release workflow: Workbench build, content packaging, signing, draft/publish | ✅ [run 52157450901](https://github.com/geethudinoyt/AnyOS/actions/runs/52157450901) |
 | Published [v0.3.0 GitHub Release](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.3.0): 8 assets, public URLs, SHA-256 digests and engine download | ✅ engine hash and Workbench/asset digests match `bootstrap.json` |
+| Published [v0.3.1 GitHub Release](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.3.1): 8 assets, public URLs and digests | ? Release workflow run `52170255905` succeeded; engine + Workbench HEAD/digests match `bootstrap.json`; `latest.json` reports 0.3.1 |
+| Released v0.3.1 Workbench audio check | ? published image booted with HDA card, preinstalled PulseAudio, sink unmuted at 75%, `speaker-test -D pulse` passed |
 | Clean secondary Windows PC installation test | ⏳ needs a separate test PC |
 | Auto-update round-trip from v0.3.0 to a future release | ⏳ needs a newer release to exist; v0.1.0 installs upgrade manually once because v0.3.0 rotated the updater key |
 
 ## Published release
 
-[AnyOS 0.3.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.3.0) was published on
-2026-12-27. Installers and large content assets are gitignored build outputs produced by the tagged
-Release workflow; they are not stored in git.
+[AnyOS 0.3.1](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.3.1) was published on
+2026-12-27 (with the previous [v0.3.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.3.0)
+kept as history). Installers and large content assets are gitignored build outputs produced by the
+tagged Release workflow; they are not stored in git.
 
-| Asset | Size | SHA-256 |
+| Asset (v0.3.1) | Size | SHA-256 |
 |---|---:|---|
-| `AnyOS_0.3.0_x64-setup.exe` | 13,685,786 bytes | `a4700ad4405c9f37e8a7c01095fa49b641db4410361f6c40eda786a62a7448b2` |
-| `AnyOS_0.3.0_x64_en-US.msi` | 15,581,184 bytes | `2ec6a3009eeacbc483543992d304a2805907963d6572e27bc22400af415dc51f` |
-| `anyos-engine-0.3.0.zip` | 88,318,756 bytes | `b6dae4301d081a18d6d70a194b2cf0f0fe61ae01357a790e66cf74f691870f13` |
-| `anyos-workbench-0.3.0.qcow2` | 2,076,143,104 bytes (1.93 GiB) | `8802d8c24b0db6c43046a794def8a1ec2f5db8fae3547ce4f36b0e5e30ed3392` |
+| `AnyOS_0.3.1_x64-setup.exe` | 13,699,858 bytes | `bbbb529a34e442e98bb09d8606b72f9dc8e6ffa718b08f616bb08113fbeee9c5` |
+| `AnyOS_0.3.1_x64_en-US.msi` | 15,597,568 bytes | `e1f4b4152e8aa6888ed6f89befea6273faddc66146b43785b0939f73f32a054d` |
+| `anyos-engine-0.3.1.zip` | 88,318,756 bytes | `cb572193b084cbf87b25ab2205f0f2fcaeba2baf6c6f1ef761e004356e530afa` |
+| `anyos-workbench-0.3.1.qcow2` | 1,911,539,200 bytes (1.78 GiB) | `a5e0137496c3cd353471b4b2bfbd023a455edead8b37ea5471c3117d91bac94a` |
 
 `latest.json` and updater `.sig` files are signed by the repository's production Tauri key. The
 manifest is reachable at
 [`/releases/latest/download/bootstrap.json`](https://github.com/geethudinoyt/AnyOS/releases/latest/download/bootstrap.json),
 and the engine/workbench URLs in it resolve publicly. Rebuild locally with
 `scripts/build-workbench.sh` + `scripts/build-content.ps1` + `npm run tauri build`, or push a new
-`v*` tag to let the Release workflow build and publish the next version.
+`v*` tag to let the Release workflow build and publish the next version. Installs of v0.3.0 can
+update to v0.3.1 in Settings because both use the production signing key; v0.1.0 installs still need
+one manual v0.3.0+ install because of the earlier key rotation.
 
 ## Known limits
 
