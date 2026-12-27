@@ -168,7 +168,7 @@ sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recom
   linux-image-amd64 \
   dbus-x11 network-manager network-manager-gnome \
   pulseaudio pulseaudio-utils alsa-utils \
-  podman podman-compose uidmap passt pkg-config \
+  podman podman-compose uidmap passt nftables aardvark-dns pkg-config \
   fonts-dejavu fonts-liberation fonts-noto-color-emoji \
   firefox-esr thunderbird libreoffice libreoffice-gtk3 evince file-roller \
   git build-essential python3 python3-pip python3-venv python3-numpy \

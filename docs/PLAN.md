@@ -370,9 +370,9 @@ dev tools ? and verify each in the real app.
   `/swapfile` on apt desktops when no swap exists; another grows the root partition/filesystem
   after a disk enlargement (`growpart` + `resize2fs` with a PATH including `/usr/sbin:/sbin`).
 - **Containers + Rust.** `scripts/build-workbench.sh` now installs
-  `podman podman-compose uidmap passt pkg-config` in new Workbench images, and `user_data` adds a
+  `podman podman-compose uidmap passt nftables aardvark-dns pkg-config` in new Workbench images, and `user_data` adds a
   subordinate UID/GID range for new accounts. New confirm-first Workbench Packs:
-  `containers` (Podman + podman-compose + uidmap + passt), `docker` (docker.io + docker-cli +
+  `containers` (Podman + podman-compose + uidmap + passt + nftables + aardvark-dns), `docker` (docker.io + docker-cli +
   docker-compose, post-install adds the user to `docker` and enables the service) and `rust`
   (rustc + cargo + pkg-config). `packs.rs` gained a validated `post_install_script` hook and the
   `server` pack now includes `uidmap`/`passt` for rootless Podman.
@@ -452,3 +452,7 @@ dev tools ? and verify each in the real app.
   QEMU build); churn folders are skipped by policy in both directions.
 - Workbench new-image verification (Podman/podman-compose/pkg-config preinstalled) happens in the
   v0.4.0 Release workflow; local E2E used the published 0.3.1 base plus newly added Packs.
+
+### Follow-up on v0.4.0 draft image check
+
+Booting the first v0.4.0 draft Workbench image from the Release workflow revealed `podman run` worked but `podman-compose` failed because building with `--no-install-recommends` skipped netavark's recommended `nftables` (and `aardvark-dns`). Installing those packages inside the draft VM fixed compose immediately (`Hello from Docker!`, `COMPOSE_RC=0`). The build script, Containers/Home server/Docker Packs and docs were updated, the draft release and tag were replaced, and the image rebuilt so Compose works out of the box.
