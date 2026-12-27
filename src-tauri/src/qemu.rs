@@ -260,6 +260,32 @@ pub fn host_capacity() -> HostCapacity {
     }
 }
 
+/// A sensible default machine shape for this PC: leave plenty of RAM and cores
+/// for Windows and the app, but do not starve the Linux desktop at the old
+/// 4 GB / 4 vCPU / 20 GB defaults on a modern computer.
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct RecommendedResources {
+    pub memory_mb: u32,
+    pub cpus: u32,
+    pub disk_gb: u32,
+}
+
+pub fn recommended_resources_for(cap: &HostCapacity) -> RecommendedResources {
+    let host_gb = (cap.memory_mb / 1024) as u32;
+    let memory_gb = ((host_gb * 3) / 10).clamp(2, 8);
+    let cpus = (cap.cpus / 2).clamp(2, 8).min(cap.cpus.max(1));
+    RecommendedResources {
+        memory_mb: memory_gb * 1024,
+        cpus,
+        disk_gb: 64,
+    }
+}
+
+#[tauri::command]
+pub fn recommended_resources() -> RecommendedResources {
+    recommended_resources_for(&host_capacity())
+}
+
 pub fn find_qemu() -> Option<PathBuf> {
     // An explicit override always wins: a dev testing a new build should not
     // have to wonder which copy the app picked.
@@ -423,6 +449,34 @@ mod tests {
     #[test]
     fn tail_of_empty_output_is_empty() {
         assert_eq!(tail("", 5), "");
+    }
+
+    #[test]
+    fn recommended_resources_scale_with_the_host_but_stay_bounded() {
+        let big = recommended_resources_for(&HostCapacity {
+            cpus: 32,
+            memory_mb: 32 * 1024,
+            disk_free_mb: 0,
+        });
+        assert_eq!(big.memory_mb, 8192);
+        assert_eq!(big.cpus, 8);
+        assert_eq!(big.disk_gb, 64);
+
+        let small = recommended_resources_for(&HostCapacity {
+            cpus: 4,
+            memory_mb: 8 * 1024,
+            disk_free_mb: 0,
+        });
+        assert_eq!(small.memory_mb, 2048);
+        assert_eq!(small.cpus, 2);
+
+        let tiny = recommended_resources_for(&HostCapacity {
+            cpus: 1,
+            memory_mb: 1024,
+            disk_free_mb: 0,
+        });
+        assert!(tiny.cpus >= 1);
+        assert!(tiny.memory_mb >= 2048);
     }
 
     #[test]

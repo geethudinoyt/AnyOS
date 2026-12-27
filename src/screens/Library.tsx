@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Play,
   Square,
@@ -6,9 +6,8 @@ import {
   MemoryStick,
   Cpu,
   HardDrive,
-  Camera,
+  Archive,
   GraduationCap,
-  History,
   MonitorPlay,
   MonitorSmartphone,
   TerminalSquare,
@@ -17,12 +16,16 @@ import {
   ArrowDownToLine,
   ArrowUpFromLine,
   Compass,
+  Network,
+  SlidersHorizontal,
 } from "lucide-react";
 import { useStore } from "../lib/store";
-import { ask } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { navigate } from "../lib/router";
 import { DistroOrb } from "../components/DistroOrb";
+import { TuneModal } from "../components/TuneModal";
+import { PortsModal } from "../components/PortsModal";
+import { BackupsModal } from "../components/BackupsModal";
 import type { Vm } from "../types";
 
 export function Library({ onBrowse }: { onBrowse: () => void }) {
@@ -40,42 +43,10 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
   const bootstrap = useStore((s) => s.bootstrap);
   const startWorkbench = useStore((s) => s.startWorkbench);
   const toast = useStore((s) => s.toast);
-  const [points, setPoints] = useState<Record<string, boolean>>({});
+  const [tuning, setTuning] = useState<Vm | null>(null);
+  const [portsFor, setPortsFor] = useState<string | null>(null);
+  const [backupsOpen, setBackupsOpen] = useState<{ vmId: string | null } | null>(null);
 
-  // Ask once per stopped machine whether it already has a restore point, so
-  // the Go back button only appears when there is something to go back to.
-  useEffect(() => {
-    const stopped = vms.filter((v) => !v.running && points[v.id] === undefined);
-    if (!stopped.length) return;
-    stopped.forEach(async (v) => {
-      const rp = await api.restorePoint(v.id).catch(() => null);
-      setPoints((p) => ({ ...p, [v.id]: rp?.exists ?? false }));
-    });
-  }, [vms, points]);
-
-  const savePoint = async (vm: Vm) => {
-    try {
-      await api.saveRestorePoint(vm.id);
-      setPoints((p) => ({ ...p, [vm.id]: true }));
-      toast("Restore point saved — use Go back if something breaks", "success");
-    } catch (e) {
-      toast(String(e), "error");
-    }
-  };
-
-  const goBack = async (vm: Vm) => {
-    const yes = await ask(
-      `Go back to the restore point on ${vm.name}? Anything changed since then will be lost.`,
-      { title: "Go back", kind: "warning" },
-    );
-    if (!yes) return;
-    try {
-      await api.goBack(vm.id);
-      toast("Machine restored to the restore point", "success");
-    } catch (e) {
-      toast(String(e), "error");
-    }
-  };
   // Deleting a machine throws away a disk, so it takes two clicks. An inline
   // confirmation keeps the gesture on the card instead of throwing up a dialog.
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -184,6 +155,9 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
             <button className="btn" onClick={() => navigate({ name: "learn" })}>
               <GraduationCap size={15} /> What is Linux?
             </button>
+            <button className="btn" onClick={() => setBackupsOpen({ vmId: null })}>
+              <Archive size={15} /> Backups
+            </button>
           </div>
           {firstPicks.length > 0 && (
             <div className="welcome-picks">
@@ -226,6 +200,9 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
               <Play size={14} /> New Workbench PC
             </button>
           )}
+          <button className="btn" onClick={() => setBackupsOpen({ vmId: null })}>
+            <Archive size={15} /> Backups
+          </button>
           <button className="btn" onClick={onBrowse}>
             <Compass size={15} /> Add a distro
           </button>
@@ -388,29 +365,30 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                     )}
 
                     <div className="vm-tools">
-                    {!vm.running && (
-                      <>
-                        <button
-                          className="btn sm ghost"
-                          title="Save a restore point — taken while the machine is off"
-                          aria-label="Save a restore point"
-                          onClick={() => savePoint(vm)}
-                        >
-                          <Camera size={13} />
-                        </button>
-                        {points[vm.id] && (
-                          <button
-                            className="btn sm ghost"
-                            title="Go back to the restore point"
-                            aria-label="Go back to the restore point"
-                            onClick={() => goBack(vm)}
-                          >
-                            <History size={13} />
-                          </button>
-                        )}
-                      </>
-                    )}
-
+                    <button
+                      className="btn sm ghost"
+                      title="Tune memory, processors and disk"
+                      aria-label="Tune memory, processors and disk"
+                      onClick={() => setTuning(vm)}
+                    >
+                      <SlidersHorizontal size={13} />
+                    </button>
+                    <button
+                      className="btn sm ghost"
+                      title="Restore points & full backups"
+                      aria-label="Restore points and full backups"
+                      onClick={() => setBackupsOpen({ vmId: vm.id })}
+                    >
+                      <Archive size={13} />
+                    </button>
+                    <button
+                      className="btn sm ghost"
+                      title="Forward ports from Linux to this PC"
+                      aria-label="Forward ports from Linux to this PC"
+                      onClick={() => setPortsFor(vm.id)}
+                    >
+                      <Network size={13} />
+                    </button>
                     <button
                       className="btn sm ghost"
                       title="Open a terminal in the machine"
@@ -488,6 +466,11 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
           );
         })}
       </div>
+      {tuning && <TuneModal vm={tuning} onClose={() => setTuning(null)} />}
+      {portsFor && <PortsModal vmId={portsFor} onClose={() => setPortsFor(null)} />}
+      {backupsOpen && (
+        <BackupsModal vmId={backupsOpen.vmId} onClose={() => setBackupsOpen(null)} />
+      )}
     </div>
   );
 }

@@ -46,6 +46,15 @@ export interface Vm {
   share_dir?: string;
   ws_port: number | null;
   use_gl?: boolean;
+  port_forwards: PortForward[];
+  auto_tuned: boolean;
+  disk_grow_pending: boolean;
+}
+
+export interface PortForward {
+  guest_port: number;
+  host_port: number;
+  protocol: string;
 }
 
 export interface VncBridge {
@@ -167,6 +176,12 @@ export interface HostCapacity {
   disk_free_mb: number;
 }
 
+export interface RecommendedResources {
+  memory_mb: number;
+  cpus: number;
+  disk_gb: number;
+}
+
 export interface AppEntry {
   id: string;
   name: string;
@@ -204,6 +219,30 @@ export interface RestorePoint {
   running: boolean;
 }
 
+export interface RestorePointInfo {
+  tag: string;
+  label: string;
+  when: string | null;
+}
+
+export interface BackupInfo {
+  id: string;
+  source_vm_id: string;
+  name: string;
+  created_at: string;
+  distro_id: string;
+  distro_name: string;
+  source_kind: string;
+  guest_user: string;
+  guest_password: string;
+  memory_mb: number;
+  cpus: number;
+  disk_gb: number;
+  profile: string | null;
+  had_seed: boolean;
+  size_bytes: number;
+}
+
 export interface ResetReport {
   machines: number;
   custom_distros: number;
@@ -232,6 +271,7 @@ export interface Settings {
   share_root: string;
   fullscreen_on_open: boolean;
   use_gl_presenter: boolean;
+  defaults_version: number;
 }
 
 export interface CreateVmRequest {
@@ -245,4 +285,35 @@ export interface CreateVmRequest {
   iso_path: string | null;
   cloud_image: string | null;
   profile: string | null;
+}
+
+export interface GpuStatus {
+  detected: boolean;
+  name: string | null;
+  memory_mb: number | null;
+  free_mb: number | null;
+  driver_version: string | null;
+  cuda_version: string | null;
+  runtime_installed: boolean;
+  runtime_python: string | null;
+  runtime_size_bytes: number;
+  cuda_dir: string;
+}
+
+export interface GpuEvent {
+  line: string;
+  done: boolean;
+  ok: boolean;
+}
+
+export interface GpuRunResult {
+  ok: boolean;
+  output: string;
+}
+
+export interface GpuScript {
+  vm_id: string;
+  vm_name: string;
+  rel: string;
+  size_bytes: number;
 }

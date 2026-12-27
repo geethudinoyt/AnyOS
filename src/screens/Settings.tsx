@@ -18,7 +18,7 @@ import {
 import { useStore } from "../lib/store";
 import { navigate } from "../lib/router";
 import { api } from "../lib/api";
-import type { HostCapacity, Settings as AppSettings } from "../types";
+import type { HostCapacity, RecommendedResources, Settings as AppSettings } from "../types";
 import { SelfCare } from "../components/SelfCare";
 
 export function Settings() {
@@ -39,6 +39,7 @@ export function Settings() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [recommended, setRecommended] = useState<RecommendedResources | null>(null);
   const catalog = useStore((s) => s.catalog);
   const customCount = catalog.filter((d) => d.id.startsWith("custom-")).length;
 
@@ -73,6 +74,7 @@ export function Settings() {
   useEffect(() => {
     api.shareRoot().then(setShareRoot).catch(() => {});
     api.dataDir().then(setDataDir).catch(() => {});
+    api.recommendedResources().then(setRecommended).catch(() => {});
     getVersion().then(setVersion).catch(() => {});
   }, []);
 
@@ -210,6 +212,36 @@ export function Settings() {
             <SlidersHorizontal size={13} /> Defaults for new machines
           </div>
           <div className="card settings-card">
+            <div className="settings-row" style={{ paddingTop: 14 }}>
+              <div className="settings-label">
+                <div className="k">Recommended for this PC</div>
+                <div className="s">
+                  {recommended
+                    ? `${Math.round(recommended.memory_mb / 1024)} GB RAM · ${recommended.cpus} vCPU · ${recommended.disk_gb} GB disk — leaves room for Windows and still runs a real desktop.`
+                    : "Sizing defaults to this PC's processors and memory."}
+                </div>
+              </div>
+              <button
+                className="btn sm"
+                disabled={!recommended}
+                onClick={() => {
+                  if (!recommended) return;
+                  setForm((f) =>
+                    f
+                      ? {
+                          ...f,
+                          default_memory_mb: recommended.memory_mb,
+                          default_cpus: recommended.cpus,
+                          default_disk_gb: recommended.disk_gb,
+                        }
+                      : f,
+                  );
+                  toast("Recommended defaults filled in — press Save changes to keep them", "info");
+                }}
+              >
+                <RotateCcw size={13} /> Use recommended
+              </button>
+            </div>
             <div className="settings-row">
               <div className="settings-label">
                 <div className="k">Memory</div>
@@ -285,14 +317,14 @@ export function Settings() {
             </div>
             <div className="settings-row">
               <div className="settings-label">
-                <div className="k">Hardware 3D</div>
+                <div className="k">3D &amp; CUDA</div>
                 <div className="s">
-                  Coming in the next engine milestone: the desktop rendered by the GPU
-                  instead of by software. Measured at about twice the frame rate, but the
-                  Windows presenter needs a different integration before it can ship.
+                  The Linux desktop stays software-rendered inside the VM. For GPU compute and
+                  CUDA, open GPU &amp; CUDA in the sidebar ? it runs natively on this PC&apos;s
+                  NVIDIA GPU in a managed environment. CUDA inside Linux itself needs WSL2.
                 </div>
               </div>
-              <span className="status-pill">In progress</span>
+              <span className="status-pill">GPU &amp; CUDA page</span>
             </div>
           </div>
 
@@ -307,7 +339,12 @@ export function Settings() {
                   Every machine gets a folder here and a matching <code>~/AnyOS</code>{" "}
                   inside the guest. When the agent is running, both sides stay in step
                   automatically; the arrows on the machine card force a full send or
-                  collect. Stopping a machine collects its folder too.
+                  collect, and stopping a machine collects its folder too. Heavy folders
+                  named <code>.git</code>, <code>node_modules</code>, <code>target</code>,{" "}
+                  <code>.venv</code>, <code>venv</code>, <code>__pycache__</code>,{" "}
+                  <code>.cache</code> and <code>.pytest_cache</code> are skipped ? keep big
+                  projects in <code>~/projects</code> and copy deliverables here. It is a live
+                  mirror, not a filesystem mount.
                 </div>
               </div>
               <button className="btn sm" onClick={() => api.openTarget(shareRoot).catch(() => {})}>
@@ -458,7 +495,7 @@ export function Settings() {
           <div className="card settings-card">
             <div className="settings-row">
               <div className="settings-label">
-                <div className="k">AnyOS {version || "0.3.1"}</div>
+                <div className="k">AnyOS {version || "0.4.0"}</div>
                 <div className="s">{note}</div>
                 {updatePct !== null && (
                   <div
@@ -495,7 +532,7 @@ export function Settings() {
             <button className="btn primary" onClick={save} disabled={!dirty || saving}>
               <Save size={15} /> {saving ? "Saving…" : dirty ? "Save changes" : "Saved"}
             </button>
-            <span className="version">AnyOS {version || "0.3.1"}</span>
+            <span className="version">AnyOS {version || "0.4.0"}</span>
           </div>
 
           <SelfCare />

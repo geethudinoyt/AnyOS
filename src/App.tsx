@@ -8,6 +8,7 @@ import { DistroScreen } from "./screens/Distro";
 import { Learn } from "./screens/Learn";
 import { Apps } from "./screens/Apps";
 import { Packs } from "./screens/Packs";
+import { Gpu } from "./screens/Gpu";
 import { Settings } from "./screens/Settings";
 import { CreateModal } from "./screens/CreateModal";
 import { Display } from "./screens/Display";
@@ -125,6 +126,7 @@ export default function App() {
           {route.name === "learn" && <Learn />}
           {route.name === "apps" && <Apps />}
           {route.name === "packs" && <Packs />}
+          {route.name === "gpu" && <Gpu />}
         </main>
       </div>
 

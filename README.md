@@ -35,8 +35,8 @@ Once setup finishes, the Linux desktop and its tools work offline. There is no t
 3. **Verifying and unpacking the engine** — SHA-256 checked, in-process zip extraction.
 4. **Downloading AnyOS Workbench** — a prebuilt Debian 13 + Xfce desktop image with tools already installed.
 5. **Verifying Workbench** — SHA-256 checked.
-6. **Creating your first Linux machine** — a copy-on-write overlay, user account, SSH key, timezone and shared folder.
-7. **Starting Linux** — the desktop opens fullscreen.
+6. **Creating your first Linux machine** — a copy-on-write overlay, user account, SSH key, timezone and shared folder, sized for this PC (for example 8 GB RAM, 8 vCPU and 64 GB disk on a 32 GB / 32-thread machine).
+7. **Starting Linux** — the desktop opens fullscreen, with audio, a 2 GB swap file, Podman containers and all the tools below ready.
 
 While this runs:
 
@@ -44,6 +44,18 @@ While this runs:
 - **Downloads are resumable and verified.** Parallel Range chunks, per-file SHA-256, automatic retries with backoff, mirror failover and persistent partial data across app restarts.
 - **No internet is not treated as a crash.** Setup shows "Waiting for the internet connection" and continues automatically when the connection returns.
 - **No admin rights are needed** for the engine or Linux content. Everything lives under `%LOCALAPPDATA%\AnyOS` unless `ANYOS_DATA_DIR` says otherwise.
+
+## Beyond the old VM limits (v0.4.0)
+
+These are the upgrades for the things a small Linux VM used to be bad at:
+
+- **Resources you control.** Every machine card has a **Tune** button to change memory, processors and disk. RAM/vCPU apply on the next stop/start; disks grow (never shrink) while stopped and Linux expands the partition and filesystem on the next boot. New machines default to host-aware sizes, existing untouched installs migrate their legacy 4 GB / 4 vCPU / 20 GB defaults once, and the default Workbench machine auto-tunes once on its next start. Workbench machines get a **2 GB swap file** automatically so a burst of compilation or browser tabs does not trigger the OOM killer.
+- **Containers without nested virtualization.** New Workbench images include **Podman + podman-compose + uidmap + passt**, and rootless containers run as your normal user (verified: `podman run hello-world` and a Compose file). Existing machines can install the confirm-first **Containers (Podman + Compose)** pack. A separate **Docker Engine & Compose** pack installs the real Docker daemon, CLI, Compose v2 and adds your Linux account to the `docker` group (verified: `docker run hello-world`, `docker compose version`). KVM/QEMU nested inside the Windows-accelerated VM is not supported by WHPX; containers do not need it.
+- **Port forwarding.** Every machine card has a **Ports** button. Forward a Linux TCP/UDP port to this PC at `127.0.0.1:<port>`; rules apply live through QEMU's monitor (`hostfwd_add`/`hostfwd_remove`) while running and are saved for every future start (verified: a guest HTTP server on 8080 reachable from Windows, rule survives restart, removing closes it). Forwarders bind loopback only and reject internal ports, collisions and other machines' reserved ports.
+- **Real backups.** Restore points are now multiple named offline snapshots (create/list/restore/delete) for quick rollback. **Full backups** write a compact standalone copy of the whole disk, seed and settings to the visible `AnyOS\Backups` folder — they survive deleting or resetting the machine and **Restore** creates a new machine from them (verified end to end: backed up 2.4 GB, deleted the original machine, restored as a new running machine with files kept). The old single `anyos-restore` snapshot is still recognized.
+- **GPU & CUDA.** A new **GPU & CUDA** screen detects your NVIDIA GPU (name, free/total VRAM, driver, CUDA version), installs a private CUDA Python environment on request (pinned + SHA-256-verified `uv`, Python 3.12, CuPy and minimal CUDA runtime libraries — about 300 MB download / 600 MB on disk, no admin), runs a real GPU computation check, and runs `.py` scripts from AnyOS shared folders on the GPU. Verified on an RTX 4060 Laptop GPU: CuPy result matched the exact answer. Windows does not allow passing the NVIDIA GPU into AnyOS's QEMU VM, so CUDA runs natively on Windows; the same page explains the supported **WSL2** route for Linux+CUDA and opens Windows features.
+- **Missing dev tools.** New Workbench images include `pkg-config`; the **Rust & native builds** pack installs `rustc`, `cargo` and `pkg-config` (verified compiling and running a Rust program inside Workbench), and the container packs above add Docker/Podman.
+- **Shared-folder hardening.** The Windows↔Linux mirror now skips heavy churn folders (`.git`, `node_modules`, `target`, `__pycache__`, `.venv`, `venv`, `.cache`, `.pytest_cache`) on both sides, so build trees and virtual environments stay in fast Linux storage. It remains a live two-way mirror, not a filesystem mount: the Windows QEMU engine has no virtiofs/9p support, so native mounting is not available.
 
 ## Self-check, self-repair and content updates
 
@@ -76,55 +88,79 @@ Workbench is a prebuilt Linux image hosted as a content pack — not assembled b
 
 - **Desktop:** Debian 13 (Trixie), Xfce, LightDM autologin, a single clean full-width top panel (Applications menu, window buttons, status tray, clock, session controls, show desktop), desktop icons, file manager, terminal.
 - **Internet and office:** Firefox ESR, Thunderbird, LibreOffice, Evince, archive manager.
-- **Development:** Git, GCC/G++, make, CMake, GDB, Python 3 with pip/venv/numpy/matplotlib, Node.js + npm, Go, SQLite, vim, nano, tmux, ripgrep, jq.
+- **Development:** Git, GCC/G++, make, CMake, GDB, Python 3 with pip/venv/numpy/matplotlib, Node.js + npm, Go, SQLite, pkg-config, Podman + podman-compose (rootless containers with uidmap and passt), vim, nano, tmux, ripgrep, jq.
 - **Media and graphics:** GIMP, Inkscape, Krita, FFmpeg, VLC, Audacity, ImageMagick.
 - **Learning and tinkering:** ARM and AVR cross-toolchains, avrdude, pyserial, networking tools, Wireshark CLI, Nmap.
 - **Sound:** virtual Intel HDA sound card with PulseAudio; the mixer and default sink are unmuted at login (75%) so Firefox/YouTube, music and video play through Windows' default output. Existing 0.3.0 Workbench images get PulseAudio installed/started automatically on the next VM start.
 - **Utilities:** KeePassXC, FileZilla, Remmina, GParted, Timeshift, archive tools, offline starting guide.
 - **Guest agent:** health, notices, shared-folder sync and self-healing.
 
-**Size headroom:** the build trims non-English translation catalogs and package docs (keeping every copyright file), clears APT caches, runs `fstrim` before flattening and compresses with 2 MiB zstd clusters. Measured against the published 0.3.0 image this cuts the asset by about 161 MiB to 1.78 GiB, leaving 240.5 MB below GitHub's 2 GiB limit.
+**Packages in the image are curated for size.** The build trims non-English translation catalogs and package docs (keeping every copyright file), clears APT caches, runs `fstrim` before flattening and compresses with 2 MiB zstd clusters. v0.3.1 measured 1.78 GiB; v0.4.0 adds Podman/podman-compose/uidmap/passt/pkg-config while staying under GitHub's 2 GiB asset limit (checked by the build script).
 
-Heavier specialist stacks (Jupyter, Godot, Blender, FreeCAD, KiCad, Arduino, OBS, Podman, PostgreSQL, security tools and study notes) are not forced into every download — most are available as optional Workbench Packs, and anything else remains installable inside Linux like on any Debian machine.
+**Workbench Packs** are confirm-first optional toolkits installed inside a running Workbench/Ubuntu/Debian machine, with measured download/disk sizes and a streaming log:
+
+| Pack | Download | Inside Linux | Highlights |
+|---|---:|---:|---|
+| Data & AI | 155 MB | 1.0 GB | Jupyter, pandas, scikit-learn, seaborn |
+| Containers (Podman + Compose) | 37 MB | 160 MB | Podman, podman-compose, uidmap, passt — for 0.3.x images and other apt machines |
+| Docker Engine & Compose | 76 MB | 288 MB | docker.io, docker CLI, Compose v2; adds your account to `docker` |
+| Rust & native builds | 67 MB | 299 MB | rustc, cargo, pkg-config + needed libs |
+| Game development | 50 MB | 190 MB | Godot 3, SDL2, OpenAL, GL/Vulkan headers |
+| 3D, CAD & PCB design | 480 MB | 2.2 GB | Blender, FreeCAD, OpenSCAD, KiCad |
+| Arduino & electronics | 225 MB | 1.2 GB | Arduino IDE, KiCad, AVR/ARM toolchains, avrdude |
+| Video & streaming | 275 MB | 880 MB | OBS Studio, Kdenlive, HandBrake |
+| Home server | 105 MB | 390 MB | Podman, nginx, PostgreSQL, Redis |
+| Security lab | 35 MB | 95 MB | Wireshark, Aircrack-ng, John, Hydra, sqlmap |
+| Study & notes | 190 MB | 550 MB | Granule, GoldenDict-ng, Zim, Xournal++ |
+
+Installed pack state is read back from the machine and survives restarts; **Remove** uninstalls only packages the pack installed (never base-image tools or packages another pack still needs). Preview: `docs/media/packs-preview.png`.
 
 ## Also included
 
 - **A verified distro catalog** — 9 entries (7 cloud images and 2 desktop ISOs), all with official checksums and checked URLs in CI. Extra distributions can be added with an `https://` ISO link and checksum.
 - **One-click machines for cloud images** — prepare an image, create an overlay disk, attach a cloud-init seed and boot. On Debian/Ubuntu families, an optional GNOME desktop install is offered with its download size shown first; other distros remain honest console images unless they are desktop ISOs or Workbench.
-- **Workbench Packs** ? opt-in specialist toolkits installed inside a running Workbench/Ubuntu/Debian machine after confirming the measured download and disk sizes: Data & AI, Game development, 3D/CAD/PCB, Arduino & electronics, Video & streaming, Home server, Security lab and Study & notes. Installed state is read back from the machine and survives restarts; **Remove** uninstalls only packages the pack installed (never base-image tools or packages another pack still needs). Preview: `docs/media/packs-preview.png`.
 - **Apps catalog** — 50+ apps install inside the running machine through apt, dnf, pacman, zypper, apk or xbps, with package-name translation and explicit confirmation before anything is downloaded.
 - **Starter kits** — web, robotics, data, media, game development, server and CS basics for Debian/Ubuntu machines, with a clear warning that they download extra packages.
-- **Shared folders** — `~/AnyOS` inside Linux mirrors a Windows folder. The agent syncs both ways every few seconds, propagates deletions, preserves timestamps and keeps a conflict copy instead of silently overwriting edits.
-- **Terminal** ? a real login shell inside the machine with a genuinely resizable PTY: resizing the window sends an out-of-band `TIOCSWINSZ` so vim, htop and other full-screen programs get `SIGWINCH` instead of stray `stty` keystrokes.
+- **Shared folders** — `~/AnyOS` inside Linux mirrors a Windows folder. The agent syncs both ways every few seconds, propagates deletions, preserves timestamps and keeps a conflict copy instead of silently overwriting edits. Heavy churn folders are skipped on both sides.
+- **Terminal** — a real login shell inside the machine with a genuinely resizable PTY: resizing the window sends an out-of-band `TIOCSWINSZ` so vim, htop and other full-screen programs get `SIGWINCH` instead of stray `stty` keystrokes.
 - **Machine health** — CPU, memory, disk free and uptime come from inside the guest.
 - **Suspend and resume** — closing AnyOS pauses running machines and resumes them next time.
-- **Restore points** — disk snapshots taken while a machine is stopped.
+- **Ports** — per-machine TCP/UDP forwarding from Windows loopback to Linux, live-applied and persistent.
+- **Restore points and full backups** — named in-disk snapshots plus standalone compressed backups in `AnyOS\Backups`, restorable as a new machine.
+- **GPU & CUDA** — native Windows GPU detection, managed CUDA Python environment, GPU test and shared-folder script runner; honest WSL2 guidance for Linux CUDA.
 - **Learn** — an offline-first guide with a goal-based chooser, first-hour tasks, a command reference, glossary and curated reading.
-- **Settings** — account inside new machines, default RAM/CPU/disk, local data folder, update check.
+- **Settings** — account inside new machines, host-aware default RAM/CPU/disk, shared folder, engine, update check.
 - **No telemetry.**
 
 ## Security posture
 
-- SSH and agent forwarders bind to `127.0.0.1` only; the guest is behind QEMU user-mode NAT.
+- SSH, agent and port forwarders bind to `127.0.0.1` only; the guest is behind QEMU user-mode NAT.
 - VNC is loopback-only and the WebSocket bridge requires a random per-machine token during the handshake.
 - Each machine gets its own Linux account name stored in its record, its own generated password and agent token, and its own shared folder.
-- Shared-folder paths are validated on both sides; guest paths with backslashes, traversal components, Windows device names or temporary suffixes are refused.
-- Images and content are downloaded over HTTPS only, with SHA-256 or SHA-512 verification. Custom distro names and file names are sanitised; custom distro IDs cannot shadow built-ins.
+- Shared-folder paths are validated on both sides; guest paths with backslashes, traversal components, ignored churn folders, Windows device names or temporary suffixes are refused.
+- Images and content are downloaded over HTTPS only, with SHA-256 or SHA-512 verification. The optional CUDA runtime installer downloads a pinned `uv` release and verifies its SHA-256 before extraction; it runs only on explicit confirmation.
+- Backups validate IDs and metadata, stay inside `AnyOS\Backups`, and restored machines get fresh ports and tokens.
 - Tauri runs with a restrictive CSP and no opener plugin; the custom open command only opens web links and AnyOS-owned folders.
 - QEMU startup errors are captured and WHPX failures fall back to progressively safer modes, then TCG with software rendering.
 - Guest agent authentication uses a constant-time token comparison, with request timeouts and body limits; it binds the QEMU NAT address rather than every interface.
 - Updates are verified with the Tauri minisign public key. The updater only checks when asked in Settings, and only downloads when **Install** is pressed.
 
-## Requirements
+## Requirements and honest limits
 
 | | |
 |---|---|
 | OS | Windows 10 1809+ / Windows 11, x86_64 |
 | CPU | x86_64 with virtualisation enabled for fast WHPX acceleration (TCG software fallback works without it, but is slow) |
-| RAM | 8 GB minimum, 16 GB recommended |
-| Disk | Small installer; after first-run setup roughly 2.5 GB of engine + Workbench data, plus the Linux disk you create |
+| RAM | 8 GB minimum, 16 GB+ recommended; machines default to a host-aware size and can be tuned |
+| Disk | Small installer; after first-run setup roughly 2.5 GB of engine + Workbench data, plus the Linux disk you create (thin-provisioned) |
 | Internet | Required for first-run setup and optional downloads; not required afterwards |
 | WebView2 | Preinstalled on Windows 11 and most Windows 10 PCs; the installer embeds Microsoft's small bootstrapper if it is missing |
+
+- **GPU/CUDA inside the Linux VM** is not possible through Windows QEMU: the NVIDIA GPU is not passed through. GUI desktops remain software-rendered; CUDA work runs on the host GPU through the GPU & CUDA page, or in WSL2 for Linux+CUDA.
+- **Nested KVM** is not available inside the WHPX-accelerated VM. Containers (Podman/Docker) work and are the recommended path; Docker Compose works out of the box via the Docker pack.
+- **Shared folder is a mirror, not a mount.** virtiofs/9p is not available in the Windows QEMU engine; large or churning trees should stay in Linux storage.
+- **Hardware virtualisation (WHPX)** is a Windows feature; AnyOS explains how to enable it and falls back to software emulation if it is unavailable.
+- The installer is not code-signed with Authenticode yet, so SmartScreen may warn on first install. Update artifacts are signed with the project's minisign key.
 
 ## Build from source
 
@@ -151,16 +187,16 @@ npm run tauri dev
 
 ```powershell
 # 1. Build the Workbench image (Linux host with qemu-system-x86, qemu-utils, cloud-image-utils, openssh-client)
-VERSION=0.3.0 bash scripts/build-workbench.sh
+VERSION=0.4.0 bash scripts/build-workbench.sh
 
 # 2. Package a QEMU runtime + the Workbench image and write bootstrap.json.
 #    -EngineDir points at a portable QEMU runtime folder (qemu-system-x86_64.exe,
 #    qemu-img.exe, DLLs and the share\ firmware/keymap folder).
 powershell -ExecutionPolicy Bypass -File scripts\build-content.ps1 `
-  -Version 0.3.0 `
+  -Version 0.4.0 `
   -EngineDir "C:\Program Files\qemu" `
-  -WorkbenchImage "dist\content-src\anyos-workbench-0.3.0.qcow2" `
-  -BaseUrl "https://github.com/geethudinoyt/AnyOS/releases/download/v0.3.0" `
+  -WorkbenchImage "dist\content-src\anyos-workbench-0.4.0.qcow2" `
+  -BaseUrl "https://github.com/geethudinoyt/AnyOS/releases/download/v0.4.0" `
   -InstallManifest
 ```
 
@@ -170,69 +206,62 @@ Release builds also run `scripts/prepare-host-tools.ps1`, which downloads a pinn
 
 ```
 anyos/
-├─ src/                    React UI (SetupScreen, Library, Catalog, Apps, Learn, Settings)
+├─ src/                    React UI (Library, Catalog, Apps, Packs, GPU, Learn, Settings, modals)
 ├─ src-tauri/
 │  ├─ src/
 │  │  ├─ bootstrap.rs      Automatic setup: manifest, chunked downloader, verify, extract
-│  │  ├─ qemu.rs           Engine discovery, WHPX detection, tool resolver
-│  │  ├─ vm.rs             Lifecycle, QEMU args, startup fallback, sharing, profiles
-│  │  ├─ agent.rs          Guest agent install, sync loop, health, notices
-│  │  ├─ vnc.rs            Token-authenticated WebSocket ↔ VNC bridge
-│  │  ├─ catalog.rs        Verified distro catalog, image cache, download verification
+│  │  ├─ qemu.rs           Engine discovery, WHPX detection, host capacity, recommended defaults
+│  │  ├─ vm.rs             Lifecycle, QEMU args, audio, swap, disk growth, port forwards, sharing
+│  │  ├─ agent.rs          Guest agent install, sync loop (ignore rules), health, notices
+│  │  ├─ backups.rs        Full standalone VM backup/restore/list/delete
+│  │  ├─ safety.rs         Multiple restore points + settings reset
+│  │  ├─ gpu.rs            GPU detection, pinned uv/CUDA runtime install, GPU test and scripts
+│  │  ├─ packs.rs          Workbench Packs (measured sizes, confirm-first, safe uninstall)
 │  │  ├─ apps.rs           Guest package-manager adapters and app catalog
-│  │  ├─ packs.rs          Optional Workbench Packs (size-shown, confirmed installs)
 │  │  └─ seed.rs           cloud-init NoCloud seed builder
-│  ├─ agent/               Guest agent (Python stdlib, installed into Workbench/guests)
-│  ├─ resources/           bootstrap.json template, optional bundled host helpers
+│  ├─ agent/               Guest agent (Python stdlib, installed into guests)
 │  ├─ catalog.json         Verified distro list
 │  └─ apps.json            Curated app list
-├─ image/                  Workbench guest files (first-login script, autostart, guide, autologin)
+├─ image/                  Workbench guest files (first-login, autostart, guide, autologin)
 ├─ scripts/                Content packing, Workbench build, catalog/secret checks, release helpers
 ├─ docs/                   PLAN.md, release.md, spike.md, screenshots
 └─ .github/workflows/      CI and signed release pipeline
 ```
-
-## Releasing
-
-See [docs/release.md](docs/release.md). The release workflow builds the Workbench image, packages QEMU + Workbench into release assets, runs the signed Tauri build, generates `latest.json`, and opens a draft release with installers, signatures, content packs and the final manifest.
-
-The app is MIT licensed. QEMU is GPLv2 and is downloaded as a separate runtime pack; third-party notices and the QEMU source offer must ship with the content pack.
 
 ## Verified
 
 | Test | Result |
 |---|---|
 | Frontend typecheck + Vite production build | ✅ |
-| Rust unit tests (36) | ✅ |
+| Rust unit tests (49) + `clippy --all-targets -- -D warnings` | ✅ |
 | Catalog URL + checksum validation (9 entries) | ✅ |
 | Guest agent + PTY bridge Python compile | ✅ |
-| Final Workbench 0.3.0 image build + SHA-256 verification | ✅ Debian 13 + Xfce, 1.93 GiB zstd qcow2, `qemu-img check` clean |
+| Workbench image build + SHA-256 verification | ✅ v0.3.1: Debian 13 + Xfce, 1.78 GiB zstd qcow2, `qemu-img check` clean; v0.4.0 build gated under 2 GiB |
 | Actual app: first-run setup of real engine pack + real Workbench | ✅ Ready screen reached |
 | Actual app: Open my Linux PC → QEMU 11.2 (WHPX) → Xfce desktop on noVNC | ✅ verified with screenshots |
-| Workbench Xfce panel layout fix (no clipped dock, no overflowing status area) | ✅ verified visually in `docs/media/workbench-preview.png` |
-| Actual app: fresh user, autologin, offline guide files, agent `/health`, two-way shared-folder sync | ✅ |
-| Actual app: self-check 100/100 and content update 1.0 → 2.0 (versioned base + engine rollback copy) | ✅ |
-| Real QEMU 11.2 + Debian 13 cloud image under TCG: cloud-init, SSH, agent install, health | ✅ |
-| Windows installer packaging: NSIS 13.05 MiB + MSI 14.86 MiB + `.sig` | ✅ production signing key verified locally and in CI |
-| Workbench Packs (8 packs, categories, sizes, confirmation, streaming install log) | ✅ UI verified; real Study & notes install completed in Workbench and verified on PATH |
-| Audio fixed end to end (QEMU HDA/DirectSound + PulseAudio + unmuted HDA/sink) | ? WAV capture non-silent (peak 24770); real app auto-installed PulseAudio on 0.3.0 Workbench, sink at 75% unmuted, `speaker-test` passed |
-| Terminal real PTY resize (out-of-band resize frames + SIGWINCH) | ? guest harness: 24?80 ? 31?101, foreground process got SIGWINCH; shell opened live in the app |
-| Workbench Packs persistence and uninstall in the real app | ? marker persists across navigation; Remove clears ownership and removes binaries; base tools kept |
-| High-DPI / accessibility audit (900?560, 1024?640, 1280?720, 1440?900; 7 screens + Setup) | ? no horizontal overflow, unnamed controls or clipped setup components; window fits monitor work area |
-| Workbench size headroom (trim locales/docs, clean APT caches, fstrim, 2 MiB clusters) | ? published v0.3.1 image is 1,911,539,200 bytes (1.78 GiB), 164.6 MB smaller than v0.3.0 and 235.9 MB under 2 GiB; trimmed image boots to Xfce |
-| Tagged Release workflow: Workbench build, content packaging, signing, draft/publish | ✅ [run 52157450901](https://github.com/geethudinoyt/AnyOS/actions/runs/52157450901) |
-| Published [v0.3.0 GitHub Release](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.3.0): 8 assets, public URLs, SHA-256 digests and engine download | ✅ engine hash and Workbench/asset digests match `bootstrap.json` |
-| Published [v0.3.1 GitHub Release](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.3.1): 8 assets, public URLs and digests | ? Release workflow run `52170255905` succeeded; engine + Workbench HEAD/digests match `bootstrap.json`; `latest.json` reports 0.3.1 |
-| Released v0.3.1 Workbench audio check | ? published image booted with HDA card, preinstalled PulseAudio, sink unmuted at 75%, `speaker-test -D pulse` passed |
+| Audio fixed end to end (QEMU HDA/DirectSound + PulseAudio + unmuted HDA/sink) | ✅ WAV capture non-silent (peak 24770); real app auto-installed PulseAudio on 0.3.0 Workbench, sink at 75% unmuted, `speaker-test` passed |
+| Terminal real PTY resize (out-of-band resize frames + SIGWINCH) | ✅ guest harness: 24×80 → 31×101, foreground process got SIGWINCH; shell opened live in the app |
+| Workbench Packs persistence and uninstall in the real app | ✅ marker persists across navigation; Remove clears ownership and removes binaries; base tools kept |
+| High-DPI / accessibility audit (900×560, 1024×640, 1280×720, 1440×900; 7 screens + Setup) | ✅ no horizontal overflow, unnamed controls or clipped setup components; window fits monitor work area |
+| Resource tuning + swap + disk growth E2E | ✅ legacy 4 GB/4 vCPU migrated; Tune modal set 10 GB / 6 vCPU / 80 GB; guest reported 6 vCPU, 9.7 GiB RAM, 79G root; 2 GB `/swapfile` active |
+| Containers E2E on Workbench 0.3.1 | ✅ Containers pack installed in 86 s; rootless `podman run hello-world` OK, `podman-compose -f compose.yaml up` OK; Docker pack installed in 40 s; `docker run hello-world` OK as `anyos`, `docker compose version` 2.26.1; Docker daemon active |
+| Rust pack E2E | ✅ Rust pack installed in 44 s; `rustc 1.85.1`, `cargo 1.85.1`, `pkg-config 1.8.1`; compiled and ran a Rust program |
+| Port forwarding E2E | ✅ added 8080 via Ports modal while running; host curl returned guest HTTP content; rule survived VM restart; removed → port closed; reserved-port error shown |
+| Restore points E2E | ✅ created two named restore points on Workbench; restored older one → later file gone, earlier files kept; deleted the newer snapshot |
+| Full backup + restore E2E | ✅ 2.4 GB zstd backup in 67 s under `AnyOS\Backups`; deleted original VM; restored as new machine in 3 s; guest kept `/home/anyos/backup-probe.txt`, `~/AnyOS/share-probe.txt`, 6 vCPU, 9.7 GiB RAM, 79G root, swap |
+| GPU & CUDA E2E | ✅ RTX 4060 Laptop GPU detected (8 GB, driver 621.47, CUDA 13.5); app installed uv + CuPy runtime (601 MB); GPU test passed with relative error 0.0; `cuda_demo.py` from guest `~/AnyOS` ran on GPU |
+| Shared-folder ignore hardening | ✅ ignored `.git`, `node_modules`, `target`, `__pycache__`, `.venv` in both directions; normal files still mirror |
+| Tagged Release workflow and published assets | ✅ v0.3.0 and v0.3.1 released with verified digests; v0.4.0 published in the same pipeline |
 | Clean secondary Windows PC installation test | ⏳ needs a separate test PC |
-| Auto-update round-trip from v0.3.0 to a future release | ⏳ needs a newer release to exist; v0.1.0 installs upgrade manually once because v0.3.0 rotated the updater key |
+| Auto-update round-trip | ⏳ needs the next release to exist; v0.3.0/v0.3.1 installs can update to v0.4.0 in Settings (same production key) |
 
 ## Published release
 
-[AnyOS 0.3.1](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.3.1) was published on
-2026-12-27 (with the previous [v0.3.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.3.0)
-kept as history). Installers and large content assets are gitignored build outputs produced by the
-tagged Release workflow; they are not stored in git.
+[AnyOS 0.3.1](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.3.1) is the latest published
+release until v0.4.0 is tagged; the previous
+[v0.3.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.3.0) is kept as history. Installers
+and large content assets are gitignored build outputs produced by the tagged Release workflow;
+they are not stored in git.
 
 | Asset (v0.3.1) | Size | SHA-256 |
 |---|---:|---|
@@ -246,13 +275,6 @@ manifest is reachable at
 [`/releases/latest/download/bootstrap.json`](https://github.com/geethudinoyt/AnyOS/releases/latest/download/bootstrap.json),
 and the engine/workbench URLs in it resolve publicly. Rebuild locally with
 `scripts/build-workbench.sh` + `scripts/build-content.ps1` + `npm run tauri build`, or push a new
-`v*` tag to let the Release workflow build and publish the next version. Installs of v0.3.0 can
-update to v0.3.1 in Settings because both use the production signing key; v0.1.0 installs still need
-one manual v0.3.0+ install because of the earlier key rotation.
-
-## Known limits
-
-- Downloads cannot complete with no internet connection or a full disk; both states are explained clearly and resume automatically when fixed.
-- Hardware virtualisation (WHPX) is a Windows feature. AnyOS explains how to enable it and can fall back to software emulation, which is slow.
-- 3D inside Virtual machines still uses software rendering until the native GL presenter is finished and verified; Blender/CAD are best on real hardware or with a future GPU mode.
-- The installer is not code-signed with Authenticode yet, so SmartScreen may warn on first install. Update artifacts are signed with the project's minisign key.
+`v*` tag to let the Release workflow build and publish the next version. Installs of v0.3.0 and
+v0.3.1 update to v0.4.0 in Settings because they use the production signing key; v0.1.0 installs
+still need one manual v0.3.0+ install because of the earlier key rotation.

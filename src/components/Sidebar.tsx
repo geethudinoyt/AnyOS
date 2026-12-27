@@ -1,4 +1,4 @@
-import { LayoutGrid, Compass, GraduationCap, PackageOpen, Boxes, Settings, Plus } from "lucide-react";
+import { LayoutGrid, Compass, Cpu, GraduationCap, PackageOpen, Boxes, Settings, Plus } from "lucide-react";
 import { useStore } from "../lib/store";
 import { navigate, useRoute, type Route } from "../lib/router";
 
@@ -12,6 +12,7 @@ export function Sidebar({ onNew }: { onNew: () => void }) {
     { id: "distros", label: "Distros", icon: Compass, route: { name: "distros" } },
     { id: "apps", label: "Apps", icon: PackageOpen, route: { name: "apps" } },
     { id: "packs", label: "Packs", icon: Boxes, route: { name: "packs" } },
+    { id: "gpu", label: "GPU & CUDA", icon: Cpu, route: { name: "gpu" } },
     { id: "learn", label: "Learn", icon: GraduationCap, route: { name: "learn" } },
     { id: "settings", label: "Settings", icon: Settings, route: { name: "settings" } },
   ];

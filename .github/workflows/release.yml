@@ -63,7 +63,7 @@ jobs:
           echo "Resolver after:"; cat /etc/resolv.conf
       - name: Build AnyOS Workbench
         env:
-          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.3.1' }}
+          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.4.0' }}
         run: |
           V="${VERSION#v}"
           VERSION="$V" bash scripts/build-workbench.sh
@@ -105,7 +105,7 @@ jobs:
       - name: Package content and bake the setup manifest
         shell: pwsh
         run: |
-          $version = "${{ github.ref_type == 'tag' && github.ref_name || '0.3.1' }}".TrimStart("v")
+          $version = "${{ github.ref_type == 'tag' && github.ref_name || '0.4.0' }}".TrimStart("v")
           $image = Get-ChildItem dist/content-src/anyos-workbench-*.qcow2 | Select-Object -First 1
           # Keep packaged content outside dist/: Vite empties dist/ during the
           # frontend build, which would silently delete the 2 GB Workbench and
@@ -124,7 +124,7 @@ jobs:
       - name: Write updater manifest
         shell: pwsh
         run: |
-          $version = "${{ github.ref_type == 'tag' && github.ref_name || '0.3.1' }}".TrimStart("v")
+          $version = "${{ github.ref_type == 'tag' && github.ref_name || '0.4.0' }}".TrimStart("v")
           ./scripts/make-latest.ps1 -Version $version -BundleDir src-tauri/target/release/bundle -OutFile dist/release/latest.json
           # Copy the installers and signatures next to latest.json for one upload pattern.
           Get-ChildItem src-tauri/target/release/bundle -Recurse -File |
@@ -133,7 +133,7 @@ jobs:
       - name: Verify all release assets exist
         shell: pwsh
         run: |
-          $version = "${{ github.ref_type == 'tag' && github.ref_name || '0.3.1' }}".TrimStart("v")
+          $version = "${{ github.ref_type == 'tag' && github.ref_name || '0.4.0' }}".TrimStart("v")
           $required = @(
             "dist/release/latest.json",
             "release-content/bootstrap.json",
@@ -150,7 +150,7 @@ jobs:
         if: github.ref_type == 'tag' || inputs.publish_draft
         uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}-draft', '0.3.1') }}
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}-draft', '0.4.0') }}
           draft: true
           prerelease: false
           generate_release_notes: true

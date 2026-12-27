@@ -23,6 +23,19 @@ impl Drop for SyncSlot {
     }
 }
 
+/// Heavy churn folders are skipped by both sides of the shared-folder mirror.
+/// Keep this list identical to IGNORED_DIRS in agent/anyos-agent.py.
+const IGNORED_DIRS: [&str; 8] = [
+    ".git",
+    "node_modules",
+    "target",
+    "__pycache__",
+    ".venv",
+    "venv",
+    ".cache",
+    ".pytest_cache",
+];
+
 const AGENT_SRC: &str = include_str!("../agent/anyos-agent.py");
 // Note: the agent source is embedded at compile time, so editing the Python
 // needs a rebuild; every boot reinstalls it into the guest anyway.
@@ -234,11 +247,14 @@ fn local_manifest(root: &Path) -> Vec<Entry> {
             let path = item.path();
             let Ok(meta) = item.metadata() else { continue };
             if meta.is_dir() {
-                // Package caches and git objects churn constantly and would
-                // dominate the sync; the working files are what matter.
+                // Package caches, build trees and virtual environments churn
+                // constantly and would dominate the sync; working files matter.
                 let name = item.file_name();
                 let name = name.to_string_lossy();
-                if name == ".git" || name == "node_modules" || name == "target" {
+                if IGNORED_DIRS
+                    .iter()
+                    .any(|ignored| name.eq_ignore_ascii_case(ignored))
+                {
                     continue;
                 }
                 stack.push(path);
@@ -285,12 +301,11 @@ fn safe_rel_path(rel: &str) -> Option<PathBuf> {
             std::path::Component::Normal(name) => {
                 let s = name.to_string_lossy();
                 let lower = s.to_ascii_lowercase();
-                // Temp files from either side and Windows device names.
+                // Temp files from either side, ignored churn folders and
+                // Windows device names.
                 if lower.ends_with(".anyos-tmp")
                     || lower.ends_with(".anyos-tmp.tmp")
-                    || lower == ".git"
-                    || lower == "node_modules"
-                    || lower == "target"
+                    || IGNORED_DIRS.contains(&lower.as_str())
                     || matches!(
                         lower.as_str(),
                         "con"
@@ -718,5 +733,30 @@ mod tests {
         assert!(safe_rel_path("nested/NUL").is_none());
         assert!(safe_rel_path(".git/config").is_none());
         assert!(safe_rel_path("project/node_modules/x.js").is_none());
+        for ignored in super::IGNORED_DIRS {
+            assert!(
+                safe_rel_path(&format!("project/{ignored}/file.txt")).is_none(),
+                "{ignored} should be ignored"
+            );
+        }
+        assert!(safe_rel_path("notes/__pycache__/x.pyc").is_none());
+        assert!(safe_rel_path("src/target/release/app").is_none());
+        // Ordinary files and folders still pass.
+        assert_eq!(
+            safe_rel_path("src/main.py"),
+            Some(std::path::PathBuf::from("src").join("main.py"))
+        );
+    }
+
+    #[test]
+    fn guest_agent_ignores_the_same_churn_folders() {
+        let src = include_str!("../agent/anyos-agent.py");
+        for ignored in super::IGNORED_DIRS {
+            assert!(
+                src.contains(&format!("\"{ignored}\"")),
+                "agent.py missing ignored folder {ignored}"
+            );
+        }
+        assert!(src.contains("path is inside an ignored folder"));
     }
 }

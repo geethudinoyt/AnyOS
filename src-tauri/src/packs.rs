@@ -53,6 +53,33 @@ static PACKS: &[PackDef] = &[
         ],
     },
     PackDef {
+        id: "containers",
+        name: "Containers (Podman + Compose)",
+        blurb: "Rootless Podman engine, Compose support, user namespace mapping and networking. Run OCI/Docker images and compose files with podman / podman-compose ? no daemon and no reboot. Newer Workbench images already include it.",
+        category: "Servers",
+        download_mb: 37,
+        disk_mb: 160,
+        packages: &["podman", "podman-compose", "uidmap", "passt"],
+    },
+    PackDef {
+        id: "docker",
+        name: "Docker Engine & Compose",
+        blurb: "Full Docker daemon, docker CLI and Compose v2 plugin for tools that expect the Docker socket. Adds your account to the docker group. Conflicts with the Podman docker wrapper, so use one or the other.",
+        category: "Servers",
+        download_mb: 76,
+        disk_mb: 288,
+        packages: &["docker.io", "docker-cli", "docker-compose"],
+    },
+    PackDef {
+        id: "rust",
+        name: "Rust & native builds",
+        blurb: "Rust compiler, Cargo, pkg-config and the system libraries they need. GCC, make and CMake are already part of Workbench.",
+        category: "Development",
+        download_mb: 67,
+        disk_mb: 299,
+        packages: &["rustc", "cargo", "pkg-config"],
+    },
+    PackDef {
         id: "gamedev",
         name: "Game development",
         blurb: "Godot 3 plus SDL2, OpenAL, OpenGL and Vulkan development headers for making games with C/C++ or GDScript.",
@@ -109,7 +136,7 @@ static PACKS: &[PackDef] = &[
         category: "Servers",
         download_mb: 105,
         disk_mb: 390,
-        packages: &["podman", "nginx", "postgresql", "redis-server"],
+        packages: &["podman", "nginx", "postgresql", "redis-server", "uidmap", "passt"],
     },
     PackDef {
         id: "security",
@@ -196,13 +223,51 @@ pub fn read_marker_script(pack_id: &str) -> String {
     )
 }
 
-pub fn install_script(pack_id: &str, packages: &[String]) -> Option<String> {
+fn valid_user(user: &str) -> bool {
+    !user.is_empty()
+        && user.len() <= 32
+        && user
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        && user
+            .chars()
+            .next()
+            .map(|c| c.is_ascii_alphabetic() || c == '_')
+            .unwrap_or(false)
+}
+
+/// Extra setup a pack needs after its apt packages are installed.
+fn post_install_script(pack_id: &str, user: &str) -> String {
+    if !valid_user(user) {
+        return String::new();
+    }
+    match pack_id {
+        "containers" | "server" => format!(
+            r#"if command -v podman >/dev/null 2>&1; then
+  sudo -n usermod --add-subuids 100000-165535 --add-subgids 100000-165535 "{user}" >/dev/null 2>&1 || true
+fi
+"#
+        ),
+        "docker" => format!(
+            r#"if command -v docker >/dev/null 2>&1; then
+  sudo -n usermod -aG docker "{user}" >/dev/null 2>&1 || true
+  sudo -n systemctl enable --now docker >/dev/null 2>&1 || sudo -n service docker start >/dev/null 2>&1 || true
+  echo "Docker Engine is ready. Open a new terminal to run docker commands as {user} (sign out and back in for desktop apps started earlier)."
+fi
+"#
+        ),
+        _ => String::new(),
+    }
+}
+
+pub fn install_script(pack_id: &str, packages: &[String], user: &str) -> Option<String> {
     if !valid_package(pack_id) || packages.is_empty() || !packages.iter().all(|p| valid_package(p))
     {
         return None;
     }
     let list = packages.join(" ");
     let marker = marker_path_script(pack_id);
+    let post = post_install_script(pack_id, user);
     Some(format!(
         r#"set -e
 if ! command -v apt-get >/dev/null 2>&1; then
@@ -230,10 +295,12 @@ fi
 for p in $MISSING; do
   echo "$p" >> "{marker}"
 done
+{post}
 echo ANYOS_PACK_DONE
 "#,
         marker_dir = marker_dir_script(),
         marker = marker,
+        post = post,
     ))
 }
 
@@ -367,10 +434,10 @@ pub fn install_pack(
         .find(|p| p.id == pack_id)
         .ok_or("Unknown Workbench Pack")?;
     let packages: Vec<String> = pack.packages.iter().map(|p| p.to_string()).collect();
-    let Some(script) = install_script(pack.id, &packages) else {
+    let user = rec.user();
+    let Some(script) = install_script(pack.id, &packages, &user) else {
         return Err("That pack contains an invalid package name.".into());
     };
-    let user = rec.user();
     let ssh_port = rec.ssh_port;
     let pack_name = pack.name.to_string();
 
@@ -497,7 +564,7 @@ mod tests {
             for pkg in p.packages {
                 assert!(valid_package(pkg), "invalid package name {pkg}");
             }
-            assert!(install_script(p.id, &public_pack(p).packages).is_some());
+            assert!(install_script(p.id, &public_pack(p).packages, "anyos").is_some());
             assert!(uninstall_script(p.id, &public_pack(p).packages).is_some());
         }
         assert!(PACKS.iter().any(|p| p.id == "data-ai"));
@@ -506,9 +573,9 @@ mod tests {
 
     #[test]
     fn install_script_tracks_only_missing_packages_and_rejects_metacharacters() {
-        assert!(install_script("data-ai", &["git; rm -rf /".into()]).is_none());
-        assert!(install_script("bad id", &["git".into()]).is_none());
-        let script = install_script("data-ai", &["git".into(), "curl".into()]).unwrap();
+        assert!(install_script("data-ai", &["git; rm -rf /".into()], "anyos").is_none());
+        assert!(install_script("bad id", &["git".into()], "anyos").is_none());
+        let script = install_script("data-ai", &["git".into(), "curl".into()], "anyos").unwrap();
         assert!(script.contains("for p in git curl"));
         assert!(script.contains("apt-get install -y $MISSING"));
         assert!(script.contains("data-ai.list"));
@@ -551,6 +618,25 @@ mod tests {
             removal_plan(electronics, &installed(&["electronics"]), &owned_el),
             vec!["arduino", "kicad"]
         );
+    }
+
+    #[test]
+    fn container_and_rust_packs_exist_with_post_install_setup() {
+        for id in ["containers", "docker", "rust"] {
+            assert!(PACKS.iter().any(|p| p.id == id), "missing pack {id}");
+        }
+        let containers = PACKS.iter().find(|p| p.id == "containers").unwrap();
+        let script =
+            install_script(containers.id, &public_pack(containers).packages, "anyos").unwrap();
+        assert!(script.contains("usermod --add-subuids"));
+        let docker = PACKS.iter().find(|p| p.id == "docker").unwrap();
+        let script = install_script(docker.id, &public_pack(docker).packages, "anyos").unwrap();
+        assert!(script.contains("usermod -aG docker \"anyos\""));
+        assert!(script.contains("systemctl enable --now docker"));
+        // An invalid account name never reaches the shell.
+        assert!(!post_install_script("docker", "anyos; rm -rf /").contains("rm -rf"));
+        // The Docker pack must not collide with the preinstalled Podman base.
+        assert!(!docker.packages.contains(&"podman-docker"));
     }
 
     #[test]

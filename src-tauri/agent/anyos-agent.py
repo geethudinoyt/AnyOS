@@ -44,6 +44,19 @@ BIND = os.environ.get("ANYOS_AGENT_BIND", "10.0.2.15")
 VERSION = "2"
 MAX_BODY = 256 * 1024 * 1024
 TEMP_SUFFIXES = (".anyos-tmp", ".anyos-tmp.tmp")
+# Heavy churn folders stay inside Linux where they are fast; they are skipped
+# by the mirror in both directions so node_modules, git objects, build trees
+# and virtual environments never dominate the sync loop.
+IGNORED_DIRS = (
+    ".git",
+    "node_modules",
+    "target",
+    "__pycache__",
+    ".venv",
+    "venv",
+    ".cache",
+    ".pytest_cache",
+)
 
 os.makedirs(ROOT, exist_ok=True)
 
@@ -53,6 +66,9 @@ def safe_path(rel):
     rel = (rel or "").lstrip("/")
     if "\x00" in rel or "\\" in rel:
         raise ValueError("path is not valid across operating systems")
+    parts = [part for part in rel.replace(os.sep, "/").split("/") if part]
+    if any(part.lower() in IGNORED_DIRS for part in parts):
+        raise ValueError("path is inside an ignored folder")
     full = os.path.realpath(os.path.join(ROOT, rel))
     root = os.path.realpath(ROOT)
     if full != root and not full.startswith(root + os.sep):
@@ -64,7 +80,7 @@ def manifest():
     entries = []
     for base, dirs, files in os.walk(ROOT, followlinks=False):
         # Scratch/cache folders are managed by the guest tools, not the share.
-        dirs[:] = [d for d in dirs if d not in (".git", "node_modules", "target")]
+        dirs[:] = [d for d in dirs if d.lower() not in IGNORED_DIRS]
         for name in files:
             if name.endswith(TEMP_SUFFIXES):
                 continue

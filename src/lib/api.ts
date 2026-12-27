@@ -2,19 +2,26 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
   AgentHealth,
   AgentNotices,
+  BackupInfo,
   BootstrapStatus,
   CreateVmRequest,
   DoctorReport,
   Distro,
   DistroProfile,
+  GpuEvent,
+  GpuRunResult,
+  GpuScript,
+  GpuStatus,
   HostCapacity,
   QemuStatus,
   AppEntry,
   AppEvent,
   Pack,
   PackEvent,
+  RecommendedResources,
   ResetReport,
   RestorePoint,
+  RestorePointInfo,
   Settings,
   UpdateCheck,
   Vm,
@@ -33,6 +40,18 @@ export const api = {
   restorePoint: (id: string) => invoke<RestorePoint>("restore_point", { id }),
   saveRestorePoint: (id: string) => invoke<RestorePoint>("save_restore_point", { id }),
   goBack: (id: string) => invoke<RestorePoint>("go_back", { id }),
+  listRestorePoints: (id: string) => invoke<RestorePointInfo[]>("list_restore_points", { id }),
+  createRestorePoint: (id: string, label?: string) =>
+    invoke<RestorePointInfo[]>("create_restore_point", { id, label: label || null }),
+  restoreToPoint: (id: string, tag: string) =>
+    invoke<RestorePointInfo[]>("restore_to_point", { id, tag }),
+  deleteRestorePoint: (id: string, tag: string) =>
+    invoke<RestorePointInfo[]>("delete_restore_point", { id, tag }),
+  listBackups: () => invoke<BackupInfo[]>("list_vm_backups"),
+  createBackup: (id: string) => invoke<BackupInfo>("create_vm_backup", { id }),
+  restoreBackup: (backupId: string) => invoke<string>("restore_vm_backup", { backupId }),
+  deleteBackup: (backupId: string) => invoke<void>("delete_vm_backup", { backupId }),
+  backupsFolder: () => invoke<string>("backups_folder"),
   resetAll: (machines: boolean) => invoke<ResetReport>("reset_all", { machines }),
   listApps: () => invoke<AppEntry[]>("list_apps"),
   installApp: (id: string, appId: string, onEvent: Channel<AppEvent>) =>
@@ -44,6 +63,7 @@ export const api = {
   uninstallPack: (id: string, packId: string, onEvent: Channel<PackEvent>) =>
     invoke<void>("uninstall_pack", { id, packId, onEvent }),
   hostCapacity: () => invoke<HostCapacity>("host_capacity"),
+  recommendedResources: () => invoke<RecommendedResources>("recommended_resources"),
   catalog: () => invoke<Distro[]>("get_catalog"),
   listVms: () => invoke<Vm[]>("list_vms"),
   getVm: (id: string) => invoke<Vm>("get_vm", { id }),
@@ -63,8 +83,14 @@ export const api = {
   vmShareDir: (id: string) => invoke<string>("vm_share_dir", { id }),
   dataDir: () => invoke<string>("data_dir"),
   provisionDesktop: (id: string) => invoke<void>("provision_desktop", { id }),
+  updateVmResources: (id: string, memoryMb: number, cpus: number, diskGb: number) =>
+    invoke<Vm>("update_vm_resources", { id, memoryMb, cpus, diskGb }),
   syncShare: (id: string, direction: "pull" | "push") =>
     invoke<number>("sync_share", { id, direction }),
+  addPortForward: (id: string, guestPort: number, hostPort: number | undefined, protocol: string) =>
+    invoke<Vm>("add_port_forward", { id, guestPort, hostPort: hostPort ?? null, protocol }),
+  removePortForward: (id: string, hostPort: number, protocol: string) =>
+    invoke<Vm>("remove_port_forward", { id, hostPort, protocol }),
   suspendVm: (id: string) => invoke<void>("suspend_vm", { id }),
   resumeVm: (id: string) => invoke<void>("resume_vm", { id }),
   agentHealth: (id: string) => invoke<AgentHealth | null>("agent_health", { id }),
@@ -75,6 +101,14 @@ export const api = {
   glDetach: (id: string) => invoke<void>("gl_detach", { id }),
   glResize: (id: string, x: number, y: number, w: number, h: number) =>
     invoke<void>("gl_resize", { id, x, y, w, h }),
+  gpuStatus: () => invoke<GpuStatus>("gpu_status"),
+  gpuInstallRuntime: (onEvent: Channel<GpuEvent>) =>
+    invoke<void>("gpu_install_runtime", { onEvent }),
+  gpuTest: () => invoke<GpuRunResult>("gpu_test"),
+  gpuListScripts: () => invoke<GpuScript[]>("gpu_list_scripts"),
+  gpuRunScript: (vmId: string, rel: string) =>
+    invoke<GpuRunResult>("gpu_run_script", { vmId, rel }),
+  gpuAddExample: () => invoke<GpuScript[]>("gpu_add_example"),
   profiles: () => invoke<DistroProfile[]>("get_profiles"),
   addCustomDistro: (distro: Distro) =>
     invoke<Distro>("add_custom_distro", { distro }),

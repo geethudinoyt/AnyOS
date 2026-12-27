@@ -1,8 +1,10 @@
 mod agent;
 mod apps;
+mod backups;
 mod bootstrap;
 mod catalog;
 mod doctor;
+mod gpu;
 mod keys;
 mod packs;
 mod profiles;
@@ -103,6 +105,12 @@ pub fn run() {
             bootstrap::bootstrap_install_update,
             doctor::doctor_check,
             doctor::doctor_repair,
+            gpu::gpu_status,
+            gpu::gpu_install_runtime,
+            gpu::gpu_test,
+            gpu::gpu_list_scripts,
+            gpu::gpu_run_script,
+            gpu::gpu_add_example,
             apps::list_apps,
             apps::install_app,
             packs::list_packs,
@@ -112,8 +120,18 @@ pub fn run() {
             safety::restore_point,
             safety::save_restore_point,
             safety::go_back,
+            safety::list_restore_points,
+            safety::create_restore_point,
+            safety::restore_to_point,
+            safety::delete_restore_point,
+            backups::list_vm_backups,
+            backups::create_vm_backup,
+            backups::restore_vm_backup,
+            backups::delete_vm_backup,
+            backups::backups_folder,
             safety::reset_all,
             qemu::host_capacity,
+            qemu::recommended_resources,
             qemu::gl_attach,
             qemu::gl_detach,
             qemu::gl_resize,
@@ -126,6 +144,9 @@ pub fn run() {
             vm::delete_vm,
             vm::vm_status,
             vm::provision_desktop,
+            vm::update_vm_resources,
+            vm::add_port_forward,
+            vm::remove_port_forward,
             vm::sync_share,
             vm::suspend_vm,
             vm::resume_vm,

@@ -158,6 +158,23 @@ The app's **Check content** action (`bootstrap_check_updates`) fetches the manif
 all Linux machines to be shut down; the downloaded manifest is cached in
 `%LOCALAPPDATA%\AnyOS\content-manifest.json` and used by later launches.
 
+## v0.4.0 drawbacks round (features and release gates)
+
+The v0.4.0 release rebuilds Workbench with `podman podman-compose uidmap passt pkg-config` added
+(with a 2 GiB asset limit guard in `scripts/build-workbench.sh`). The Windows app adds resource
+tuning (RAM/vCPU/disk + host-aware defaults), guest swap, live/persistent port forwarding, multiple
+restore points, full standalone VM backups under `AnyOS/Backups`, host-side GPU/CUDA detection,
+managed CUDA runtime, GPU test and shared-folder script runner, three new Workbench Packs
+(Containers, Docker Engine & Compose, Rust), and expanded shared-folder ignore rules. See
+`docs/PLAN.md` section "Drawbacks round (v0.4.0)" for details and verification evidence.
+
+Release gates for this tag:
+- Workbench build succeeds with the new packages and stays below 2 GiB.
+- Release workflow publishes installers, engine, rebuilt Workbench, signatures, `latest.json` and
+  `bootstrap.json`; `/releases/latest/download/` resolves to 0.4.0.
+- After publishing, boot the new 0.4.0 Workbench image through the app and confirm Podman is
+  preinstalled and `podman run hello-world` works as the normal user.
+
 ## Published v0.3.1 release
 
 Tag `v0.3.1` was built and published by the Release workflow on 2026-12-27

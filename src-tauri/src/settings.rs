@@ -21,6 +21,11 @@ pub struct Settings {
     /// window is embedded rather than streamed.
     #[serde(default)]
     pub use_gl_presenter: bool,
+    /// Schema of the default-resource migration. Older installs carried the
+    /// 4 GB / 4 vCPU / 20 GB defaults; version 1 replaces untouched defaults
+    /// with values sized for the PC.
+    #[serde(default)]
+    pub defaults_version: u32,
 }
 
 fn default_fullscreen() -> bool {
@@ -29,15 +34,17 @@ fn default_fullscreen() -> bool {
 
 impl Default for Settings {
     fn default() -> Self {
+        let recommended = crate::qemu::recommended_resources();
         Self {
             guest_user: "anyos".into(),
             guest_password: String::new(),
-            default_memory_mb: 4096,
-            default_cpus: 4,
-            default_disk_gb: 20,
+            default_memory_mb: recommended.memory_mb,
+            default_cpus: recommended.cpus,
+            default_disk_gb: recommended.disk_gb,
             share_root: String::new(),
             fullscreen_on_open: true,
             use_gl_presenter: false,
+            defaults_version: 1,
         }
     }
 }
@@ -48,10 +55,28 @@ pub fn settings_path() -> PathBuf {
 
 impl Settings {
     pub fn load() -> Self {
-        std::fs::read_to_string(settings_path())
+        let Some(mut settings) = std::fs::read_to_string(settings_path())
             .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default()
+            .and_then(|s| serde_json::from_str::<Settings>(&s).ok())
+        else {
+            return Self::default();
+        };
+        if settings.defaults_version < 1 {
+            let recommended = crate::qemu::recommended_resources();
+            // Replace only the untouched legacy defaults; an explicitly chosen
+            // custom shape stays exactly as the person left it.
+            if settings.default_memory_mb == 4096
+                && settings.default_cpus == 4
+                && settings.default_disk_gb == 20
+            {
+                settings.default_memory_mb = recommended.memory_mb;
+                settings.default_cpus = recommended.cpus;
+                settings.default_disk_gb = recommended.disk_gb;
+            }
+            settings.defaults_version = 1;
+            let _ = settings.save();
+        }
+        settings
     }
 
     pub fn save(&self) -> anyhow::Result<()> {
@@ -138,6 +163,7 @@ pub fn save_settings(settings: Settings) -> Result<Settings, String> {
     clean.default_memory_mb = clean.default_memory_mb.clamp(1024, 65536);
     clean.default_cpus = clean.default_cpus.clamp(1, 32);
     clean.default_disk_gb = clean.default_disk_gb.clamp(8, 512);
+    clean.defaults_version = clean.defaults_version.max(1);
     clean.save().map_err(|e| e.to_string())?;
     Ok(clean)
 }

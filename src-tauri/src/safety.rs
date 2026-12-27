@@ -12,6 +12,178 @@ use tauri::State;
 
 pub const TAG: &str = "anyos-restore";
 
+/// One internal qcow2 snapshot shown in the machine's backup panel.
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct RestorePointInfo {
+    pub tag: String,
+    pub label: String,
+    pub when: Option<String>,
+}
+
+fn valid_snapshot_tag(tag: &str) -> bool {
+    (tag == TAG || tag.starts_with("anyos-"))
+        && tag.len() <= 120
+        && tag
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// Pull AnyOS snapshot tags out of either `qemu-img snapshot -l` or QEMU's
+/// monitor `info snapshots` output. Both print the tag as a whitespace column.
+fn parse_anyos_tags(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for line in text.lines() {
+        for token in line.split_whitespace() {
+            let token =
+                token.trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_');
+            if valid_snapshot_tag(token) && !out.iter().any(|t| t == token) {
+                out.push(token.to_string());
+            }
+        }
+    }
+    out
+}
+
+fn info_for_tag(tag: &str) -> RestorePointInfo {
+    if tag == TAG {
+        return RestorePointInfo {
+            tag: tag.into(),
+            label: "Restore point".into(),
+            when: None,
+        };
+    }
+    let rest = tag.strip_prefix("anyos-").unwrap_or(tag);
+    // "YYYYMMDD-HHMMSS" followed by an optional "-label".
+    let (stamp, slug) = if rest.len() >= 15 {
+        (&rest[..15], rest[15..].trim_start_matches('-'))
+    } else {
+        (rest, "")
+    };
+    let when = chrono::NaiveDateTime::parse_from_str(stamp, "%Y%m%d-%H%M%S")
+        .ok()
+        .map(|dt| dt.format("%Y-%m-%d %H:%M:%S UTC").to_string());
+    let label = if slug.is_empty() {
+        "Restore point".to_string()
+    } else {
+        slug.replace('-', " ")
+    };
+    RestorePointInfo {
+        tag: tag.into(),
+        label,
+        when,
+    }
+}
+
+fn slugify_label(label: Option<&str>) -> String {
+    let mut out = String::new();
+    let mut last_dash = false;
+    for c in label.unwrap_or("").trim().to_lowercase().chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c);
+            last_dash = false;
+        } else if !last_dash && !out.is_empty() {
+            out.push('-');
+            last_dash = true;
+        }
+        if out.len() >= 24 {
+            break;
+        }
+    }
+    out.trim_matches('-').to_string()
+}
+
+fn snapshot_tags(rec: &store::VmRecord) -> Result<Vec<String>, String> {
+    let disk = store::vm_dir(&rec.id).join("disk.qcow2");
+    let text = if vm::record_alive(rec) {
+        vm::hmp_read(rec.monitor_port, "info snapshots")
+    } else {
+        img(&disk, &["snapshot", "-l"])?
+    };
+    let mut tags = parse_anyos_tags(&text);
+    tags.sort_by(|a, b| b.cmp(a));
+    Ok(tags)
+}
+
+pub fn list_restore_points_for(rec: &store::VmRecord) -> Result<Vec<RestorePointInfo>, String> {
+    Ok(snapshot_tags(rec)?
+        .iter()
+        .map(|t| info_for_tag(t))
+        .collect())
+}
+
+#[tauri::command]
+pub fn list_restore_points(id: String) -> Result<Vec<RestorePointInfo>, String> {
+    let rec = store::load(&id).map_err(|e| e.to_string())?;
+    list_restore_points_for(&rec)
+}
+
+#[tauri::command]
+pub fn create_restore_point(
+    id: String,
+    label: Option<String>,
+) -> Result<Vec<RestorePointInfo>, String> {
+    let rec = store::load(&id).map_err(|e| e.to_string())?;
+    if vm::record_alive(&rec) {
+        return Err(
+            "Power the machine off first ? restore points are taken while it is stopped.".into(),
+        );
+    }
+    let disk = store::vm_dir(&id).join("disk.qcow2");
+    let existing = snapshot_tags(&rec)?;
+    let now = chrono::Utc::now();
+    let slug = slugify_label(label.as_deref());
+    let base = if slug.is_empty() {
+        format!("anyos-{}", now.format("%Y%m%d-%H%M%S"))
+    } else {
+        format!("anyos-{}-{}", now.format("%Y%m%d-%H%M%S"), slug)
+    };
+    let mut tag = base.clone();
+    let mut n = 2;
+    while existing.contains(&tag) {
+        tag = format!("{base}-{n}");
+        n += 1;
+    }
+    img(&disk, &["snapshot", "-c", &tag])?;
+    list_restore_points_for(&rec)
+}
+
+#[tauri::command]
+pub fn restore_to_point(id: String, tag: String) -> Result<Vec<RestorePointInfo>, String> {
+    let rec = store::load(&id).map_err(|e| e.to_string())?;
+    if vm::record_alive(&rec) {
+        return Err(
+            "Power the machine off first ? going back rewrites its disk, so it has to be stopped."
+                .into(),
+        );
+    }
+    if !valid_snapshot_tag(&tag) {
+        return Err("Unknown restore point.".into());
+    }
+    let disk = store::vm_dir(&id).join("disk.qcow2");
+    if !snapshot_tags(&rec)?.contains(&tag) {
+        return Err("That restore point no longer exists on this machine.".into());
+    }
+    img(&disk, &["snapshot", "-a", &tag])?;
+    list_restore_points_for(&rec)
+}
+
+#[tauri::command]
+pub fn delete_restore_point(id: String, tag: String) -> Result<Vec<RestorePointInfo>, String> {
+    let rec = store::load(&id).map_err(|e| e.to_string())?;
+    if vm::record_alive(&rec) {
+        return Err("Power the machine off first to delete its restore points.".into());
+    }
+    if !valid_snapshot_tag(&tag) {
+        return Err("Unknown restore point.".into());
+    }
+    let disk = store::vm_dir(&id).join("disk.qcow2");
+    if !snapshot_tags(&rec)?.contains(&tag) {
+        return Err("That restore point no longer exists on this machine.".into());
+    }
+    img(&disk, &["snapshot", "-d", &tag])?;
+    list_restore_points_for(&rec)
+}
+
 fn img(disk: &std::path::Path, args: &[&str]) -> Result<String, String> {
     let qemu_img = qemu::find_qemu_img()
         .ok_or("The AnyOS engine is not ready. Restart AnyOS so automatic setup can repair it.")?;
@@ -157,4 +329,34 @@ pub async fn reset_all(
         custom_distros: custom,
         images,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn snapshot_listing_finds_only_anyos_tags() {
+        let listing = "Snapshot list:\nID        TAG                 VM SIZE                DATE       VM CLOCK     ICOUNT\n1         anyos-20261228-031500-before-pack 0 B 2026-12-28 03:15:00 00:00:00.000 0\n2         other-tool-snap 0 B 2026-12-28 03:15:00 00:00:00.000 0\n";
+        let tags = parse_anyos_tags(listing);
+        assert_eq!(tags, vec!["anyos-20261228-031500-before-pack"]);
+        let info = info_for_tag(&tags[0]);
+        assert_eq!(info.when.as_deref(), Some("2026-12-28 03:15:00 UTC"));
+        assert_eq!(info.label, "before pack");
+        assert_eq!(info_for_tag(TAG).label, "Restore point");
+    }
+
+    #[test]
+    fn restore_point_labels_are_sanitized_and_bounded() {
+        assert_eq!(
+            slugify_label(Some("Before trying Blender!!")),
+            "before-trying-blender"
+        );
+        assert_eq!(slugify_label(Some("   ")), "");
+        assert_eq!(slugify_label(Some("../../etc/passwd")), "etc-passwd");
+        assert!(slugify_label(Some(&"a".repeat(100))).len() <= 24);
+        assert!(valid_snapshot_tag("anyos-20261228-031500"));
+        assert!(!valid_snapshot_tag("anyos-../../x"));
+        assert!(!valid_snapshot_tag("random"));
+    }
 }

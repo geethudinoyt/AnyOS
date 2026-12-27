@@ -311,6 +311,43 @@ export function Learn() {
         ))}
       </div>
 
+      <div className="section-label">
+        <Cpu size={13} /> Good to know in AnyOS (and what the VM cannot do)
+      </div>
+      <div className="glossary">
+        {[
+          {
+            t: "Containers",
+            w: "New Workbench images ship Podman + podman-compose for rootless containers. Packs add Docker Engine & Compose or Rust. Containers do not need KVM; running KVM/QEMU nested inside the VM is not supported by Windows WHPX.",
+          },
+          {
+            t: "Ports",
+            w: "Servers inside Linux are private by default. Use the Ports button on a machine card in Library to forward a Linux port to http://127.0.0.1:<port> on Windows. Rules work live while running and are saved for the next start; they bind loopback only.",
+          },
+          {
+            t: "Backups",
+            w: "The Backups button on a machine card creates named restore points (fast, inside the disk) or full standalone backups under AnyOS\Backups. Full backups survive deleting the machine and can be restored as a new machine.",
+          },
+          {
+            t: "GPU & CUDA",
+            w: "The Linux VM cannot take the NVIDIA GPU on Windows. The GPU & CUDA page runs CUDA on the Windows GPU in a managed Python environment and runs .py scripts from ~/AnyOS. For CUDA inside Linux, use WSL2 (needs Windows features and a restart).",
+          },
+          {
+            t: "Resources & swap",
+            w: "Use the sliders (Tune) button on a machine card to change RAM, vCPU and grow the disk. Workbench adds a 2 GB swap file automatically so bursts of work are less likely to hit out-of-memory.",
+          },
+          {
+            t: "Shared folder",
+            w: "~/AnyOS is a live two-way mirror, not a filesystem mount. Heavy folders such as .git, node_modules, target, .venv and __pycache__ stay in Linux and are not synced; keep big projects in ~/projects and copy deliverables to ~/AnyOS.",
+          },
+        ].map((item) => (
+          <div className="glossary-item" key={item.t}>
+            <div className="t">{item.t}</div>
+            <div className="w">{item.w}</div>
+          </div>
+        ))}
+      </div>
+
       {profiles.length > 0 && (
         <>
           <div className="section-label">

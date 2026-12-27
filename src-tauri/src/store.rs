@@ -105,6 +105,20 @@ pub fn ensure_dirs() -> std::io::Result<()> {
     Ok(())
 }
 
+/// A TCP port on the Windows host forwarded to a port inside the machine.
+/// Rules are stored per machine and bound to 127.0.0.1 only.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct PortForward {
+    pub guest_port: u16,
+    pub host_port: u16,
+    #[serde(default = "default_tcp")]
+    pub protocol: String,
+}
+
+fn default_tcp() -> String {
+    "tcp".to_string()
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct VmRecord {
     pub id: String,
@@ -159,6 +173,16 @@ pub struct VmRecord {
     /// Console password for the account created inside the machine.
     #[serde(default)]
     pub guest_password: String,
+    /// User-chosen TCP port forwards, applied on start and live via the monitor.
+    #[serde(default)]
+    pub port_forwards: Vec<PortForward>,
+    /// The default Workbench machine has been tuned once for this PC's CPUs/RAM.
+    #[serde(default)]
+    pub auto_tuned: bool,
+    /// The virtual disk was enlarged while stopped; the guest should grow its
+    /// partition and filesystem on the next start.
+    #[serde(default)]
+    pub disk_grow_pending: bool,
 }
 
 impl VmRecord {

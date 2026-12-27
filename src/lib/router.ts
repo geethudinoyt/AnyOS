@@ -12,6 +12,7 @@ export type Route =
   | { name: "learn" }
   | { name: "apps" }
   | { name: "packs" }
+  | { name: "gpu" }
   | { name: "settings" };
 
 export function parseRoute(hash: string): Route {
@@ -29,6 +30,8 @@ export function parseRoute(hash: string): Route {
       return { name: "apps" };
     case "packs":
       return { name: "packs" };
+    case "gpu":
+      return { name: "gpu" };
     case "settings":
       return { name: "settings" };
     default:
@@ -50,6 +53,8 @@ export function routeHref(route: Route): string {
       return "#/apps";
     case "packs":
       return "#/packs";
+    case "gpu":
+      return "#/gpu";
     case "settings":
       return "#/settings";
   }

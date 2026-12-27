@@ -2,14 +2,29 @@ Welcome to AnyOS Workbench
 ==========================
 This is a complete Linux desktop. Nothing here can break Windows.
 
-Open the menu (bottom-left) to find:
+Open the applications menu (top-left) to find:
   - Firefox ESR for the web, Thunderbird for mail
   - LibreOffice for documents, spreadsheets and slides
   - GIMP, Inkscape and Krita for pictures and design
   - Terminal for real Linux power
 
-Developer tools already installed: git, Python 3, Node.js, Go, GCC/G++, GDB, CMake.
+Developer tools already installed: git, Python 3, Node.js, Go, GCC/G++, GDB,
+CMake, pkg-config, Podman and podman-compose. Rust/Cargo, Docker Engine and
+other toolkits are one click away in AnyOS Packs.
+
 Files saved in ~/AnyOS appear in your Windows AnyOS folder automatically.
+Heavy folders such as .git, node_modules, target, .venv and __pycache__ stay
+inside Linux and are not mirrored, so put big projects in ~/projects and copy
+deliverables to ~/AnyOS.
+
+Reach a web server running in Linux from Windows: open AnyOS, click the
+Ports (network) button on this machine's card, forward the port, then visit
+http://127.0.0.1:<port> in a Windows browser.
+Make restore points or a full backup: click the Backups button on the
+machine card in AnyOS.
+Tune memory, processors and disk: click the sliders button on the card.
+GPU/CUDA work runs on the Windows GPU from the AnyOS "GPU & CUDA" page.
+
 Software updates: open Terminal and run: sudo apt update && sudo apt upgrade
 
 AnyOS guide

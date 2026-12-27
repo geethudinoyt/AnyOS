@@ -350,3 +350,105 @@ DirectSound, `ensure_audio` installed PulseAudio in the background, `/proc/asoun
   image, the default sink was unmuted at 75% from the login helper, and `speaker-test -D pulse`
   completed. Also verified the 0.3.0 image repair path: with the audio-hardware build, the
   background `ensure_audio` helper installed PulseAudio on first boot and unmuted the sink.
+
+## Drawbacks round (v0.4.0)
+
+Goal: remove or work around the practical limits of the 0.3.x Workbench VM ? resource
+ceilings, containers, GPU/CUDA, localhost services, shared-folder churn, backups and missing
+dev tools ? and verify each in the real app.
+
+### What changed
+
+- **Resource tuning + swap + disk growth.** `VmRecord` gained `port_forwards`, `auto_tuned` and
+  `disk_grow_pending`. New command `update_vm_resources` validates RAM/vCPU against the host
+  (`host_capacity`) and grows a stopped machine's qcow2 with `qemu-img resize`; a Tune modal on
+  each Library card edits RAM/vCPU/disk. `Settings` gained `defaults_version` and migrates the
+  untouched legacy 4096 MB / 4 vCPU / 20 GB defaults once to `qemu::recommended_resources()`
+  (host-aware: 8 GB / 8 vCPU / 64 GB on this 32 GB / 32-thread PC; bounded 2?8 GB and 2?8 vCPU).
+  The default Workbench record auto-tunes once on its next start if it was created with the old
+  4 GB/4 vCPU shape (never shrinks, custom machines untouched). A guest helper creates a 2 GB
+  `/swapfile` on apt desktops when no swap exists; another grows the root partition/filesystem
+  after a disk enlargement (`growpart` + `resize2fs` with a PATH including `/usr/sbin:/sbin`).
+- **Containers + Rust.** `scripts/build-workbench.sh` now installs
+  `podman podman-compose uidmap passt pkg-config` in new Workbench images, and `user_data` adds a
+  subordinate UID/GID range for new accounts. New confirm-first Workbench Packs:
+  `containers` (Podman + podman-compose + uidmap + passt), `docker` (docker.io + docker-cli +
+  docker-compose, post-install adds the user to `docker` and enables the service) and `rust`
+  (rustc + cargo + pkg-config). `packs.rs` gained a validated `post_install_script` hook and the
+  `server` pack now includes `uidmap`/`passt` for rootless Podman.
+- **Port forwarding.** Saved per-machine rules are added to the QEMU `-netdev user` hostfwd
+  string on start (filtering unavailable/reserved ports so QEMU still boots) and applied/removed
+  live via the HMP monitor (`hostfwd_add n0 tcp:127.0.0.1:H-:G`, `hostfwd_remove ...`, verified
+  with `info usernet`). A Ports modal on each Library card adds/removes TCP/UDP rules, offers
+  common port presets and opens `http://127.0.0.1:<port>`; validation rejects internal AnyOS
+  ports, ports reserved by other machines, duplicates, unavailable host ports and bad input.
+- **Restore points + full backups.** `safety.rs` now supports named internal qcow2 snapshots
+  (`anyos-<UTC timestamp>[-slug]`; legacy `anyos-restore` still recognized) with list/create/
+  restore/delete while stopped. New `backups.rs` writes standalone compressed (`zstd` qcow2)
+  backups + seed + metadata to `<share_root>/Backups/<machine>-<timestamp>/`, validates ids and
+  metadata, and restores as a new machine with copied disk/seed, fresh ports/token, preserved
+  resources/settings and `auto_tuned` set so a restore is not silently resized. `BackupsModal`
+  covers per-machine restore points/full backups and a global Backups list for deleted machines.
+- **GPU & CUDA.** New `gpu.rs` + `Gpu.tsx` + sidebar route. `nvidia-smi` provides name, free/
+  total VRAM, driver and CUDA driver version. CUDA cannot be passed into QEMU on Windows, so the
+  page manages a host-side Python environment inside `data/cuda`: downloads pinned `uv 0.14.0`
+  (SHA-256 checked), creates a Python 3.12 venv, installs `cupy-cuda12x` plus the minimal CUDA
+  runtime/CCCL/NVRTC packages (~300 MB download, 601 MB on disk), writes a runtime marker and
+  cleans its cache. `gpu_test` runs a CuPy vector computation and checks the exact result;
+  `gpu_list_scripts` scans machine shared folders for `.py` files, validates paths and runs them
+  on the GPU; `gpu_add_example` writes `cuda_demo.py` into the first machine's share. The page
+  explains the VM passthrough limit and the WSL2 route for Linux+CUDA.
+- **Sync hardening + docs.** Ignored churn folders are now identical in
+  `agent/anyos-agent.py`, `agent.rs` manifest/validation: `.git`, `node_modules`, `target`,
+  `__pycache__`, `.venv`, `venv`, `.cache`, `.pytest_cache` (verified both directions; regular
+  files still sync). Settings, Start Here, README and release docs explain the mirror-vs-mount
+  limit. Native 9p/virtiofs is unavailable in the bundled Windows QEMU (`-virtfs` disabled).
+
+### Verified in the real debug app (WHPX, published 0.3.1 base unless noted)
+
+- Legacy data migration: `settings.json` rewritten 4096/4/20 ? 8192/8/64 with `defaults_version=1`;
+  a legacy Workbench record (4096/4) auto-tuned to 8192/8 on start (`NPROC=8`, 7.8 GiB RAM,
+  `/swapfile 2G`).
+- Tune modal: 10 GB / 6 vCPU / 80 GB saved; `qemu-img` virtual size 80 GiB; next boot guest
+  reported `NPROC=6`, 9.7 GiB RAM, `/dev/vda1` 79G, `disk_grow_pending` cleared.
+- Containers pack via Packs UI: installed in 86 s; rootless `podman run hello-world` OK,
+  `podman-compose -f compose.yaml up` OK (`Hello from Docker!`, rc 0). Docker pack: installed in
+  40 s; `docker --version` 26.1.5, `docker compose version` 2.26.1-4, daemon active, new SSH
+  session groups include `docker`, `docker run hello-world` OK as `anyos`.
+- Rust pack: installed in 44 s; `rustc 1.85.1`, `cargo 1.85.1`, `pkg-config 1.8.1`; compiled and
+  ran `/tmp/rusttest/hello` ? `rust-compile-ok`.
+- Ports modal: added 8080 while VM running ? host `curl http://127.0.0.1:8080/` returned guest
+  HTTP server output; stopped/restarted VM with rule saved ? same curl worked after guest server
+  start; removed rule ? port closed and `port_forwards` empty; reserved host port 55452 showed
+  the backend error in the modal.
+- Restore points: created `before-change` and `after-change` via UI; snapshot list showed both;
+  restored `before-change` and deleted `after-change`; next boot had `rp-test.txt` absent and
+  earlier `/home/anyos/backup-probe.txt` present.
+- Full backup: `Back up this machine now` produced `AnyOS/Backups/my-linux-pc-20261227-220943`
+  (`disk.qcow2` 2.4 GB, `seed.img`, `backup.json`) in 67 s. Deleted original VM via UI, backup
+  remained, restored as `My Linux PC (restored)` (3 s); booted restored VM and confirmed
+  `/home/anyos/backup-probe.txt`, `~/AnyOS/share-probe.txt`, 6 vCPU, 9.7 GiB RAM, 79G root and
+  active swap.
+- GPU page: detected `NVIDIA GeForce RTX 4060 Laptop GPU`, 8 GB (5.9 free), driver 621.47, CUDA
+  13.5. Confirm-first install filled the log (uv download verified, uvenv, CuPy packages) and
+  finished at 601 MB; CUDA test passed with `ok: true`, device RTX 4060, memory 8187 MB, CuPy
+  14.3.0, result = expected = `3.333328333335e+17`, relative error 0.0. `cuda_demo.py` created in
+  the shared folder synced into guest `~/AnyOS`, and the UI Run produced GPU output (sum of
+  squares `333332824159420416`) with Passed.
+- Sync ignore: guest `.venv`, `node_modules`, `__pycache__`, `proj/target`, `.git` files never
+  reached host; host-only `node_modules`/`.venv` files never reached guest; normal
+  `proj/src/visible.txt` and `hostdir/from-host.txt` mirrored both ways.
+- Static checks during the round: `cargo test` 49 passed, `clippy --all-targets -- -D warnings`
+  clean, frontend `npm run build` clean, Python compile clean.
+
+### Remaining platform limits (honest)
+
+- GPU passthrough into the QEMU Linux guest is not available on consumer Windows; CUDA is provided
+  on the Windows host and the WSL2 route is documented (this host currently has Windows Hypervisor
+  Platform working for WHPX but Virtual Machine Platform disabled, so WSL2 needs Windows features
+  + restart before use).
+- Nested KVM/QEMU inside the WHPX guest is not supported; containers are the supported workflow.
+- Shared folder remains a polling two-way mirror (no virtfs/9p/virtiofs in the bundled Windows
+  QEMU build); churn folders are skipped by policy in both directions.
+- Workbench new-image verification (Podman/podman-compose/pkg-config preinstalled) happens in the
+  v0.4.0 Release workflow; local E2E used the published 0.3.1 base plus newly added Packs.

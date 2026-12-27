@@ -73,6 +73,81 @@ fi
 echo ANYOS_AUDIO_READY
 "#;
 
+/// Runs inside an apt-based desktop guest after boot. Adds a swap file once so
+/// a memory spike (compiling, a browser with many tabs) does not get killed by
+/// the OOM killer, which is what happened on the old 3.8 GiB swap-less VM.
+const SWAP_SETUP_SCRIPT: &str = r#"set -e
+PATH="$PATH:/usr/sbin:/sbin"
+if swapon --show --noheadings 2>/dev/null | grep -q .; then
+  echo ANYOS_SWAP_OK
+  exit 0
+fi
+sudo -n rm -f /swapfile 2>/dev/null || true
+avail_kb=$(df -Pk / | awk 'NR==2 {print $4}')
+size_gb=2
+if [ "${avail_kb:-0}" -lt 6291456 ]; then size_gb=1; fi
+if ! sudo -n fallocate -l "${size_gb}G" /swapfile 2>/dev/null; then
+  sudo -n dd if=/dev/zero of=/swapfile bs=1M count=$((size_gb * 1024)) status=none
+fi
+sudo -n chmod 600 /swapfile
+sudo -n mkswap /swapfile >/dev/null
+sudo -n swapon /swapfile
+grep -q '^/swapfile ' /etc/fstab 2>/dev/null || echo '/swapfile none swap sw 0 0' | sudo -n tee -a /etc/fstab >/dev/null
+echo ANYOS_SWAP_OK
+"#;
+
+/// Runs after a stopped machine's disk was enlarged with qemu-img resize.
+/// Grows the root partition/filesystem so the extra virtual disk is usable.
+const DISK_GROW_SCRIPT: &str = r#"set -e
+PATH="$PATH:/usr/sbin:/sbin"
+src=$(findmnt -n -o SOURCE / 2>/dev/null || true)
+if command -v growpart >/dev/null 2>&1 && echo "$src" | grep -qE '^/dev/(vd|sd)[a-z]+[0-9]+$'; then
+  disk=$(echo "$src" | sed -E 's/[0-9]+$//')
+  part=$(echo "$src" | grep -oE '[0-9]+$')
+  sudo -n growpart "$disk" "$part" >/dev/null 2>&1 || true
+fi
+if command -v resize2fs >/dev/null 2>&1; then
+  sudo -n resize2fs "$src" >/dev/null 2>&1 || true
+elif command -v xfs_growfs >/dev/null 2>&1; then
+  sudo -n xfs_growfs / >/dev/null 2>&1 || true
+fi
+if command -v pvresize >/dev/null 2>&1 && command -v lvextend >/dev/null 2>&1 && echo "$src" | grep -q '/dev/mapper/'; then
+  for pv in $(sudo -n pvs --noheadings -o pv_name 2>/dev/null); do sudo -n pvresize "$pv" >/dev/null 2>&1 || true; done
+  sudo -n lvextend -r -l +100%FREE "$src" >/dev/null 2>&1 || true
+fi
+df -h / | tail -1
+echo ANYOS_DISK_OK
+"#;
+
+fn wants_apt_helpers(rec: &store::VmRecord) -> bool {
+    let hay = format!("{} {}", rec.distro_id, rec.distro_name).to_lowercase();
+    [
+        "workbench",
+        "ubuntu",
+        "debian",
+        "mint",
+        "kali",
+        "pop",
+        "zorin",
+    ]
+    .iter()
+    .any(|name| hay.contains(name))
+}
+
+/// Grow the default Workbench machine's RAM and vCPU once, the first time it
+/// starts after upgrading from the old 4 GB / 4 vCPU defaults. Never shrinks
+/// and never touches custom machines.
+fn auto_tune_workbench_record(rec: &mut store::VmRecord) -> bool {
+    if rec.source_kind != "workbench" || rec.auto_tuned {
+        return false;
+    }
+    let recommended = qemu::recommended_resources();
+    rec.memory_mb = rec.memory_mb.max(recommended.memory_mb);
+    rec.cpus = rec.cpus.max(recommended.cpus);
+    rec.auto_tuned = true;
+    true
+}
+
 #[derive(Serialize, Clone)]
 pub struct VmView {
     #[serde(flatten)]
@@ -519,6 +594,12 @@ runcmd:
     # On Workbench (Xfce/LightDM) make sure autologin starts after cloud-init
     # has finished creating the account. Harmless on GNOME images.
     if systemctl is-enabled lightdm >/dev/null 2>&1; then systemctl restart lightdm >/dev/null 2>&1 || true; fi
+  - |
+    # Rootless Podman needs a subordinate UID/GID range for the account. New
+    # Workbench images ship Podman and uidmap; give the account its range.
+    if command -v podman >/dev/null 2>&1; then
+      usermod --add-subuids 100000-165535 --add-subgids 100000-165535 __USER__ >/dev/null 2>&1 || true
+    fi
 "#,
     );
     // JSON string quoting is valid YAML double-quoted scalar syntax, so a
@@ -546,6 +627,43 @@ mod tests {
     use super::*;
 
     #[test]
+    fn netdev_includes_internal_and_user_port_forwards() {
+        let rec: store::VmRecord = serde_json::from_str(
+            r#"{
+              "id":"test","name":"PC","distro_id":"anyos-workbench",
+              "distro_name":"AnyOS Workbench","memory_mb":4096,"cpus":4,
+              "disk_gb":40,"created_at":"2026-01-01T00:00:00Z",
+              "source_kind":"workbench","iso_path":null,"cloud_image":null,
+              "seed_path":null,"vnc_display":50,"ssh_port":2222,"agent_port":7788,
+              "monitor_port":4444
+            }"#,
+        )
+        .unwrap();
+        let forwards = vec![
+            store::PortForward {
+                guest_port: 8080,
+                host_port: 18080,
+                protocol: "tcp".into(),
+            },
+            store::PortForward {
+                guest_port: 5353,
+                host_port: 15353,
+                protocol: "udp".into(),
+            },
+        ];
+        let netdev = netdev_option(&rec, &forwards);
+        assert_eq!(
+            netdev,
+            "user,id=n0,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=tcp:127.0.0.1:7788-:7788,hostfwd=tcp:127.0.0.1:18080-:8080,hostfwd=udp:127.0.0.1:15353-:5353"
+        );
+        let reply = "\r\nTCP[HOST_FORWARD] 1470       127.0.0.1 18080       10.0.2.15  8080     0     0\r\n";
+        assert!(usernet_has(reply, "tcp", 18080, 8080));
+        assert!(!usernet_has(reply, "udp", 18080, 8080));
+        assert!(!usernet_has(reply, "tcp", 18081, 8080));
+        assert!(!usernet_has(reply, "tcp", 18080, 8081));
+    }
+
+    #[test]
     fn audio_uses_hda_and_the_desktop_helper_unmutes_both_layers() {
         assert!(QEMU_AUDIO_ARGS.contains(&"dsound,id=snd0"));
         assert!(QEMU_AUDIO_ARGS.contains(&"intel-hda"));
@@ -564,6 +682,36 @@ mod tests {
                 "audio helper missing {needle}"
             );
         }
+    }
+
+    #[test]
+    fn swap_and_disk_growth_helpers_are_present() {
+        for needle in ["swapon", "/swapfile", "ANYOS_SWAP_OK"] {
+            assert!(SWAP_SETUP_SCRIPT.contains(needle));
+        }
+        for needle in ["growpart", "resize2fs", "ANYOS_DISK_OK"] {
+            assert!(DISK_GROW_SCRIPT.contains(needle));
+        }
+    }
+
+    #[test]
+    fn workbench_auto_tune_only_grows_and_only_once() {
+        let mut rec: store::VmRecord = serde_json::from_str(
+            r#"{
+              "id":"test","name":"My Linux PC","distro_id":"anyos-workbench",
+              "distro_name":"AnyOS Workbench","memory_mb":1024,"cpus":1,
+              "disk_gb":40,"created_at":"2026-01-01T00:00:00Z",
+              "source_kind":"workbench","iso_path":null,"cloud_image":null,
+              "seed_path":null,"vnc_display":50,"ssh_port":0
+            }"#,
+        )
+        .unwrap();
+        assert!(auto_tune_workbench_record(&mut rec));
+        let rec_res = qemu::recommended_resources();
+        assert_eq!(rec.memory_mb, rec_res.memory_mb);
+        assert_eq!(rec.cpus, rec_res.cpus);
+        assert!(rec.auto_tuned);
+        assert!(!auto_tune_workbench_record(&mut rec));
     }
 
     #[test]
@@ -848,6 +996,9 @@ pub fn create_vm_inner(mut req: CreateVmRequest) -> Result<store::VmRecord, Stri
         agent_port: qemu::free_port(),
         agent_token: uuid::Uuid::new_v4().simple().to_string(),
         guest_password,
+        port_forwards: Vec::new(),
+        auto_tuned: false,
+        disk_grow_pending: false,
     };
     store::save(&rec).map_err(|e| e.to_string())?;
     Ok(rec)
@@ -878,8 +1029,8 @@ pub fn ensure_workbench_vm() -> Result<String, String> {
         name: "My Linux PC".into(),
         distro_id: "anyos-workbench".into(),
         distro_name: "AnyOS Workbench".into(),
-        memory_mb: settings.default_memory_mb.clamp(4096, 16_384),
-        cpus: settings.default_cpus.clamp(2, 16),
+        memory_mb: settings.default_memory_mb.clamp(2048, 65_536),
+        cpus: settings.default_cpus.clamp(2, 64),
         disk_gb: settings.default_disk_gb.max(WORKBENCH_MIN_DISK_GB),
         source_kind: "workbench".into(),
         iso_path: None,
@@ -952,6 +1103,75 @@ fn escape_drive_path(path: &str) -> String {
     path.replace(',', ",,")
 }
 
+/// Can a host forward bind this loopback port for the given protocol?
+fn forward_port_available(port: u16, protocol: &str) -> bool {
+    if port == 0 {
+        return false;
+    }
+    if protocol.eq_ignore_ascii_case("udp") {
+        std::net::UdpSocket::bind(("127.0.0.1", port)).is_ok()
+    } else {
+        TcpListener::bind(("127.0.0.1", port)).is_ok()
+    }
+}
+
+/// QEMU user-netdev string with the internal SSH/agent forwards and user
+/// rules appended. Every forward binds to loopback on Windows only.
+fn netdev_option(rec: &store::VmRecord, forwards: &[store::PortForward]) -> String {
+    let mut out = format!(
+        "user,id=n0,hostfwd=tcp:127.0.0.1:{}-:22,hostfwd=tcp:127.0.0.1:{}-:7788",
+        rec.ssh_port, rec.agent_port
+    );
+    for rule in forwards {
+        if rule.guest_port == 0 || rule.host_port == 0 {
+            continue;
+        }
+        let proto = if rule.protocol.eq_ignore_ascii_case("udp") {
+            "udp"
+        } else {
+            "tcp"
+        };
+        out.push_str(&format!(
+            ",hostfwd={proto}:127.0.0.1:{}-:{}",
+            rule.host_port, rule.guest_port
+        ));
+    }
+    out
+}
+
+/// Read QEMU's `info usernet` output and confirm a forwarding rule exists.
+fn usernet_has(reply: &str, protocol: &str, host_port: u16, guest_port: u16) -> bool {
+    let proto = protocol.to_uppercase();
+    let hp = host_port.to_string();
+    let gp = guest_port.to_string();
+    reply.lines().any(|line| {
+        if !line.contains("HOST_FORWARD") || !line.to_uppercase().contains(&proto) {
+            return false;
+        }
+        let tokens: Vec<&str> = line.split_whitespace().collect();
+        tokens.windows(4).any(|w| {
+            w[0] == "127.0.0.1" && w[1] == hp.as_str() && w[2] == "10.0.2.15" && w[3] == gp.as_str()
+        })
+    })
+}
+
+/// Internal host ports another AnyOS machine already owns (so a stopped
+/// machine's saved port is not handed to a different VM before it starts).
+fn host_port_owned_by_other_machine(exclude_id: &str, port: u16) -> bool {
+    store::list().into_iter().any(|r| {
+        if r.id == exclude_id {
+            return false;
+        }
+        let internal = [
+            r.ssh_port,
+            r.agent_port,
+            r.monitor_port,
+            r.vnc_display.saturating_add(5900),
+        ];
+        internal.contains(&port) || r.port_forwards.iter().any(|f| f.host_port == port)
+    })
+}
+
 fn last_lines(text: &str, count: usize) -> String {
     let lines: Vec<&str> = text
         .lines()
@@ -1002,6 +1222,14 @@ pub fn start_vm(
         rec.suspended = false;
         rec.pid = 0;
         rec.pid_start = 0;
+        let _ = store::save(&rec);
+    }
+
+    // The first start after upgrading from the old fixed 4 GB / 4 vCPU setup
+    // gives the default Workbench machine the host-aware shape chosen for this
+    // PC. A machine that is still running keeps its current shape until it is
+    // stopped and started again.
+    if !record_alive(&rec) && !child_running(&state, &id) && auto_tune_workbench_record(&mut rec) {
         let _ = store::save(&rec);
     }
 
@@ -1104,6 +1332,37 @@ pub fn start_vm(
     let seed_opt = rec.seed_path.as_ref().map(|s| escape_drive_path(s));
     let iso_opt = rec.iso_path.as_ref().map(|s| escape_drive_path(s));
 
+    // Saved port forwards whose Windows port is busy right now (or clashes
+    // with an internal AnyOS port) are skipped for this launch instead of
+    // making QEMU refuse to boot; they stay saved for the next start.
+    let mut skipped_forwards: Vec<u16> = Vec::new();
+    let active_forwards: Vec<store::PortForward> = rec
+        .port_forwards
+        .iter()
+        .filter(|rule| {
+            let internal = [
+                rec.ssh_port,
+                rec.agent_port,
+                rec.monitor_port,
+                5900 + rec.vnc_display,
+            ];
+            let proto_ok = rule.protocol.eq_ignore_ascii_case("tcp")
+                || rule.protocol.eq_ignore_ascii_case("udp");
+            let ok = rule.guest_port != 0
+                && rule.host_port != 0
+                && proto_ok
+                && !internal.contains(&rule.host_port)
+                && !host_port_owned_by_other_machine(&rec.id, rule.host_port)
+                && forward_port_available(rule.host_port, &rule.protocol);
+            if !ok {
+                skipped_forwards.push(rule.host_port);
+            }
+            ok
+        })
+        .cloned()
+        .collect();
+    let netdev_opt = netdev_option(&rec, &active_forwards);
+
     // WHPX with kernel-irqchip is fastest. Some Windows builds or CPUID
     // combinations reject it, so try progressively more conservative startup
     // modes before giving up. A failed start is detected quickly and the next
@@ -1149,12 +1408,7 @@ pub fn start_vm(
                 disk_opt
             ),
             "-netdev",
-            &format!(
-                // Both forwarded ports bind to loopback on the host. The guest
-                // is behind QEMU user-mode NAT, so it has no LAN exposure.
-                "user,id=n0,hostfwd=tcp:127.0.0.1:{}-:22,hostfwd=tcp:127.0.0.1:{}-:7788",
-                rec.ssh_port, rec.agent_port
-            ),
+            &netdev_opt,
             "-device",
             "virtio-net-pci,netdev=n0",
             "-device",
@@ -1307,6 +1561,19 @@ pub fn start_vm(
             "Hardware acceleration could not start; AnyOS fell back to software emulation.",
         );
     }
+    if !skipped_forwards.is_empty() {
+        let list = skipped_forwards
+            .iter()
+            .map(u16::to_string)
+            .collect::<Vec<_>>()
+            .join(", ");
+        let _ = std::fs::write(
+            dir.join("port-forwards.txt"),
+            format!(
+                "These saved port forwards were not started because their Windows port is already in use: {list}. They will be tried again next time the machine starts."
+            ),
+        );
+    }
 
     qemu::raise_priority(&child);
     // Remember the pid: process handles are the only race-free way to tell a
@@ -1358,23 +1625,31 @@ pub fn start_vm(
     // Desktop audio: install/start PulseAudio on older Workbench images that
     // shipped without it, and unmute the virtual HDA mixer. This runs in its
     // own thread so a slow package download never delays the agent or share.
-    let wants_audio = {
-        let hay = format!("{} {}", rec.distro_id, rec.distro_name).to_lowercase();
-        [
-            "workbench",
-            "ubuntu",
-            "debian",
-            "mint",
-            "kali",
-            "pop",
-            "zorin",
-        ]
-        .iter()
-        .any(|name| hay.contains(name))
-    };
-    if wants_audio && audio_enabled {
+    let wants_apt = wants_apt_helpers(&rec);
+    if wants_apt && audio_enabled {
         let audio_user = user.clone();
         std::thread::spawn(move || ensure_audio(ssh_port, &audio_user));
+    }
+
+    // Swap: older Workbench machines had none, so a burst of work could OOM.
+    if wants_apt {
+        let swap_user = user.clone();
+        std::thread::spawn(move || ensure_swap(ssh_port, &swap_user));
+    }
+
+    // Disk growth: after qemu-img resize while stopped, expand the guest's
+    // partition and filesystem on the next boot.
+    if rec.disk_grow_pending {
+        let disk_user = user.clone();
+        let disk_id = id.clone();
+        std::thread::spawn(move || {
+            if ensure_disk_grow(ssh_port, &disk_user) {
+                if let Ok(mut r) = store::load(&disk_id) {
+                    r.disk_grow_pending = false;
+                    let _ = store::save(&r);
+                }
+            }
+        });
     }
 
     // A chosen starter kit is installed on the first boot that sees it.
@@ -1452,6 +1727,39 @@ fn ensure_audio(ssh_port: u16, user: &str) {
         }
         std::thread::sleep(std::time::Duration::from_secs(3));
     }
+}
+
+/// Create a swap file in an apt-based guest if it has no swap yet.
+fn ensure_swap(ssh_port: u16, user: &str) {
+    for _ in 0..40 {
+        let mut done = false;
+        let finished = ssh_script(ssh_port, user, SWAP_SETUP_SCRIPT, |line| {
+            if line.contains("ANYOS_SWAP_OK") {
+                done = true;
+            }
+        });
+        if finished && done {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(3));
+    }
+}
+
+/// Grow the root partition and filesystem after a disk resize.
+fn ensure_disk_grow(ssh_port: u16, user: &str) -> bool {
+    for _ in 0..40 {
+        let mut done = false;
+        let finished = ssh_script(ssh_port, user, DISK_GROW_SCRIPT, |line| {
+            if line.contains("ANYOS_DISK_OK") {
+                done = true;
+            }
+        });
+        if finished && done {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(3));
+    }
+    false
 }
 
 /// Copy the host folder into the machine's ~/AnyOS.
@@ -1739,6 +2047,195 @@ pub(crate) fn ssh_script(
         }
     }
     child.wait().map(|s| s.success()).unwrap_or(false)
+}
+
+/// Change a machine's RAM, vCPU count and (if it is stopped) grow its disk.
+/// RAM and vCPU apply on the next start; a disk resize is done immediately
+/// while stopped and the guest grows its filesystem on the next boot.
+#[tauri::command]
+pub fn update_vm_resources(
+    state: State<'_, AppState>,
+    id: String,
+    memory_mb: u32,
+    cpus: u32,
+    disk_gb: u32,
+) -> Result<VmView, String> {
+    let mut rec = store::load(&id).map_err(|e| e.to_string())?;
+    let cap = qemu::host_capacity();
+    let max_mem = ((cap.memory_mb.saturating_sub(1024)) as u32).clamp(1024, 65_536);
+    if memory_mb < 1024 || memory_mb > max_mem {
+        return Err(format!(
+            "Memory must be between 1 GB and {} GB on this PC (Windows keeps some RAM too).",
+            max_mem / 1024
+        ));
+    }
+    let max_cpus = cap.cpus.saturating_sub(1).clamp(1, 64);
+    if cpus < 1 || cpus > max_cpus {
+        return Err(format!(
+            "Processors must be between 1 and {max_cpus} on this PC."
+        ));
+    }
+    if disk_gb < rec.disk_gb {
+        return Err(format!(
+            "Disks can grow but not shrink. This machine already has {} GB.",
+            rec.disk_gb
+        ));
+    }
+    if disk_gb > 512 {
+        return Err("Disks can be at most 512 GB.".into());
+    }
+    if disk_gb > rec.disk_gb {
+        if child_running(&state, &id) || record_alive(&rec) {
+            return Err("Stop the machine before growing its disk.".into());
+        }
+        let qemu_img = qemu::find_qemu_img()
+            .ok_or("The AnyOS engine is not ready. Finish the Getting AnyOS Ready setup first.")?;
+        let disk = store::vm_dir(&id).join("disk.qcow2");
+        let out = qemu::hidden_command(&qemu_img)
+            .args([
+                "resize",
+                &disk.display().to_string(),
+                &format!("{disk_gb}G"),
+            ])
+            .output()
+            .map_err(|e| e.to_string())?;
+        if !out.status.success() {
+            return Err(format!(
+                "Could not grow the disk: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
+        }
+        rec.disk_grow_pending = true;
+    }
+    rec.memory_mb = memory_mb;
+    rec.cpus = cpus;
+    rec.disk_gb = disk_gb;
+    store::save(&rec).map_err(|e| e.to_string())?;
+    Ok(view(rec, &state))
+}
+
+/// Forward a TCP/UDP port on Windows loopback (127.0.0.1) to a port inside a
+/// machine. Applied live through QEMU's monitor when the machine is running,
+/// and saved to the machine record for every future start.
+#[tauri::command]
+pub fn add_port_forward(
+    state: State<'_, AppState>,
+    id: String,
+    guest_port: u16,
+    host_port: Option<u16>,
+    protocol: Option<String>,
+) -> Result<VmView, String> {
+    let mut rec = store::load(&id).map_err(|e| e.to_string())?;
+    let protocol = protocol
+        .unwrap_or_else(|| "tcp".into())
+        .trim()
+        .to_ascii_lowercase();
+    if protocol != "tcp" && protocol != "udp" {
+        return Err("Choose TCP or UDP.".into());
+    }
+    if guest_port == 0 {
+        return Err("Enter a guest port between 1 and 65535.".into());
+    }
+    let host_port = host_port.unwrap_or(guest_port);
+    if host_port == 0 {
+        return Err("Enter a Windows port between 1 and 65535.".into());
+    }
+    if rec.port_forwards.len() >= 32 {
+        return Err("A machine can have at most 32 forwarded ports.".into());
+    }
+    let internal = [
+        rec.ssh_port,
+        rec.agent_port,
+        rec.monitor_port,
+        5900 + rec.vnc_display,
+    ];
+    if internal.contains(&host_port) {
+        return Err(format!(
+            "Port {host_port} is used internally by AnyOS for this machine. Choose another Windows port."
+        ));
+    }
+    if host_port_owned_by_other_machine(&rec.id, host_port) {
+        return Err(format!(
+            "Port {host_port} is already reserved by another AnyOS machine. Choose another Windows port."
+        ));
+    }
+    if rec
+        .port_forwards
+        .iter()
+        .any(|f| f.host_port == host_port && f.protocol.eq_ignore_ascii_case(&protocol))
+    {
+        return Err(format!(
+            "Port {host_port}/{protocol} is already forwarded for this machine."
+        ));
+    }
+    if !forward_port_available(host_port, &protocol) {
+        return Err(format!(
+            "Port {host_port} is already in use on Windows. Choose another Windows port."
+        ));
+    }
+    let running = child_running(&state, &id) || record_alive(&rec);
+    if running {
+        let _ = hmp_read(
+            rec.monitor_port,
+            &format!("hostfwd_add n0 {protocol}:127.0.0.1:{host_port}-:{guest_port}"),
+        );
+        let after = hmp_read(rec.monitor_port, "info usernet");
+        if !usernet_has(&after, &protocol, host_port, guest_port) {
+            return Err(format!(
+                "The running machine could not open port {host_port}. Check that the port is free and try again."
+            ));
+        }
+    }
+    rec.port_forwards.push(store::PortForward {
+        guest_port,
+        host_port,
+        protocol,
+    });
+    store::save(&rec).map_err(|e| e.to_string())?;
+    Ok(view(rec, &state))
+}
+
+/// Remove a saved port forward, closing it in the running machine right away.
+#[tauri::command]
+pub fn remove_port_forward(
+    state: State<'_, AppState>,
+    id: String,
+    host_port: u16,
+    protocol: Option<String>,
+) -> Result<VmView, String> {
+    let mut rec = store::load(&id).map_err(|e| e.to_string())?;
+    let protocol = protocol
+        .unwrap_or_else(|| "tcp".into())
+        .trim()
+        .to_ascii_lowercase();
+    let Some(pos) = rec
+        .port_forwards
+        .iter()
+        .position(|f| f.host_port == host_port && f.protocol.eq_ignore_ascii_case(&protocol))
+    else {
+        return Err("That port forward is not in this machine's list.".into());
+    };
+    let running = child_running(&state, &id) || record_alive(&rec);
+    if running {
+        let _ = hmp_read(
+            rec.monitor_port,
+            &format!("hostfwd_remove n0 {protocol}:127.0.0.1:{host_port}"),
+        );
+        let after = hmp_read(rec.monitor_port, "info usernet");
+        if usernet_has(
+            &after,
+            &protocol,
+            host_port,
+            rec.port_forwards[pos].guest_port,
+        ) {
+            return Err(format!(
+                "The running machine did not release port {host_port}. Stop the machine and try again."
+            ));
+        }
+    }
+    rec.port_forwards.remove(pos);
+    store::save(&rec).map_err(|e| e.to_string())?;
+    Ok(view(rec, &state))
 }
 
 /// Turn a server image into a desktop, in the background, over SSH.
