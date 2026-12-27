@@ -302,3 +302,33 @@ Still external / future:
   were not replaced.
 - **Tests:** 36 Rust unit tests (terminal framing/bridge embedding, pack install/uninstall plans,
   shared-package protection), frontend build/typecheck, Python compile of both guest helpers.
+
+## Audio fix (v0.3.1)
+
+Root cause of silent YouTube/Firefox audio in Workbench was two-layered:
+
+1. `vm.rs` launched QEMU without any sound device or host audio backend (`-audiodev`/HDA), so
+the guest had no sound card at all.
+2. Workbench images up to 0.3.0 were built with `--no-install-recommends` and did not include
+PulseAudio/PipeWire/ALSA tools ? only `libpulse0` and the Xfce panel plugin. Even when an HDA
+card was added manually, the HDA codec powered on muted at 0% and PulseAudio's default sink
+inherited that mute.
+
+Fix:
+
+- `vm.rs` now adds `-audiodev dsound,id=snd0 -device intel-hda -device hda-duplex,audiodev=snd0`.
+If every acceleration mode fails with audio, the launch loop retries without audio so a PC with
+no usable output device still starts Linux (with a note in `startup-mode.txt`).
+- On VM start, apt-based desktop guests run a background `ensure_audio` helper: it installs
+`pulseaudio pulseaudio-utils alsa-utils` only if missing, unmutes HDA Master to 75%, starts
+`pulseaudio.socket`/`pulseaudio.service` (or a user daemon), and sets the default PulseAudio sink
+unmuted at 75%. So existing 0.3.0 Workbench machines are repaired on their next start without a
+new image.
+- `scripts/build-workbench.sh` includes `pulseaudio pulseaudio-utils alsa-utils` for future images,
+and `image/anyos-first-login` unmutes the HDA mixer and waits briefly for PulseAudio at every login.
+
+Verified: QEMU 11.2 accepts DirectSound + Intel HDA; an audio capture run with QEMU's `wav` backend
+while `speaker-test -D pulse` played a 440 Hz tone produced a nonzero WAV (2,054,940 PCM bytes,
+peak 24770). Full app E2E on a fresh copy of the published Workbench image: QEMU started with HDA +
+DirectSound, `ensure_audio` installed PulseAudio in the background, `/proc/asound/cards` showed
+`HDA Intel`, `pactl` reported sink `Mute: no` at 75%, and `speaker-test -D pulse` completed cleanly.

@@ -21,4 +21,26 @@ xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/blank-on-ac -n -t in
 xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/dpms-enabled -n -t bool -s false 2>/dev/null || true
 xfconf-query -c xfce4-screensaver -p /lock/enabled -n -t bool -s false 2>/dev/null || true
 xfconf-query -c xfce4-session -p /shutdown/LockScreen -n -t bool -s false 2>/dev/null || true
+# QEMU's virtual HDA codec powers on muted at 0%, and PulseAudio's default sink
+# inherits that mute. Unmute the mixer now and wait briefly for the desktop
+# sound server so the first video or system sound is audible.
+for card in 0 1 2; do
+  if command -v amixer >/dev/null 2>&1; then
+    amixer -c "$card" sset Master 75% unmute >/dev/null 2>&1 || true
+  fi
+done
+if command -v pactl >/dev/null 2>&1; then
+  (
+    i=0
+    while [ "$i" -lt 15 ]; do
+      if pactl info >/dev/null 2>&1; then
+        pactl set-sink-mute @DEFAULT_SINK@ 0 >/dev/null 2>&1 || true
+        pactl set-sink-volume @DEFAULT_SINK@ 75% >/dev/null 2>&1 || true
+        break
+      fi
+      i=$((i + 1))
+      sleep 1
+    done
+  ) >/dev/null 2>&1 &
+fi
 rm -f "$HOME/.config/autostart/anyos-first-login.desktop"

@@ -5,6 +5,74 @@ use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use tauri::State;
 
+/// Every machine gets an Intel HDA controller and duplex codec. HDA is driven
+/// out of the box by Linux (snd_hda_intel), Windows and BSD guests. DirectSound
+/// is QEMU's reliable real-time backend on Windows; if it cannot start, the VM
+/// launch loop retries the same acceleration mode without audio instead of
+/// leaving the person unable to open their machine.
+const QEMU_AUDIO_ARGS: [&str; 6] = [
+    "-audiodev",
+    "dsound,id=snd0",
+    "-device",
+    "intel-hda",
+    "-device",
+    "hda-duplex,audiodev=snd0",
+];
+
+/// Runs inside an apt-based desktop guest after boot. Older Workbench images
+/// (0.3.0 and earlier) had no sound server because they were built without
+/// recommends, so this installs PulseAudio on first use if needed. It then
+/// unmutes both layers: QEMU's HDA mixer powers on muted at 0%, and
+/// PulseAudio's default sink inherits that mute until set explicitly.
+const AUDIO_SETUP_SCRIPT: &str = r#"set -e
+need_pkg=0
+for b in pulseaudio pactl amixer; do
+  if ! command -v "$b" >/dev/null 2>&1; then need_pkg=1; fi
+done
+if [ "$need_pkg" = 1 ]; then
+  if ! command -v apt-get >/dev/null 2>&1; then
+    echo ANYOS_AUDIO_DONE
+    exit 0
+  fi
+  sudo -n env DEBIAN_FRONTEND=noninteractive apt-get update -qq >/dev/null 2>&1 || true
+  if ! sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils alsa-utils >/dev/null 2>&1; then
+    echo ANYOS_AUDIO_DONE
+    exit 0
+  fi
+fi
+for c in 0 1 2; do
+  if command -v amixer >/dev/null 2>&1; then
+    amixer -c "$c" sset Master 75% unmute >/dev/null 2>&1 || true
+  fi
+done
+if command -v pulseaudio >/dev/null 2>&1; then
+  uid=$(id -u)
+  if [ -d "/run/user/$uid" ]; then
+    export XDG_RUNTIME_DIR="/run/user/$uid"
+    if command -v systemctl >/dev/null 2>&1; then
+      systemctl --user start pulseaudio.socket >/dev/null 2>&1 || true
+      systemctl --user start pulseaudio.service >/dev/null 2>&1 || true
+    fi
+  else
+    export XDG_RUNTIME_DIR="/tmp/anyos-runtime-$uid"
+    mkdir -p "$XDG_RUNTIME_DIR"
+    chmod 700 "$XDG_RUNTIME_DIR"
+  fi
+  pulseaudio --check >/dev/null 2>&1 || pulseaudio --daemonize=yes --exit-idle-time=-1 >/dev/null 2>&1 || true
+  i=0
+  while [ "$i" -lt 10 ]; do
+    if command -v pactl >/dev/null 2>&1 && pactl info >/dev/null 2>&1; then
+      pactl set-sink-mute @DEFAULT_SINK@ 0 >/dev/null 2>&1 || true
+      pactl set-sink-volume @DEFAULT_SINK@ 75% >/dev/null 2>&1 || true
+      break
+    fi
+    i=$((i + 1))
+    sleep 1
+  done
+fi
+echo ANYOS_AUDIO_READY
+"#;
+
 #[derive(Serialize, Clone)]
 pub struct VmView {
     #[serde(flatten)]
@@ -476,6 +544,27 @@ fn generate_password() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn audio_uses_hda_and_the_desktop_helper_unmutes_both_layers() {
+        assert!(QEMU_AUDIO_ARGS.contains(&"dsound,id=snd0"));
+        assert!(QEMU_AUDIO_ARGS.contains(&"intel-hda"));
+        assert!(QEMU_AUDIO_ARGS.contains(&"hda-duplex,audiodev=snd0"));
+        for needle in [
+            "pulseaudio",
+            "pulseaudio-utils",
+            "alsa-utils",
+            "amixer -c \"$c\" sset Master 75% unmute",
+            "set-sink-mute @DEFAULT_SINK@ 0",
+            "set-sink-volume @DEFAULT_SINK@ 75%",
+            "ANYOS_AUDIO_READY",
+        ] {
+            assert!(
+                AUDIO_SETUP_SCRIPT.contains(needle),
+                "audio helper missing {needle}"
+            );
+        }
+    }
 
     #[test]
     fn a_machine_with_no_process_is_not_alive() {
@@ -1030,163 +1119,183 @@ pub fn start_vm(
         vec![("tcg,thread=multi", "max", "software (slow)")]
     };
 
-    let build_cmd =
-        |engine: &Path, accel: &str, cpu: &str| -> Result<std::process::Command, String> {
-            let mut cmd = qemu::hidden_command(&engine.to_path_buf());
-            cmd.args([
-                "-accel",
-                accel,
-                "-cpu",
-                cpu,
-                "-smp",
-                // One socket, N cores. llvmpipe's worker pool and most build tools
-                // schedule better than the default "N sockets of 1 core" topology.
-                &format!("{},sockets=1,cores={},threads=1", rec.cpus, rec.cpus),
-                "-m",
-                &rec.memory_mb.to_string(),
-                "-machine",
-                "q35",
-                "-rtc",
-                "base=utc",
-                "-drive",
-                // discard/detect-zeroes let the guest's fstrim and a package build's
-                // temporary files reclaim space immediately instead of growing the
-                // image forever; writeback batches the small writes a compile makes.
-                &format!(
+    let build_cmd = |engine: &Path,
+                     accel: &str,
+                     cpu: &str,
+                     with_audio: bool|
+     -> Result<std::process::Command, String> {
+        let mut cmd = qemu::hidden_command(&engine.to_path_buf());
+        cmd.args([
+            "-accel",
+            accel,
+            "-cpu",
+            cpu,
+            "-smp",
+            // One socket, N cores. llvmpipe's worker pool and most build tools
+            // schedule better than the default "N sockets of 1 core" topology.
+            &format!("{},sockets=1,cores={},threads=1", rec.cpus, rec.cpus),
+            "-m",
+            &rec.memory_mb.to_string(),
+            "-machine",
+            "q35",
+            "-rtc",
+            "base=utc",
+            "-drive",
+            // discard/detect-zeroes let the guest's fstrim and a package build's
+            // temporary files reclaim space immediately instead of growing the
+            // image forever; writeback batches the small writes a compile makes.
+            &format!(
                 "file={},if=virtio,format=qcow2,cache=writeback,discard=unmap,detect-zeroes=unmap",
                 disk_opt
             ),
-                "-netdev",
-                &format!(
-                    // Both forwarded ports bind to loopback on the host. The guest
-                    // is behind QEMU user-mode NAT, so it has no LAN exposure.
-                    "user,id=n0,hostfwd=tcp:127.0.0.1:{}-:22,hostfwd=tcp:127.0.0.1:{}-:7788",
-                    rec.ssh_port, rec.agent_port
-                ),
-                "-device",
-                "virtio-net-pci,netdev=n0",
-                "-device",
-                "virtio-rng-pci",
-                "-device",
-                "qemu-xhci",
-                "-device",
-                "usb-tablet",
-                // A real preferred mode in the EDID makes the guest boot at a
-                // resolution that matches this screen, instead of the 1280x800 fallback
-                // (soft upscaling) or 16:9 on a 16:10 display (black bars).
-                "-device",
-                if rec.use_gl {
-                    "virtio-vga-gl"
-                } else {
-                    &vga_mode
-                },
-                "-serial",
-                &format!("file:{}", log.display()),
-                "-monitor",
-                &format!("tcp:127.0.0.1:{},server,nowait", rec.monitor_port),
-                "-name",
-                &rec.name,
-            ]);
-
-            // Two display paths: the native GL window (embedded in the app, hardware
-            // 3D) or the VNC stream (works everywhere and carries clipboard nicely).
+            "-netdev",
+            &format!(
+                // Both forwarded ports bind to loopback on the host. The guest
+                // is behind QEMU user-mode NAT, so it has no LAN exposure.
+                "user,id=n0,hostfwd=tcp:127.0.0.1:{}-:22,hostfwd=tcp:127.0.0.1:{}-:7788",
+                rec.ssh_port, rec.agent_port
+            ),
+            "-device",
+            "virtio-net-pci,netdev=n0",
+            "-device",
+            "virtio-rng-pci",
+            "-device",
+            "qemu-xhci",
+            "-device",
+            "usb-tablet",
+            // A real preferred mode in the EDID makes the guest boot at a
+            // resolution that matches this screen, instead of the 1280x800 fallback
+            // (soft upscaling) or 16:9 on a 16:10 display (black bars).
+            "-device",
             if rec.use_gl {
-                cmd.args(["-display", "sdl,gl=on"]);
-                // SDL defaults to DPI-unaware, and Windows refuses SetParent between
-                // windows with different awareness. Match the app so it can embed.
-                cmd.env("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2");
+                "virtio-vga-gl"
             } else {
+                &vga_mode
+            },
+            "-serial",
+            &format!("file:{}", log.display()),
+            "-monitor",
+            &format!("tcp:127.0.0.1:{},server,nowait", rec.monitor_port),
+            "-name",
+            &rec.name,
+        ]);
+
+        if with_audio {
+            cmd.args(QEMU_AUDIO_ARGS);
+        }
+
+        // Two display paths: the native GL window (embedded in the app, hardware
+        // 3D) or the VNC stream (works everywhere and carries clipboard nicely).
+        if rec.use_gl {
+            cmd.args(["-display", "sdl,gl=on"]);
+            // SDL defaults to DPI-unaware, and Windows refuses SetParent between
+            // windows with different awareness. Match the app so it can embed.
+            cmd.env("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2");
+        } else {
+            cmd.args([
+                "-vnc",
+                &format!("127.0.0.1:{}", rec.vnc_display),
+                "-display",
+                "none",
+            ]);
+        }
+
+        if let Some(iso) = &iso_opt {
+            if Path::new(rec.iso_path.as_deref().unwrap_or("")).exists() {
                 cmd.args([
-                    "-vnc",
-                    &format!("127.0.0.1:{}", rec.vnc_display),
-                    "-display",
-                    "none",
+                    "-drive",
+                    &format!("file={iso},format=raw,media=cdrom"),
+                    "-boot",
+                    "order=d,menu=off",
                 ]);
             }
-
-            if let Some(iso) = &iso_opt {
-                if Path::new(rec.iso_path.as_deref().unwrap_or("")).exists() {
-                    cmd.args([
-                        "-drive",
-                        &format!("file={iso},format=raw,media=cdrom"),
-                        "-boot",
-                        "order=d,menu=off",
-                    ]);
-                }
+        }
+        if let Some(sp) = &seed_opt {
+            if Path::new(rec.seed_path.as_deref().unwrap_or("")).exists() {
+                // The NoCloud seed is a FAT volume labelled CIDATA. It must be a
+                // real block device, not an ISO9660 optical drive.
+                cmd.args([
+                    "-drive",
+                    &format!("file={sp},format=raw,if=virtio,readonly=on"),
+                ]);
             }
-            if let Some(sp) = &seed_opt {
-                if Path::new(rec.seed_path.as_deref().unwrap_or("")).exists() {
-                    // The NoCloud seed is a FAT volume labelled CIDATA. It must be a
-                    // real block device, not an ISO9660 optical drive.
-                    cmd.args([
-                        "-drive",
-                        &format!("file={sp},format=raw,if=virtio,readonly=on"),
-                    ]);
-                }
-            }
+        }
 
-            // Capture QEMU's own diagnostics rather than letting them disappear in
-            // a GUI process with no console. If startup fails, the UI gets the real
-            // reason instead of a black screen.
-            let err_file = std::fs::File::create(&start_log).map_err(|e| e.to_string())?;
-            cmd.stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::from(err_file));
-            Ok(cmd)
-        };
+        // Capture QEMU's own diagnostics rather than letting them disappear in
+        // a GUI process with no console. If startup fails, the UI gets the real
+        // reason instead of a black screen.
+        let err_file = std::fs::File::create(&start_log).map_err(|e| e.to_string())?;
+        cmd.stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::from(err_file));
+        Ok(cmd)
+    };
 
-    let mut child_and_label: Option<(std::process::Child, String)> = None;
+    let mut child_and_label: Option<(std::process::Child, String, bool)> = None;
     let mut last_error = String::new();
     'engines: for (engine_path, is_previous) in &engine_candidates {
-        for (index, (accel, cpu, label)) in attempts.iter().enumerate() {
-            let mut cmd = build_cmd(engine_path, accel, cpu)?;
-            let mut child = match cmd.spawn() {
-                Ok(c) => c,
-                Err(e) => {
-                    last_error = format!("Could not start the engine: {e}");
-                    continue;
-                }
-            };
-            let started = std::time::Instant::now();
-            let mut early_exit = None;
-            while started.elapsed() < std::time::Duration::from_millis(650) {
-                match child.try_wait() {
-                    Ok(Some(status)) => {
-                        early_exit = Some(status);
-                        break;
+        // First try with audio (the normal path). Only if every acceleration
+        // mode fails with audio enabled do the same modes get tried without it,
+        // so a PC with no usable output device can still start Linux.
+        for with_audio in [true, false] {
+            for (index, (accel, cpu, label)) in attempts.iter().enumerate() {
+                let mut cmd = build_cmd(engine_path, accel, cpu, with_audio)?;
+                let mut child = match cmd.spawn() {
+                    Ok(c) => c,
+                    Err(e) => {
+                        last_error = format!("Could not start the engine: {e}");
+                        continue;
                     }
-                    Ok(None) => std::thread::sleep(std::time::Duration::from_millis(35)),
-                    Err(_) => break,
+                };
+                let started = std::time::Instant::now();
+                let mut early_exit = None;
+                while started.elapsed() < std::time::Duration::from_millis(650) {
+                    match child.try_wait() {
+                        Ok(Some(status)) => {
+                            early_exit = Some(status);
+                            break;
+                        }
+                        Ok(None) => std::thread::sleep(std::time::Duration::from_millis(35)),
+                        Err(_) => break,
+                    }
                 }
-            }
-            if let Some(status) = early_exit {
-                let details = std::fs::read_to_string(&start_log).unwrap_or_default();
-                last_error = format!(
-                    "{} could not start ({}). {}",
-                    label,
-                    status,
-                    last_lines(&details, 6)
-                );
-                if index + 1 < attempts.len() {
-                    continue;
+                if let Some(status) = early_exit {
+                    let details = std::fs::read_to_string(&start_log).unwrap_or_default();
+                    last_error = format!(
+                        "{} could not start ({}). {}",
+                        label,
+                        status,
+                        last_lines(&details, 6)
+                    );
+                    if index + 1 < attempts.len() {
+                        continue;
+                    }
+                    // This engine exhausted every startup mode for this audio
+                    // setting. Try without audio, or the previous runtime.
+                    break;
                 }
-                // This engine exhausted every startup mode. If a previous
-                // runtime exists, the outer loop tries it next.
-                break;
+                let mut final_label = if *is_previous {
+                    format!("{label} (previous engine)")
+                } else {
+                    label.to_string()
+                };
+                if !with_audio {
+                    final_label.push_str(" (no audio)");
+                }
+                child_and_label = Some((child, final_label, with_audio));
+                break 'engines;
             }
-            let final_label = if *is_previous {
-                format!("{label} (previous engine)")
-            } else {
-                label.to_string()
-            };
-            child_and_label = Some((child, final_label));
-            break 'engines;
         }
     }
-    let Some((child, startup_mode)) = child_and_label else {
+    let Some((child, startup_mode, audio_enabled)) = child_and_label else {
         return Err(format!("The Linux engine could not start. {last_error}"));
     };
-    if startup_mode.contains("previous engine") {
+    if !audio_enabled {
+        let _ = std::fs::write(
+            dir.join("startup-mode.txt"),
+            "Audio output could not start on this PC; the machine is running without sound.",
+        );
+    } else if startup_mode.contains("previous engine") {
         let _ = std::fs::write(
             dir.join("startup-mode.txt"),
             "The updated engine failed to start; AnyOS rolled back to the previous engine for this launch.",
@@ -1246,6 +1355,28 @@ pub fn start_vm(
         }
     });
 
+    // Desktop audio: install/start PulseAudio on older Workbench images that
+    // shipped without it, and unmute the virtual HDA mixer. This runs in its
+    // own thread so a slow package download never delays the agent or share.
+    let wants_audio = {
+        let hay = format!("{} {}", rec.distro_id, rec.distro_name).to_lowercase();
+        [
+            "workbench",
+            "ubuntu",
+            "debian",
+            "mint",
+            "kali",
+            "pop",
+            "zorin",
+        ]
+        .iter()
+        .any(|name| hay.contains(name))
+    };
+    if wants_audio && audio_enabled {
+        let audio_user = user.clone();
+        std::thread::spawn(move || ensure_audio(ssh_port, &audio_user));
+    }
+
     // A chosen starter kit is installed on the first boot that sees it.
     if let Some(profile) = rec.profile.clone() {
         if !rec.profile_done {
@@ -1299,6 +1430,24 @@ echo ANYOS_SHARE_OK
 
     for _ in 0..40 {
         if ssh_script(ssh_port, user, script, |_| {}) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(3));
+    }
+}
+
+/// Make desktop audio ready inside an apt-based guest: install the sound
+/// server on older Workbench images if needed, then unmute the HDA mixer and
+/// the PulseAudio sink. Runs in the background while the desktop boots.
+fn ensure_audio(ssh_port: u16, user: &str) {
+    for _ in 0..40 {
+        let mut done = false;
+        let finished = ssh_script(ssh_port, user, AUDIO_SETUP_SCRIPT, |line| {
+            if line.contains("ANYOS_AUDIO_READY") || line.contains("ANYOS_AUDIO_DONE") {
+                done = true;
+            }
+        });
+        if finished && done {
             return;
         }
         std::thread::sleep(std::time::Duration::from_secs(3));

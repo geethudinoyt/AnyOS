@@ -79,6 +79,7 @@ Workbench is a prebuilt Linux image hosted as a content pack — not assembled b
 - **Development:** Git, GCC/G++, make, CMake, GDB, Python 3 with pip/venv/numpy/matplotlib, Node.js + npm, Go, SQLite, vim, nano, tmux, ripgrep, jq.
 - **Media and graphics:** GIMP, Inkscape, Krita, FFmpeg, VLC, Audacity, ImageMagick.
 - **Learning and tinkering:** ARM and AVR cross-toolchains, avrdude, pyserial, networking tools, Wireshark CLI, Nmap.
+- **Sound:** virtual Intel HDA sound card with PulseAudio; the mixer and default sink are unmuted at login (75%) so Firefox/YouTube, music and video play through Windows' default output. Existing 0.3.0 Workbench images get PulseAudio installed/started automatically on the next VM start.
 - **Utilities:** KeePassXC, FileZilla, Remmina, GParted, Timeshift, archive tools, offline starting guide.
 - **Guest agent:** health, notices, shared-folder sync and self-healing.
 
@@ -214,6 +215,7 @@ The app is MIT licensed. QEMU is GPLv2 and is downloaded as a separate runtime p
 | Real QEMU 11.2 + Debian 13 cloud image under TCG: cloud-init, SSH, agent install, health | ✅ |
 | Windows installer packaging: NSIS 13.05 MiB + MSI 14.86 MiB + `.sig` | ✅ production signing key verified locally and in CI |
 | Workbench Packs (8 packs, categories, sizes, confirmation, streaming install log) | ✅ UI verified; real Study & notes install completed in Workbench and verified on PATH |
+| Audio fixed end to end (QEMU HDA/DirectSound + PulseAudio + unmuted HDA/sink) | ? WAV capture non-silent (peak 24770); real app auto-installed PulseAudio on 0.3.0 Workbench, sink at 75% unmuted, `speaker-test` passed |
 | Terminal real PTY resize (out-of-band resize frames + SIGWINCH) | ? guest harness: 24?80 ? 31?101, foreground process got SIGWINCH; shell opened live in the app |
 | Workbench Packs persistence and uninstall in the real app | ? marker persists across navigation; Remove clears ownership and removes binaries; base tools kept |
 | High-DPI / accessibility audit (900?560, 1024?640, 1280?720, 1440?900; 7 screens + Setup) | ? no horizontal overflow, unnamed controls or clipped setup components; window fits monitor work area |

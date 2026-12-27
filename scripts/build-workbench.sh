@@ -10,11 +10,11 @@
 # Requires: qemu-system-x86, qemu-utils, cloud-image-utils, openssh-client,
 #           curl, sha512sum, tar, ssh-keygen, python3
 # Run from the repository root:
-#   VERSION=0.3.0 bash scripts/build-workbench.sh
+#   VERSION=0.3.1 bash scripts/build-workbench.sh
 # Output: dist/content-src/anyos-workbench-${VERSION}.qcow2 (under GitHub's 2 GiB limit)
 set -euo pipefail
 
-VERSION="${VERSION:-0.3.0}"
+VERSION="${VERSION:-0.3.1}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK="${WORK:-$ROOT/dist/workbench-build}"
 OUT="${OUT:-$ROOT/dist/content-src/anyos-workbench-${VERSION}.qcow2}"
@@ -167,6 +167,7 @@ sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recom
   xserver-xorg xserver-xorg-video-fbdev xserver-xorg-video-vesa \
   linux-image-amd64 \
   dbus-x11 network-manager network-manager-gnome \
+  pulseaudio pulseaudio-utils alsa-utils \
   fonts-dejavu fonts-liberation fonts-noto-color-emoji \
   firefox-esr thunderbird libreoffice libreoffice-gtk3 evince file-roller \
   git build-essential python3 python3-pip python3-venv python3-numpy \

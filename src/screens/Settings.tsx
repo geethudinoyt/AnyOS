@@ -458,7 +458,7 @@ export function Settings() {
           <div className="card settings-card">
             <div className="settings-row">
               <div className="settings-label">
-                <div className="k">AnyOS {version || "0.3.0"}</div>
+                <div className="k">AnyOS {version || "0.3.1"}</div>
                 <div className="s">{note}</div>
                 {updatePct !== null && (
                   <div
@@ -495,7 +495,7 @@ export function Settings() {
             <button className="btn primary" onClick={save} disabled={!dirty || saving}>
               <Save size={15} /> {saving ? "Saving…" : dirty ? "Save changes" : "Saved"}
             </button>
-            <span className="version">AnyOS {version || "0.3.0"}</span>
+            <span className="version">AnyOS {version || "0.3.1"}</span>
           </div>
 
           <SelfCare />

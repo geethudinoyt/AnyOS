@@ -185,6 +185,13 @@ AnyOS guest files. The workflow uses KVM when `/dev/kvm` is writable and TCG oth
 - **Clean-machine verification.** WHPX and real first boot need a Windows machine with virtualisation
   enabled; hosted CI cannot prove hardware acceleration.
 
+### v0.3.1 audio fix
+
+v0.3.1 adds QEMU audio hardware (`intel-hda`/`hda-duplex` on a DirectSound backend), includes
+PulseAudio + ALSA utilities in newly built Workbench images, and auto-installs/starts/unmutes the
+audio stack for older Workbench images at VM start. The HDA codec and PulseAudio sink are both
+unmuted to 75% so Firefox/YouTube audio reaches Windows' default playback device.
+
 ### Workbench image size headroom
 
 The current build script trims non-English message catalogs, drops package docs except `copyright`,
