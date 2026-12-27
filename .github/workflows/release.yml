@@ -41,8 +41,13 @@ jobs:
           # hosted runner image does not always ship, and Ubuntu 24.04 ships
           # its kernels as root-only 0600 files that non-root supermin cannot
           # read.
-          sudo apt-get install -y qemu-utils libguestfs-tools linux-image-generic curl
+          # libguestfs' appliance needs a DHCP client inside its supermin
+          # appliance; Ubuntu 24.04 no longer installs one by default.
+          sudo apt-get install -y qemu-utils libguestfs-tools linux-image-generic \
+            dhcpcd-base isc-dhcp-client curl
           sudo chmod 0644 /boot/vmlinuz-*
+          # The hosted runner exposes /dev/kvm but only root can open it.
+          if [ -e /dev/kvm ]; then sudo chmod 0666 /dev/kvm; fi
           ls -l /boot/vmlinuz-*
       - name: Build AnyOS Workbench
         env:
