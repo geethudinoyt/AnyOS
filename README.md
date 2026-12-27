@@ -251,30 +251,31 @@ anyos/
 | Full backup + restore E2E | ✅ 2.4 GB zstd backup in 67 s under `AnyOS\Backups`; deleted original VM; restored as new machine in 3 s; guest kept `/home/anyos/backup-probe.txt`, `~/AnyOS/share-probe.txt`, 6 vCPU, 9.7 GiB RAM, 79G root, swap |
 | GPU & CUDA E2E | ✅ RTX 4060 Laptop GPU detected (8 GB, driver 621.47, CUDA 13.5); app installed uv + CuPy runtime (601 MB); GPU test passed with relative error 0.0; `cuda_demo.py` from guest `~/AnyOS` ran on GPU |
 | Shared-folder ignore hardening | ✅ ignored `.git`, `node_modules`, `target`, `__pycache__`, `.venv` in both directions; normal files still mirror |
-| Tagged Release workflow and published assets | ✅ v0.3.0 and v0.3.1 released with verified digests; v0.4.0 published in the same pipeline |
+| Tagged Release workflow and published assets | ✅ Run `52184798774` succeeded (Workbench 7m43s, Windows installer 11m54s); v0.4.0 published with 8 assets; public `latest.json`/`bootstrap.json` return 200 and asset sizes match |
+| Final v0.4.0 Workbench image E2E | ✅ 1,979,891,712 bytes (1.84 GiB, 167.6 MB under 2 GiB), SHA-256 matches `bootstrap.json`; fresh debug-app VM booted WHPX with 8 vCPU / 7.8 GiB RAM / 2 GB swap; Podman, podman-compose, pkg-config, PulseAudio/HDA present; `podman run hello-world` and `podman-compose -f compose.yaml up` both returned "Hello from Docker!" out of the box |
 | Clean secondary Windows PC installation test | ⏳ needs a separate test PC |
 | Auto-update round-trip | ⏳ needs the next release to exist; v0.3.0/v0.3.1 installs can update to v0.4.0 in Settings (same production key) |
 
 ## Published release
 
-[AnyOS 0.3.1](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.3.1) is the latest published
-release until v0.4.0 is tagged; the previous
-[v0.3.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.3.0) is kept as history. Installers
-and large content assets are gitignored build outputs produced by the tagged Release workflow;
-they are not stored in git.
+[AnyOS 0.4.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.4.0) was published on
+2026-12-27 (previous releases [v0.3.1](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.3.1)
+and [v0.3.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.3.0) are kept as history).
+Installers and large content assets are gitignored build outputs produced by the tagged Release
+workflow; they are not stored in git.
 
-| Asset (v0.3.1) | Size | SHA-256 |
+| Asset (v0.4.0) | Size | SHA-256 |
 |---|---:|---|
-| `AnyOS_0.3.1_x64-setup.exe` | 13,699,858 bytes | `bbbb529a34e442e98bb09d8606b72f9dc8e6ffa718b08f616bb08113fbeee9c5` |
-| `AnyOS_0.3.1_x64_en-US.msi` | 15,597,568 bytes | `e1f4b4152e8aa6888ed6f89befea6273faddc66146b43785b0939f73f32a054d` |
-| `anyos-engine-0.3.1.zip` | 88,318,756 bytes | `cb572193b084cbf87b25ab2205f0f2fcaeba2baf6c6f1ef761e004356e530afa` |
-| `anyos-workbench-0.3.1.qcow2` | 1,911,539,200 bytes (1.78 GiB) | `a5e0137496c3cd353471b4b2bfbd023a455edead8b37ea5471c3117d91bac94a` |
+| `AnyOS_0.4.0_x64-setup.exe` | 13,795,022 bytes | `2950b3816690b8d9f3538964b286934a1d76a257653b5c0c4ecac82339dc3612` |
+| `AnyOS_0.4.0_x64_en-US.msi` | 15,728,640 bytes | `4a1c38721814f8d9275e7841d2c99c25056944c0b084e27a79a9777ca52994c8` |
+| `anyos-engine-0.4.0.zip` | 88,318,756 bytes | `bd0f705357c453e98d93847aa2b37b67648091beccff73923a04dccccad265d7` |
+| `anyos-workbench-0.4.0.qcow2` | 1,979,891,712 bytes (1.84 GiB) | `639315f010a66e0a949a0f149dfb978fcf274595a7b5f1fc800cb55cb338ae4d` |
 
 `latest.json` and updater `.sig` files are signed by the repository's production Tauri key. The
 manifest is reachable at
 [`/releases/latest/download/bootstrap.json`](https://github.com/geethudinoyt/AnyOS/releases/latest/download/bootstrap.json),
-and the engine/workbench URLs in it resolve publicly. Rebuild locally with
-`scripts/build-workbench.sh` + `scripts/build-content.ps1` + `npm run tauri build`, or push a new
-`v*` tag to let the Release workflow build and publish the next version. Installs of v0.3.0 and
-v0.3.1 update to v0.4.0 in Settings because they use the production signing key; v0.1.0 installs
-still need one manual v0.3.0+ install because of the earlier key rotation.
+and the engine/workbench URLs in it resolve publicly (HEAD 200 with matching content length).
+Rebuild locally with `scripts/build-workbench.sh` + `scripts/build-content.ps1` + `npm run tauri build`,
+or push a new `v*` tag to let the Release workflow build and publish the next version. Installs of
+v0.3.0 and v0.3.1 update to v0.4.0 in Settings because all use the production signing key; v0.1.0
+installs still need one manual v0.3.0+ install because of the earlier key rotation.

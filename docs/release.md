@@ -168,12 +168,25 @@ managed CUDA runtime, GPU test and shared-folder script runner, three new Workbe
 (Containers, Docker Engine & Compose, Rust), and expanded shared-folder ignore rules. See
 `docs/PLAN.md` section "Drawbacks round (v0.4.0)" for details and verification evidence.
 
-Release gates for this tag:
-- Workbench build succeeds with the new packages and stays below 2 GiB.
-- Release workflow publishes installers, engine, rebuilt Workbench, signatures, `latest.json` and
-  `bootstrap.json`; `/releases/latest/download/` resolves to 0.4.0.
-- After publishing, boot the new 0.4.0 Workbench image through the app and confirm Podman is
-  preinstalled and `podman run hello-world` works as the normal user.
+### v0.4.0 published
+
+Tag `v0.4.0` (commit `f096693`) was built and published by the Release workflow run
+`52184798774` on 2026-12-27T23:26:42Z:
+<https://github.com/geethudinoyt/AnyOS/releases/tag/v0.4.0>. The first draft image showed
+`podman-compose` needed netavark's recommended `nftables`/`aardvark-dns`; those were added to the
+Workbench package list (`scripts/build-workbench.sh`) and the Packs, and the release was rebuilt.
+Final assets: `AnyOS_0.4.0_x64-setup.exe` 13,795,022 bytes
+(`2950b3816690b8d9f3538964b286934a1d76a257653b5c0c4ecac82339dc3612`),
+`AnyOS_0.4.0_x64_en-US.msi` 15,728,640 bytes
+(`4a1c38721814f8d9275e7841d2c99c25056944c0b084e27a79a9777ca52994c8`),
+`anyos-engine-0.4.0.zip` 88,318,756 bytes
+(`bd0f705357c453e98d93847aa2b37b67648091beccff73923a04dccccad265d7`),
+`anyos-workbench-0.4.0.qcow2` 1,979,891,712 bytes / 1.84 GiB
+(`639315f010a66e0a949a0f149dfb978fcf274595a7b5f1fc800cb55cb338ae4d`), plus signatures and
+manifests. `/releases/latest/download/latest.json` and `bootstrap.json` resolve to 0.4.0; public
+HEAD requests return matching sizes. The final image was booted through the debug app: 8 vCPU /
+7.8 GiB RAM / 2 GB swap, HDA audio, Podman + podman-compose + pkg-config present, and both
+`podman run hello-world` and `podman-compose -f compose.yaml up` succeeded out of the box.
 
 ## Published v0.3.1 release
 

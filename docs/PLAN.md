@@ -284,13 +284,13 @@ Still external / future:
   marker. Real-app E2E: Study & notes installed, marker and binaries confirmed, state persisted
   after navigation, Remove removed packages and cleared the marker while base tools stayed.
 - **High-DPI, responsive and accessibility pass.** Startup window now fits inside the monitor's
-  logical work area (shrinking on 1366?768@125% / 1080p@150% instead of opening off-screen); min
-  window is 900?560. Added responsive breakpoints at 1120/1020/940px width and 700px height,
+  logical work area (shrinking on 1366×768@125% / 1080p@150% instead of opening off-screen); min
+  window is 900×560. Added responsive breakpoints at 1120/1020/940px width and 700px height,
   raised `--text-3` contrast, added global `:focus-visible` rings, reduced-motion override,
   high-contrast token fallback, text selection for page content, dialog roles, aria-labels on
   icon-only controls, aria-live for progress/log/toasts, Space/Enter keyboard handling for
   cards/screenshots and proper roles/labels on search, selects, ranges and progress bars.
-  Mock-backed browser audit across 7 screens at 900?560, 1024?640, 1280?720 and 1440?900 found
+  Mock-backed browser audit across 7 screens at 900×560, 1024?640, 1280?720 and 1440?900 found
   zero horizontal overflow and zero unnamed controls; Setup verified at the same sizes after
   fixing a grid min-content overflow in setup component rows.
 - **Workbench image headroom.** Build cleanup now keeps English locales only, keeps only
@@ -310,7 +310,7 @@ Root cause of silent YouTube/Firefox audio in Workbench was two-layered:
 1. `vm.rs` launched QEMU without any sound device or host audio backend (`-audiodev`/HDA), so
 the guest had no sound card at all.
 2. Workbench images up to 0.3.0 were built with `--no-install-recommends` and did not include
-PulseAudio/PipeWire/ALSA tools ? only `libpulse0` and the Xfce panel plugin. Even when an HDA
+PulseAudio/PipeWire/ALSA tools — only `libpulse0` and the Xfce panel plugin. Even when an HDA
 card was added manually, the HDA codec powered on muted at 0% and PulseAudio's default sink
 inherited that mute.
 
@@ -353,9 +353,9 @@ DirectSound, `ensure_audio` installed PulseAudio in the background, `/proc/asoun
 
 ## Drawbacks round (v0.4.0)
 
-Goal: remove or work around the practical limits of the 0.3.x Workbench VM ? resource
+Goal: remove or work around the practical limits of the 0.3.x Workbench VM — resource
 ceilings, containers, GPU/CUDA, localhost services, shared-folder churn, backups and missing
-dev tools ? and verify each in the real app.
+dev tools — and verify each in the real app.
 
 ### What changed
 
@@ -364,7 +364,7 @@ dev tools ? and verify each in the real app.
   (`host_capacity`) and grows a stopped machine's qcow2 with `qemu-img resize`; a Tune modal on
   each Library card edits RAM/vCPU/disk. `Settings` gained `defaults_version` and migrates the
   untouched legacy 4096 MB / 4 vCPU / 20 GB defaults once to `qemu::recommended_resources()`
-  (host-aware: 8 GB / 8 vCPU / 64 GB on this 32 GB / 32-thread PC; bounded 2?8 GB and 2?8 vCPU).
+  (host-aware: 8 GB / 8 vCPU / 64 GB on this 32 GB / 32-thread PC; bounded 2–8 GB and 2–8 vCPU).
   The default Workbench record auto-tunes once on its next start if it was created with the old
   4 GB/4 vCPU shape (never shrinks, custom machines untouched). A guest helper creates a 2 GB
   `/swapfile` on apt desktops when no swap exists; another grows the root partition/filesystem
@@ -406,7 +406,7 @@ dev tools ? and verify each in the real app.
 
 ### Verified in the real debug app (WHPX, published 0.3.1 base unless noted)
 
-- Legacy data migration: `settings.json` rewritten 4096/4/20 ? 8192/8/64 with `defaults_version=1`;
+- Legacy data migration: `settings.json` rewritten 4096/4/20 → 8192/8/64 with `defaults_version=1`;
   a legacy Workbench record (4096/4) auto-tuned to 8192/8 on start (`NPROC=8`, 7.8 GiB RAM,
   `/swapfile 2G`).
 - Tune modal: 10 GB / 6 vCPU / 80 GB saved; `qemu-img` virtual size 80 GiB; next boot guest
@@ -416,10 +416,10 @@ dev tools ? and verify each in the real app.
   40 s; `docker --version` 26.1.5, `docker compose version` 2.26.1-4, daemon active, new SSH
   session groups include `docker`, `docker run hello-world` OK as `anyos`.
 - Rust pack: installed in 44 s; `rustc 1.85.1`, `cargo 1.85.1`, `pkg-config 1.8.1`; compiled and
-  ran `/tmp/rusttest/hello` ? `rust-compile-ok`.
-- Ports modal: added 8080 while VM running ? host `curl http://127.0.0.1:8080/` returned guest
-  HTTP server output; stopped/restarted VM with rule saved ? same curl worked after guest server
-  start; removed rule ? port closed and `port_forwards` empty; reserved host port 55452 showed
+  ran `/tmp/rusttest/hello` → `rust-compile-ok`.
+- Ports modal: added 8080 while VM running → host `curl http://127.0.0.1:8080/` returned guest
+  HTTP server output; stopped/restarted VM with rule saved → same curl worked after guest server
+  start; removed rule → port closed and `port_forwards` empty; reserved host port 55452 showed
   the backend error in the modal.
 - Restore points: created `before-change` and `after-change` via UI; snapshot list showed both;
   restored `before-change` and deleted `after-change`; next boot had `rp-test.txt` absent and
@@ -456,3 +456,26 @@ dev tools ? and verify each in the real app.
 ### Follow-up on v0.4.0 draft image check
 
 Booting the first v0.4.0 draft Workbench image from the Release workflow revealed `podman run` worked but `podman-compose` failed because building with `--no-install-recommends` skipped netavark's recommended `nftables` (and `aardvark-dns`). Installing those packages inside the draft VM fixed compose immediately (`Hello from Docker!`, `COMPOSE_RC=0`). The build script, Containers/Home server/Docker Packs and docs were updated, the draft release and tag were replaced, and the image rebuilt so Compose works out of the box.
+
+### v0.4.0 published
+
+- Commits on `main`: `502599c` (feature round) and `f096693` (include `nftables` and
+  `aardvark-dns` for out-of-the-box Podman Compose). Annotated tag `v0.4.0` points at `f096693`;
+  Release workflow run `52184798774` succeeded (Workbench build, installer/content job) and
+  CI run `52184789548` on the same commit succeeded.
+- Draft image check caught netavark needing its recommended `nftables` (and `aardvark-dns`) when
+  Workbench is built with `--no-install-recommends`: `podman run` worked, `podman-compose` initially
+  failed with `unable to execute nft`. The first draft release and tag were deleted, the build
+  script + Packs + docs were updated, and the release was rebuilt. Final image verified through
+  the debug app: Podman, podman-compose, pkg-config, PulseAudio/HDA, swap, subuid mapping present;
+  `podman run hello-world` and `podman-compose -f compose.yaml up` both returned `Hello from Docker!`
+  with no extra installs.
+- Published [AnyOS 0.4.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.4.0) on
+  2026-12-27T23:26:42Z with 8 assets: `AnyOS_0.4.0_x64-setup.exe` 13,795,022 bytes
+  (`2950b381...3612`), `AnyOS_0.4.0_x64_en-US.msi` 15,728,640 bytes (`4a1c3872...94c8`),
+  `anyos-engine-0.4.0.zip` 88,318,756 bytes
+  (`bd0f705357c453e98d93847aa2b37b67648091beccff73923a04dccccad265d7`),
+  `anyos-workbench-0.4.0.qcow2` 1,979,891,712 bytes / 1.84 GiB
+  (`639315f010a66e0a949a0f149dfb978fcf274595a7b5f1fc800cb55cb338ae4d`), and manifests/signatures.
+  Public `/releases/latest/download/latest.json` and `bootstrap.json` return HTTP 200, report
+  version 0.4.0, and HEAD requests for engine/Workbench/installers return matching sizes.
