@@ -31,7 +31,6 @@ export default function App() {
   const init = useStore((s) => s.init);
   const catalog = useStore((s) => s.catalog);
   const qemu = useStore((s) => s.qemu);
-  const bootstrap = useStore((s) => s.bootstrap);
   const setupDismissed = useStore((s) => s.setupDismissed);
   const displayVm = useStore((s) => s.displayVm);
   const terminalVm = useStore((s) => s.terminalVm);
@@ -41,7 +40,7 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
-  const [appVersion, setAppVersion] = useState("0.5.1");
+  const [appVersion, setAppVersion] = useState("0.6.0");
   const settings = useStore((s) => s.settings);
   const updateCheckStarted = useRef(false);
   const route = useRoute();
@@ -166,11 +165,12 @@ export default function App() {
 
   if (!ready) return <Splash />;
 
-  // The shell is small on purpose: until the automatic setup has finished,
-  // this is the only screen the person sees. It never asks them to install a
-  // component by hand.
-  const setupComplete = Boolean(bootstrap?.ready && qemu?.found && qemu?.qemu_img);
-  if (!setupComplete || !setupDismissed) return <SetupScreen />;
+  // The shell is small on purpose: until the automatic setup has finished and
+  // the person leaves the Ready screen, this is the only screen they see. It
+  // never asks them to install a component by hand. An already-working
+  // installation (engine + machines) is never sent back here just because a
+  // content marker is being repaired.
+  if (!setupDismissed) return <SetupScreen />;
 
   const distro =
     route.name === "distro" ? catalog.find((d) => d.id === route.id) ?? null : null;

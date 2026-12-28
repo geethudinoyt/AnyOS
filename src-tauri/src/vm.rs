@@ -1047,6 +1047,7 @@ pub fn create_vm_inner(mut req: CreateVmRequest) -> Result<store::VmRecord, Stri
         gpu_mode: "auto".into(),
         gpu_fallback: false,
         gpu_note: None,
+        safe_mode: false,
     };
     store::save(&rec).map_err(|e| e.to_string())?;
     Ok(rec)
@@ -1288,8 +1289,13 @@ pub fn start_vm(
     id: String,
     width: Option<u32>,
     height: Option<u32>,
+    safe_mode: Option<bool>,
 ) -> Result<VmView, String> {
     let mut rec = store::load(&id).map_err(|e| e.to_string())?;
+    // Safe mode isolates problems: no shared-folder sync, port forwards,
+    // audio or starter extras (and no agent install/sync restart), always the
+    // software display. It is a per-session choice, cleared when it stops.
+    let safe = safe_mode.unwrap_or(false);
     // Presenter preference for this machine:
     //   "auto"   - software-safe VNC display (default; works everywhere)
     //   "native" - try hardware 3D (native SDL/GL window) first, fall back to
@@ -1302,8 +1308,8 @@ pub fn start_vm(
     // Auto (the default) and vnc use the software-safe VNC display. Only an
     // explicit Hardware 3D choice starts the native SDL/GL presenter; if that
     // cannot start, the loop below falls back to VNC automatically.
-    let want_native = gpu_mode == "native" && cfg!(target_os = "windows"); // A stale pid or suspended flag from an abrupt exit (the dev watcher kills
-                                                                           // the process tree) must not be trusted as a live machine.
+    let want_native = !safe && gpu_mode == "native" && cfg!(target_os = "windows"); // A stale pid or suspended flag from an abrupt exit (the dev watcher kills
+                                                                                    // the process tree) must not be trusted as a live machine.
     if !record_alive(&rec) && (rec.suspended || rec.pid != 0) {
         rec.suspended = false;
         rec.pid = 0;
@@ -1375,8 +1381,9 @@ pub fn start_vm(
                 state.ws_ports.lock().unwrap().insert(id.clone(), ws);
             }
         }
-        // An adopted machine keeps its agent; keep the folder syncing too.
-        if rec.agent_port != 0 && !rec.agent_token.is_empty() {
+        // An adopted machine keeps its agent; keep the folder syncing too
+        // (unless it was started in Safe mode, where sync stays off).
+        if !rec.safe_mode && rec.agent_port != 0 && !rec.agent_token.is_empty() {
             let host_dir = rec.share_dir();
             tauri::async_runtime::spawn(crate::agent::sync_loop(
                 id.clone(),
@@ -1408,10 +1415,17 @@ pub fn start_vm(
         engine_candidates.push((previous, true));
     }
 
+    // A fresh launch starts with a clean slate: notes from an earlier boot
+    // (fallback reasons, skipped forwards) must not outlive the session they
+    // describe, or the health badges would keep reporting stale problems.
+    rec.safe_mode = safe;
+    let _ = store::save(&rec);
     let dir = store::vm_dir(&id);
     let disk = dir.join("disk.qcow2");
     let log = dir.join("console.log");
     let start_log = dir.join("qemu-start.log");
+    let _ = std::fs::remove_file(dir.join("startup-mode.txt"));
+    let _ = std::fs::remove_file(dir.join("port-forwards.txt"));
     let (disp_w, disp_h) = display_mode(width, height);
     let vga_mode = format!("virtio-vga,xres={disp_w},yres={disp_h},edid=on");
     let gl_vga_mode = format!("virtio-vga-gl,xres={disp_w},yres={disp_h},edid=on");
@@ -1427,6 +1441,10 @@ pub fn start_vm(
         .port_forwards
         .iter()
         .filter(|rule| {
+            if safe {
+                // Safe mode starts with no user port forwards.
+                return false;
+            }
             let internal = [
                 rec.ssh_port,
                 rec.agent_port,
@@ -1571,6 +1589,8 @@ pub fn start_vm(
     let mut child_and_label: Option<(std::process::Child, String, bool, bool)> = None;
     let mut last_error = String::new();
     let mut gl_error: Option<String> = None;
+    // Safe mode is software-safe: audio is skipped along with the other extras.
+    let audio_choices: Vec<bool> = if safe { vec![false] } else { vec![true, false] };
     // Try the native GL presenter first when selected, then VNC on the same
     // engine if it cannot start or its SDL window never appears.
     let presenters: Vec<bool> = if want_native {
@@ -1586,7 +1606,7 @@ pub fn start_vm(
             // First try with audio (the normal path). Only if every acceleration
             // mode fails with audio enabled do the same modes get tried without it,
             // so a PC with no usable output device can still start Linux.
-            'audio: for with_audio in [true, false] {
+            'audio: for with_audio in audio_choices.iter().copied() {
                 for (index, (accel, cpu, label)) in attempts.iter().enumerate() {
                     let mut cmd = build_cmd(engine_path, accel, cpu, with_audio, *use_gl)?;
                     let mut child = match cmd.spawn() {
@@ -1694,28 +1714,26 @@ pub fn start_vm(
             rec.gpu_note = None;
         }
     }
+    // Record every fallback of this launch (newline-separated) so the health
+    // badge and "Why is this slow?" can explain all of them. Safe mode skips
+    // audio on purpose, so it is not reported as an audio failure.
+    let mut startup_notes: Vec<&str> = Vec::new();
     if !used_gl && want_native && gl_error.is_some() {
-        let _ = std::fs::write(
-            dir.join("startup-mode.txt"),
-            "Hardware 3D could not start on this PC; the machine is using the software display (VNC) instead.",
-        );
+        startup_notes.push("Hardware 3D could not start on this PC; the machine is using the software display (VNC) instead.");
     }
-    if !audio_enabled {
-        let _ = std::fs::write(
-            dir.join("startup-mode.txt"),
-            "Audio output could not start on this PC; the machine is running without sound.",
-        );
-    } else if startup_mode.contains("previous engine") {
-        let _ = std::fs::write(
-            dir.join("startup-mode.txt"),
-            "The updated engine failed to start; AnyOS rolled back to the previous engine for this launch.",
-        );
+    if !audio_enabled && !safe {
+        startup_notes
+            .push("Audio output could not start on this PC; the machine is running without sound.");
+    }
+    if startup_mode.contains("previous engine") {
+        startup_notes.push("The updated engine failed to start; AnyOS rolled back to the previous engine for this launch.");
     } else if startup_mode.starts_with("software") && status.whpx {
         // Keep this in the machine folder; the UI still works, just slower.
-        let _ = std::fs::write(
-            dir.join("startup-mode.txt"),
-            "Hardware acceleration could not start; AnyOS fell back to software emulation.",
-        );
+        startup_notes
+            .push("Hardware acceleration could not start; AnyOS fell back to software emulation.");
+    }
+    if !startup_notes.is_empty() {
+        let _ = std::fs::write(dir.join("startup-mode.txt"), startup_notes.join("\n"));
     }
     if !skipped_forwards.is_empty() {
         let list = skipped_forwards
@@ -1750,7 +1768,9 @@ pub fn start_vm(
     }
 
     // Prepare the folder inside the guest, install the agent, then keep the
-    // folder in step with Windows for as long as the machine runs.
+    // folder in step with Windows for as long as the machine runs. Safe mode
+    // skips all of this: no shared-folder sync and no guest agent to isolate
+    // problems from the extras AnyOS adds.
     let ssh_port = rec.ssh_port;
     let user = rec.user();
     let agent_port = rec.agent_port;
@@ -1762,26 +1782,28 @@ pub fn start_vm(
     let state_file = store::vm_dir(&id).join("sync-state.json");
     let sync_id = id.clone();
     let sync_user = user.clone();
-    std::thread::spawn(move || {
-        ensure_share(ssh_port, &sync_user);
-        if crate::agent::install(ssh_port, &sync_user, &agent_token) {
-            tauri::async_runtime::spawn(crate::agent::sync_loop(
-                sync_id,
-                agent_port,
-                agent_token,
-                host_dir,
-                monitor_port,
-                pid,
-                pid_start,
-                state_file,
-            ));
-        }
-    });
+    if !safe {
+        std::thread::spawn(move || {
+            ensure_share(ssh_port, &sync_user);
+            if crate::agent::install(ssh_port, &sync_user, &agent_token) {
+                tauri::async_runtime::spawn(crate::agent::sync_loop(
+                    sync_id,
+                    agent_port,
+                    agent_token,
+                    host_dir,
+                    monitor_port,
+                    pid,
+                    pid_start,
+                    state_file,
+                ));
+            }
+        });
+    }
 
     // Desktop audio: install/start PulseAudio on older Workbench images that
     // shipped without it, and unmute the virtual HDA mixer. This runs in its
     // own thread so a slow package download never delays the agent or share.
-    let wants_apt = wants_apt_helpers(&rec);
+    let wants_apt = !safe && wants_apt_helpers(&rec);
     if wants_apt && audio_enabled {
         let audio_user = user.clone();
         std::thread::spawn(move || ensure_audio(ssh_port, &audio_user));
@@ -1818,7 +1840,7 @@ pub fn start_vm(
     }
 
     // A chosen starter kit is installed on the first boot that sees it.
-    if let Some(profile) = rec.profile.clone() {
+    if let Some(profile) = if safe { None } else { rec.profile.clone() } {
         if !rec.profile_done {
             let app_handle = app.clone();
             let vm_id = id.clone();
@@ -1843,7 +1865,11 @@ pub fn start_vm(
         state.ws_ports.lock().unwrap().insert(id.clone(), ws);
     }
 
-    crate::audit::record("vm.start", &format!("Started {}", rec.name));
+    if safe {
+        crate::audit::record("vm.start", &format!("Started {} in Safe mode", rec.name));
+    } else {
+        crate::audit::record("vm.start", &format!("Started {}", rec.name));
+    }
     Ok(view(rec, &state))
 }
 
@@ -2742,9 +2768,12 @@ pub(crate) async fn stop_vm_inner(state: &AppState, id: &str) {
     state.ws_ports.lock().unwrap().remove(id);
 
     // Collect the machine's working folder before it goes away, so nothing
-    // saved in the guest is lost when the window closes.
+    // saved in the guest is lost when the window closes. Safe-mode sessions
+    // never had folder sync, so there is nothing to collect.
     if let Some(r) = rec.clone() {
-        let _ = tauri::async_runtime::spawn_blocking(move || pull_share(&r)).await;
+        if !r.safe_mode {
+            let _ = tauri::async_runtime::spawn_blocking(move || pull_share(&r)).await;
+        }
     }
 
     let _ = tauri::async_runtime::spawn_blocking(move || match child {
@@ -2759,6 +2788,7 @@ pub(crate) async fn stop_vm_inner(state: &AppState, id: &str) {
         r.pid = 0;
         r.pid_start = 0;
         r.suspended = false;
+        r.safe_mode = false;
         let _ = store::save(&r);
     }
     if let Some(r) = rec {

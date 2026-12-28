@@ -54,6 +54,7 @@ export interface Vm {
   gpu_mode?: string;
   gpu_fallback?: boolean;
   gpu_note?: string | null;
+  safe_mode?: boolean;
 }
 
 export interface FitResult {
@@ -488,4 +489,177 @@ export interface Milestone {
   label: string;
   description: string;
   achieved: boolean;
+}
+
+export interface HostMetrics {
+  cpu_percent: number;
+  host_cpus: number;
+  host_mem_total_mb: number;
+  host_mem_avail_mb: number;
+  qemu_cpu_percent: number;
+  qemu_rss_mb: number;
+}
+
+export interface GuestMetrics {
+  cpu_percent: number;
+  load1: number;
+  cpus: number;
+  mem_total: number;
+  mem_avail: number;
+  swap_total: number;
+  swap_free: number;
+  disk_total: number;
+  disk_free: number;
+  net_rx_bytes: number;
+  net_tx_bytes: number;
+  uptime: number;
+}
+
+export interface VmMetrics {
+  vm_id: string;
+  running: boolean;
+  sampled_at: string;
+  host: HostMetrics;
+  guest: GuestMetrics | null;
+}
+
+export interface GuestProcess {
+  pid: number;
+  cpu_percent: number;
+  mem_percent: number;
+  rss_kb: number;
+  elapsed_secs: number;
+  command: string;
+  args: string;
+}
+
+export interface VmStorage {
+  id: string;
+  name: string;
+  running: boolean;
+  source_kind: string;
+  disk_gb: number;
+  virtual_bytes: number;
+  actual_bytes: number;
+  file_bytes: number;
+  backing_file: string | null;
+  backing_ok: boolean;
+  share_bytes: number;
+}
+
+export interface ImageStorage {
+  name: string;
+  path: string;
+  bytes: number;
+  virtual_bytes: number;
+  current: boolean;
+  referenced: boolean;
+  referenced_by: string[];
+}
+
+export interface CacheStorage {
+  id: string;
+  label: string;
+  detail: string;
+  path: string;
+  bytes: number;
+}
+
+export interface StorageDashboard {
+  data_dir: string;
+  host_free_bytes: number;
+  host_total_bytes: number;
+  total_used_bytes: number;
+  machines: VmStorage[];
+  images: ImageStorage[];
+  caches: CacheStorage[];
+  backups_bytes: number;
+  generated_at: string;
+}
+
+export interface DiskCheck {
+  vm_id: string;
+  name: string;
+  running: boolean;
+  checked_at: string;
+  status: "ok" | "info" | "warning" | "error";
+  summary: string;
+  virtual_bytes: number;
+  actual_bytes: number;
+  file_bytes: number;
+  backing_file: string | null;
+  backing_ok: boolean;
+  errors: number;
+  leaks: number;
+  corruptions: number;
+  issues: string[];
+  can_repair: boolean;
+  repaired: boolean;
+}
+
+export interface BenchmarkResult {
+  vm_id: string;
+  name: string;
+  ran_at: string;
+  cpu_single_ops: number;
+  cpu_multi_ops: number;
+  cpu_workers: number;
+  disk_write_mb_s: number;
+  disk_read_mb_s: number;
+  cpu_single_points: number;
+  cpu_multi_points: number;
+  write_points: number;
+  read_points: number;
+  total_score: number;
+  rating: string;
+  recommendations: string[];
+  notes: string[];
+}
+
+export interface VmHealth {
+  vm_id: string;
+  name: string;
+  status: "ok" | "warning" | "error" | "stopped";
+  label: string;
+  reasons: string[];
+  safe_mode: boolean;
+}
+
+export interface SlowFinding {
+  area: string;
+  severity: "error" | "warning" | "info" | "good";
+  title: string;
+  detail: string;
+  action: string | null;
+}
+
+export interface SlowReport {
+  vm_id: string;
+  name: string;
+  running: boolean;
+  verdict: string;
+  summary: string;
+  findings: SlowFinding[];
+  sampled_at: string;
+}
+
+export interface SelfTestStep {
+  id: string;
+  title: string;
+  status: "pass" | "warn" | "fail" | "skip";
+  detail: string;
+  ms: number;
+}
+
+export interface SelfTestReport {
+  ran_at: string;
+  vm_id: string | null;
+  vm_name: string | null;
+  overall: "pass" | "attention" | "failed";
+  summary: string;
+  passed: number;
+  warned: number;
+  failed: number;
+  skipped: number;
+  steps: SelfTestStep[];
 }

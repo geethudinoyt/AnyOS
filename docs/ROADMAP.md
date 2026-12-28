@@ -1,14 +1,30 @@
 # AnyOS roadmap: the 150 upgrades
 
-Status as of AnyOS **v0.5.1**. Every item from the 150-upgrade list is tracked here; items without a status in the table below are **Planned** (not implemented yet). A tickable working copy of all 150 items is in [BUILD_LIST.md](../BUILD_LIST.md).
+Status as of AnyOS **v0.6.0**. Every item from the 150-upgrade list is tracked here; items without a status in the table below are **Planned** (not implemented yet). A tickable working copy of all 150 items is in [BUILD_LIST.md](../BUILD_LIST.md).
 
 ## Legend
 
-- **Shipped v0.5.1** - implemented and verified in this release (Care, privacy & history batch).
+- **Shipped v0.6.0** - implemented and verified in this release (machine insights, self-test & repair, health badges and Safe mode).
+- **Shipped v0.5.1** - care, privacy and daily-use polish.
 - **Shipped v0.5.0** - onboarding, apps lifecycle, Pack variants, auto-fit, terminal tabs/splits, palette, Coach and updates.
 - **Shipped earlier** - already delivered in v0.3.x or v0.4.x.
 - **Partial** - a useful part is shipped; the remaining part is still planned.
 - **Planned** - not implemented yet; kept on the backlog.
+
+## v0.6.0 batch (10 shipped)
+
+| # | Upgrade | Status | What shipped |
+| --- | --- | --- | --- |
+| 79 | Live CPU, RAM, disk and network graphs for VM and host. | **Shipped v0.6.0** | Machine insights → Performance polls `vm_metrics` every 1.5 s: Linux CPU, memory, swap, disk and network from the guest agent's new `/metrics` endpoint (agent v3); Windows CPU/RAM and the QEMU process CPU/RSS from Windows APIs (no PowerShell/WMI); drawn as history sparklines. Verified live: QEMU 0.78% idle → 245.7% (2.46 host cores) after a benchmark, guest CPU 0.1% idle / 30.5% busy, 32 host threads. |
+| 80 | Guest process/task monitor in the AnyOS UI. | **Shipped v0.6.0** | Processes tab lists the 40 busiest Linux processes (PID, CPU%, MEM%, RSS, running time, command, args) and stops a process after inline confirmation (`SIGTERM`). Verified: a `python3` busy loop was stopped ("Asked python3 (PID 2417) to stop.") and disappeared; PID 1 and Xorg (PID 883) were refused as protected. |
+| 87 | Storage dashboard showing actual vs virtual disk usage per VM, plus images/caches. | **Shipped v0.6.0** | Storage & disk tab: Windows drive used/free, per-machine on-disk vs virtual size (`qemu-img info` actual-size / virtual-size), backing image presence, shared-folder size, images with current/in-use/unused badges, and engine, previous engine, downloads and backups sizes. Verified: overlay 48 MB on disk vs 64.0 GB virtual, workbench-0.5.1.qcow2 1.8 GB current + used by My Linux PC, engine 446 MB. |
+| 90 | Virtual disk health check and repair wizard. | **Shipped v0.6.0** | Check disk runs `qemu-img check` on the stopped overlay (running machines show usage/backing only and ask to stop), parses errors, leaked clusters and corruptions, and lists issues; Repair disk runs `qemu-img check -r all` only after confirmation and is audit-logged. Verified stopped: "No errors were found — the virtual disk is healthy." (50.1 MB on disk, 64.0 GB virtual, backing present). Honest note: the repair command itself is covered by parser/unit tests and the checked/clean path, but was not exercised against a deliberately corrupted disk. |
+| 94 | Benchmark button with score and tuning recommendations. | **Shipped v0.6.0** | Runs inside Linux: Python integer loop (one core, then a multiprocessing pool up to 8 workers) and 192 MB `dd` write/read; each of the four results is worth 25 points, with an Excellent/Good/Fair/Slow rating and advice comparing vCPU/RAM/disk with this PC and checking WHPX and startup notes. Verified live: 67–83/100 Good (single 9–17M ops/s, 8 workers 67–107M ops/s, write 452–505 MB/s, read 4.3–9.2 GB/s). |
+| 98 | Doctor detail view with per-check "Fix" and "Re-run this check" buttons. | **Shipped v0.6.0** | Every Self-check row has Re-run (`doctor_check_one`) and, when repairable and not ok, Fix (`doctor_fix`: storage-write, engine, workbench, setup, machines, shares); a new "Shared folders" check verifies each machine's share folder is writable. Verified: renamed the host share folder away, Re-run showed the warning, Fix recreated it and repaired permissions inside Linux, and the row returned to ok. |
+| 103 | "Run self-test" button covering engine, Workbench, shares, network and agent end to end. | **Shipped v0.6.0** | `run_self_test(id)` checks engine version, Workbench image, setup content, WHPX, Windows disk space, machine disk and backing chain, display stream, guest agent, a real shared-folder round-trip (host→guest then guest→host probe files, always cleaned up), Linux network (UDP DNS probe to 10.0.2.3 plus default route) and port forwards. Verified live: running 10 passed / 1 skipped (no forwards); stopped 6 passed / 5 skipped; Safe mode 9 passed / 2 skipped (share round-trip and forwards). Report saved to `selftest-last.json` and audit-logged. |
+| 104 | Safe-mode launch without packs/shares to isolate problems. | **Shipped v0.6.0** | `start_vm` accepts `safe_mode`: no shared-folder sync or agent install, no user port forwards, audio off, no audio/swap/checklist/starter threads, always VNC; per-session flag cleared on stop; Safe mode pill on the card and desktop toolbar; confirm-first from the machine card. Verified: forward 8123→18123 not listening, a host probe file was not synced into Linux, startup notes stayed empty, self-test skipped share and forwards; after a normal start the forward listened again and folder sync worked. |
+| 105 | Per-component repair actions for engine, Workbench, agent and shared folders. | **Shipped v0.6.0** | `repair_component(engine|workbench|agent|share)`: engine and Workbench are re-downloaded, SHA-256 verified and reinstalled through the setup pipeline (refused while a machine is running); agent is reinstalled over SSH and waited for on `/health`; shared folders recreate the Windows folder, fix ownership/permissions in Linux and write a probe file. Shown in Settings → Self-check → "End-to-end self-test & repairs" and in the insights Self-test tab. Verified live: shared folders and guest agent repaired while running, engine repaired while stopped (16.1 s, verified and reinstalled), engine refused while running with a clear message, Workbench was repaired while stopped in 90.2 s ("AnyOS Workbench was downloaded, verified and reinstalled (version 0.5.1)."), and the existing machine booted again from the reinstalled base with SSH up and agent health OK. |
+| 108 | Health badges and "why is this machine slow?" diagnostics for every VM. | **Shipped v0.6.0** | Library cards show Healthy / Needs attention / Problem with the first reason; `list_vm_health` combines startup notes (software emulation, engine rollback, no audio, GL fallback), guest disk/memory/load and agent status. `why_is_it_slow` samples live metrics and explains hardware acceleration, display path, vCPU/RAM shape, guest CPU/memory/swap/disk and Windows pressure, with action buttons (Windows features, Tune, Processes, Storage). Verified: "Needs attention · Guest agent is not answering yet" during boot, "Healthy" when up; under real memory pressure (7% free) it reported "Some slowdowns found — Linux is almost out of memory" and the badge turned Needs attention. |
 
 ## v0.5.1 batch (15 shipped, 5 partial)
 
@@ -178,22 +194,22 @@ Status as of AnyOS **v0.5.1**. Every item from the 150-upgrade list is tracked h
 | 76 | ⭐ Native GPU/3D presenter (GL/Vulkan) with per-VM GPU mode and software fallback. (highlighted) | Partial |
 | 77 | GPU compatibility check with per-app guidance (Blender, CAD, games). | Planned |
 | 78 | Performance modes: Low / Balanced / High graphics quality. | Planned |
-| 79 | Live CPU, RAM, disk and network graphs for VM and host. | Planned |
-| 80 | Guest process/task monitor in the AnyOS UI. | Planned |
+| 79 | Live CPU, RAM, disk and network graphs for VM and host. | Shipped v0.6.0 | Machine insights → Performance: live Linux CPU/memory/disk/network/swap sparklines from agent `/metrics` plus Windows CPU/RAM and QEMU process CPU/RSS from Windows APIs. Verified live. |
+| 80 | Guest process/task monitor in the AnyOS UI. | Shipped v0.6.0 | Machine insights → Processes: 40 busiest Linux processes with CPU/RAM/args and confirm-first SIGTERM Stop; core system/desktop processes are refused. Verified live. |
 | 81 | Resource sliders while running (hot-add vCPU/RAM where supported). | Planned |
 | 82 | Automatic idle suspend/resume, with “keep running while I’m away” toggle. | Planned |
 | 83 | Power-aware behavior: pause VMs on battery/low power and resume on AC. | Planned |
 | 84 | Fast-start snapshot for Workbench so first open feels instantaneous. | Planned |
 | 85 | Optional background preload of the default Workbench at app launch. | Planned |
 | 86 | Disk compact tool: fstrim guest, shrink overlay, show reclaimed space. | Shipped v0.5.1 |
-| 87 | Storage dashboard showing actual vs virtual disk usage per VM, plus images/caches. | Planned |
+| 87 | Storage dashboard showing actual vs virtual disk usage per VM, plus images/caches. | Shipped v0.6.0 | Machine insights → Storage & disk: host drive usage, per-VM actual vs virtual disk, backing image, share size, images with current/in-use badges, engine/downloads/backups sizes. Verified live. |
 | 88 | One-click cleanup assistant for old downloads, unused images and orphaned overlays. | Shipped v0.5.1 |
 | 89 | Snapshot thinning/retention policy. | Planned |
-| 90 | Virtual disk health check and repair wizard. | Planned |
+| 90 | Virtual disk health check and repair wizard. | Shipped v0.6.0 | Machine insights → Storage & disk: stopped-disk `qemu-img check` with leaked-cluster/corruption report and confirm-first `-r all` repair (audit-logged). Verified on a healthy disk; repair command not exercised on a deliberately corrupted disk. |
 | 91 | Network speed tuning and proxy configuration for QEMU user networking. | Planned |
 | 92 | Memory ballooning driver integration for better host memory sharing. | Planned |
 | 93 | Host CPU load awareness to avoid saturating Windows. | Planned |
-| 94 | Benchmark button with score and tuning recommendations. | Planned |
+| 94 | Benchmark button with score and tuning recommendations. | Shipped v0.6.0 | Machine insights → Benchmark: in-guest single-core, all-core, disk write and disk read scored out of 100 with rating and tuning advice. Verified live (67–83/100 Good). |
 | 95 | Battery/thermal-aware “quiet mode” for VM workloads. | Planned |
 
 ### Reliability, updates & self-care (96–110)
@@ -202,17 +218,17 @@ Status as of AnyOS **v0.5.1**. Every item from the 150-upgrade list is tracked h
 | --- | --- | --- |
 | 96 | ⭐ Update channel selector (Stable/Beta) plus notify/download/install preferences. (highlighted) | Shipped v0.5.0 |
 | 97 | Content-update progress dialog and an explicit “roll back this content update” button. | Partial |
-| 98 | Doctor detail view with per-check “Fix” and “Re-run this check” buttons. | Planned |
+| 98 | Doctor detail view with per-check “Fix” and “Re-run this check” buttons. | Shipped v0.6.0 | Settings → Self-check: every row has Re-run (`doctor_check_one`) and repairable rows have Fix (`doctor_fix`); new Shared folders check. Verified live by breaking and fixing the share folder. |
 | 99 | Diagnostics bundle export (logs, versions, disk checks) with a privacy preview. | Shipped v0.5.1 |
 | 100 | Crash recovery that keeps the VM alive, reopens the display and offers logs. | Partial |
 | 101 | Update history: installed versions, dates, signatures and changelog. | Partial |
 | 102 | Settings and machine-config backup/restore across PCs. | Shipped v0.5.1 |
-| 103 | “Run self-test” button covering engine, Workbench, shares, network and agent end to end. | Partial |
-| 104 | Safe-mode launch without packs/shares to isolate problems. | Planned |
-| 105 | Per-component repair actions for engine, Workbench, agent and shared folders. | Planned |
+| 103 | “Run self-test” button covering engine, Workbench, shares, network and agent end to end. | Shipped v0.6.0 | `run_self_test`: engine, Workbench, content, WHPX, disk, display stream, agent, shared-folder round-trip, Linux network and port forwards. Verified live (running 10 passed/1 skipped, stopped 6/5, Safe mode 9/2). |
+| 104 | Safe-mode launch without packs/shares to isolate problems. | Shipped v0.6.0 | Safe mode start from the machine card: no folder sync, port forwards, audio, agent install or starter extras; always VNC; cleared on stop; pill on card and desktop toolbar. Verified live. |
+| 105 | Per-component repair actions for engine, Workbench, agent and shared folders. | Shipped v0.6.0 | Per-component repair in Settings → Self-check and insights → Self-test: engine, Workbench, guest agent, shared folders. Verified live: share, agent and engine; Workbench shares the engine path (both verified live). |
 | 106 | Full offline Help Center installed with the app. | Planned |
 | 107 | Storage alerts before downloads with one-click cleanup. | Planned |
-| 108 | Health badges and “why is this machine slow?” diagnostics for every VM. | Planned |
+| 108 | Health badges and “why is this machine slow?” diagnostics for every VM. | Shipped v0.6.0 | Library health badges (Healthy / Needs attention / Problem + reason) from `list_vm_health`, and `why_is_it_slow` findings with action buttons. Verified live: boot warning, healthy, and memory-pressure warning. |
 | 109 | In-app release-notes viewer for app and content updates. | Partial |
 | 110 | “Report a problem” that prepares a local report the user can review before sending. | Shipped v0.5.1 |
 
@@ -273,11 +289,12 @@ Status as of AnyOS **v0.5.1**. Every item from the 150-upgrade list is tracked h
 
 ## Summary counts
 
+- Shipped v0.6.0: 10
 - Shipped v0.5.1: 15
 - Shipped v0.5.0: 11
 - Shipped earlier: 5
 - Partial: 17
-- Planned: 102
+- Planned: 92
 - Total: 150
 
 ## Backlog principles

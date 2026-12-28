@@ -54,6 +54,59 @@ pub struct AgentHealth {
     pub disk_free: u64,
 }
 
+/// Live counters reported by the guest agent's `/metrics` endpoint (agent
+/// version 3+). Every field is defaulted so an older agent that lacks the
+/// endpoint simply yields `None` instead of breaking the performance view.
+#[derive(Serialize, serde::Deserialize, Clone, Debug, Default)]
+pub struct GuestMetrics {
+    #[serde(default)]
+    pub cpu_percent: f32,
+    #[serde(default)]
+    pub load1: f64,
+    #[serde(default)]
+    pub cpus: i64,
+    #[serde(default)]
+    pub mem_total: u64,
+    #[serde(default)]
+    pub mem_avail: u64,
+    #[serde(default)]
+    pub swap_total: u64,
+    #[serde(default)]
+    pub swap_free: u64,
+    #[serde(default)]
+    pub disk_total: u64,
+    #[serde(default)]
+    pub disk_free: u64,
+    #[serde(default)]
+    pub net_rx_bytes: u64,
+    #[serde(default)]
+    pub net_tx_bytes: u64,
+    #[serde(default)]
+    pub uptime: f64,
+}
+
+/// Fetch the live guest metrics with a short timeout. Returns None when the
+/// agent is not answering or predates the `/metrics` endpoint.
+pub async fn metrics(port: u16, token: &str) -> Option<GuestMetrics> {
+    if port == 0 || token.is_empty() {
+        return None;
+    }
+    let quick = reqwest::Client::builder()
+        .connect_timeout(Duration::from_millis(1200))
+        .timeout(Duration::from_secs(3))
+        .build()
+        .ok()?;
+    let res = quick
+        .get(format!("http://127.0.0.1:{port}/metrics"))
+        .bearer_auth(token)
+        .send()
+        .await
+        .ok()?
+        .error_for_status()
+        .ok()?;
+    res.json::<GuestMetrics>().await.ok()
+}
+
 /// Install (or upgrade) the agent and start it. Runs over the SSH channel that
 /// already exists, so machines without an agent still work the old way.
 pub fn install(ssh_port: u16, user: &str, token: &str) -> bool {
@@ -763,6 +816,64 @@ pub fn agent_reinstall(id: String) -> Result<(), String> {
         ));
     });
     Ok(())
+}
+
+/// Reinstall the guest agent on a running machine and wait until it answers
+/// again. Unlike `agent_reinstall` (which heals in the background), this is
+/// the explicit repair action and reports whether the agent really came back.
+pub async fn repair_agent(id: String) -> Result<String, String> {
+    let rec = store::load(&id).map_err(|e| e.to_string())?;
+    if !crate::vm::record_alive(&rec) {
+        return Err("Start the machine first — the agent runs inside Linux.".into());
+    }
+    if rec.safe_mode {
+        return Err(
+            "This machine is running in Safe mode (shared-folder sync is off). Stop it and start it normally first."
+                .into(),
+        );
+    }
+    if rec.agent_token.is_empty() || rec.agent_port == 0 {
+        return Err("This machine has no agent yet.".into());
+    }
+    let ssh = rec.ssh_port;
+    let user = rec.user();
+    let token = rec.agent_token.clone();
+    let agent_port = rec.agent_port;
+    let monitor = rec.monitor_port;
+    let pid = rec.pid;
+    let pid_start = rec.pid_start;
+    let host_dir = rec.share_dir();
+    let state_path = store::vm_dir(&id).join("sync-state.json");
+    let name = rec.name.clone();
+    let loop_id = id.clone();
+    let installed = tauri::async_runtime::spawn_blocking(move || {
+        crate::vm::ensure_share_pub(ssh, &user);
+        install(ssh, &user, &token)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    if !installed {
+        return Err("The guest agent could not be reinstalled. The machine may still be starting — try again in a moment.".into());
+    }
+    tauri::async_runtime::spawn(sync_loop(
+        loop_id,
+        agent_port,
+        rec.agent_token.clone(),
+        host_dir,
+        monitor,
+        pid,
+        pid_start,
+        state_path,
+    ));
+    for _ in 0..12 {
+        if health_quick(agent_port, &rec.agent_token).await.is_some() {
+            return Ok(format!(
+                "Guest agent reinstalled on {name} and answering again. Shared-folder sync restarted."
+            ));
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    Err("The agent was reinstalled but is not answering yet. Give Linux a few seconds, then run the self-test again.".into())
 }
 
 #[tauri::command]

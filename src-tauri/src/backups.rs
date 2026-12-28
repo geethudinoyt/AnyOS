@@ -369,6 +369,7 @@ fn restore_inner(backup_id: &str) -> Result<String, String> {
             gpu_mode: "auto".into(),
             gpu_fallback: false,
             gpu_note: None,
+            safe_mode: false,
         };
         store::save(&rec).map_err(|e| e.to_string())?;
         Ok(id.clone())

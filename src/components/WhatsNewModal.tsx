@@ -1,13 +1,12 @@
 import { Sparkles, X } from "lucide-react";
 
 const HIGHLIGHTS = [
-  ["Terminal power tools", "Scrollback search, copy-all, paste, font zoom, saved font size/themes and saved command snippets that explain themselves before running."],
-  ["Keyboard shortcut sheet", "Press F1 or Ctrl+? anywhere (or open it from the palette) for AnyOS and Linux desktop shortcuts."],
-  ["Ports that find themselves", "The Ports dialog lists servers listening inside Linux with one-click Forward & open, plus common dev-port presets."],
-  ["Home folder archive", "Back up the Linux home folder to AnyOS\\Backups in one click (skips caches and heavy build folders)."],
-  ["Disk and data care", "Compact stopped machine disks, find old downloads or unused images with the cleanup assistant, and export a private diagnostics bundle."],
-  ["Privacy and history", "See exactly where AnyOS keeps data and what it contacts, view local activity/update history, export or import settings, and rotate the guest agent token."],
-  ["Smaller touches", "Learning milestones in Learn, Pack recommendations for the current machine, a tip when a list is empty, and a Fresh-start what's-new after updates."],
+  ["Machine insights", "A new insights button on every machine card shows live CPU, memory, disk and network graphs for Windows and Linux, plus the busiest Linux processes with a confirm-first Stop action."],
+  ["Why is this slow? and benchmark", "One click explains bottlenecks in plain words (hardware acceleration, vCPU, memory, swap, disk space, display path) and a built-in benchmark scores single-core, all-core, disk write and disk read speed with tuning advice."],
+  ["Storage and disk health", "See actual versus virtual disk use, images, caches and backups; check a stopped virtual disk for leaked clusters or corruption with qemu-img and repair it after confirmation."],
+  ["End-to-end self-test", "Checks the engine, Workbench content, acceleration, machine disk, display stream, guest agent, a real shared-folder round-trip and Linux networking, with a clear result per step."],
+  ["Repairs that explain themselves", "Every Self-check row can be re-run or fixed on its own, and you can repair one component at a time: engine, Workbench image, guest agent or shared folders."],
+  ["Health badges and Safe mode", "Machine cards show Healthy, Needs attention or Problem with the reason. A stopped machine can start in Safe mode with shared-folder sync, port forwards, audio and starter extras off."],
 ];
 
 /**

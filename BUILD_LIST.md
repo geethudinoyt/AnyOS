@@ -1,10 +1,10 @@
 # AnyOS build list: all 150 upgrades
 
-Status as of **AnyOS v0.5.1**. This is the working checklist of every upgrade in the original 150-item list, grouped by theme and in the original order.
+Status as of **AnyOS v0.6.0**. This is the working checklist of every upgrade in the original 150-item list, grouped by theme and in the original order.
 
-- **Done and verified:** 31 of 150 -- checked boxes (`Shipped v0.5.1`, `Shipped v0.5.0`, `Shipped earlier`)
+- **Done and verified:** 41 of 150 -- checked boxes (`Shipped v0.6.0`, `Shipped v0.5.1`, `Shipped v0.5.0`, `Shipped earlier`)
 - **Started / partial:** 17 -- unchecked, labelled `Partial`
-- **Not started yet:** 102 -- unchecked, labelled `Planned`
+- **Not started yet:** 92 -- unchecked, labelled `Planned`
 - **Details, notes and what shipped for each item:** [docs/ROADMAP.md](docs/ROADMAP.md)
 
 How to use this list:
@@ -103,44 +103,44 @@ How to use this list:
 - [ ] **74.** Shared-folder health check and permission repair tool. *(Planned)*
 - [ ] **75.** “Move files to another VM” transfer flow. *(Planned)*
 
-### Performance, graphics & storage (76–95) -- 2/20 done
+### Performance, graphics & storage (76–95) -- 7/20 done
 
 - [ ] **76.** ⭐ Native GPU/3D presenter (GL/Vulkan) with per-VM GPU mode and software fallback. *(Partial)*
 - [ ] **77.** GPU compatibility check with per-app guidance (Blender, CAD, games). *(Planned)*
 - [ ] **78.** Performance modes: Low / Balanced / High graphics quality. *(Planned)*
-- [ ] **79.** Live CPU, RAM, disk and network graphs for VM and host. *(Planned)*
-- [ ] **80.** Guest process/task monitor in the AnyOS UI. *(Planned)*
+- [x] **79.** Live CPU, RAM, disk and network graphs for VM and host. *(Shipped v0.6.0)*
+- [x] **80.** Guest process/task monitor in the AnyOS UI. *(Shipped v0.6.0)*
 - [ ] **81.** Resource sliders while running (hot-add vCPU/RAM where supported). *(Planned)*
 - [ ] **82.** Automatic idle suspend/resume, with “keep running while I’m away” toggle. *(Planned)*
 - [ ] **83.** Power-aware behavior: pause VMs on battery/low power and resume on AC. *(Planned)*
 - [ ] **84.** Fast-start snapshot for Workbench so first open feels instantaneous. *(Planned)*
 - [ ] **85.** Optional background preload of the default Workbench at app launch. *(Planned)*
 - [x] **86.** Disk compact tool: fstrim guest, shrink overlay, show reclaimed space. *(Shipped v0.5.1)*
-- [ ] **87.** Storage dashboard showing actual vs virtual disk usage per VM, plus images/caches. *(Planned)*
+- [x] **87.** Storage dashboard showing actual vs virtual disk usage per VM, plus images/caches. *(Shipped v0.6.0)*
 - [x] **88.** One-click cleanup assistant for old downloads, unused images and orphaned overlays. *(Shipped v0.5.1)*
 - [ ] **89.** Snapshot thinning/retention policy. *(Planned)*
-- [ ] **90.** Virtual disk health check and repair wizard. *(Planned)*
+- [x] **90.** Virtual disk health check and repair wizard. *(Shipped v0.6.0)*
 - [ ] **91.** Network speed tuning and proxy configuration for QEMU user networking. *(Planned)*
 - [ ] **92.** Memory ballooning driver integration for better host memory sharing. *(Planned)*
 - [ ] **93.** Host CPU load awareness to avoid saturating Windows. *(Planned)*
-- [ ] **94.** Benchmark button with score and tuning recommendations. *(Planned)*
+- [x] **94.** Benchmark button with score and tuning recommendations. *(Shipped v0.6.0)*
 - [ ] **95.** Battery/thermal-aware “quiet mode” for VM workloads. *(Planned)*
 
-### Reliability, updates & self-care (96–110) -- 4/15 done
+### Reliability, updates & self-care (96–110) -- 9/15 done
 
 - [x] **96.** ⭐ Update channel selector (Stable/Beta) plus notify/download/install preferences. *(Shipped v0.5.0)*
 - [ ] **97.** Content-update progress dialog and an explicit “roll back this content update” button. *(Partial)*
-- [ ] **98.** Doctor detail view with per-check “Fix” and “Re-run this check” buttons. *(Planned)*
+- [x] **98.** Doctor detail view with per-check “Fix” and “Re-run this check” buttons. *(Shipped v0.6.0)*
 - [x] **99.** Diagnostics bundle export (logs, versions, disk checks) with a privacy preview. *(Shipped v0.5.1)*
 - [ ] **100.** Crash recovery that keeps the VM alive, reopens the display and offers logs. *(Partial)*
 - [ ] **101.** Update history: installed versions, dates, signatures and changelog. *(Partial)*
 - [x] **102.** Settings and machine-config backup/restore across PCs. *(Shipped v0.5.1)*
-- [ ] **103.** “Run self-test” button covering engine, Workbench, shares, network and agent end to end. *(Partial)*
-- [ ] **104.** Safe-mode launch without packs/shares to isolate problems. *(Planned)*
-- [ ] **105.** Per-component repair actions for engine, Workbench, agent and shared folders. *(Planned)*
+- [x] **103.** “Run self-test” button covering engine, Workbench, shares, network and agent end to end. *(Shipped v0.6.0)*
+- [x] **104.** Safe-mode launch without packs/shares to isolate problems. *(Shipped v0.6.0)*
+- [x] **105.** Per-component repair actions for engine, Workbench, agent and shared folders. *(Shipped v0.6.0)*
 - [ ] **106.** Full offline Help Center installed with the app. *(Planned)*
 - [ ] **107.** Storage alerts before downloads with one-click cleanup. *(Planned)*
-- [ ] **108.** Health badges and “why is this machine slow?” diagnostics for every VM. *(Planned)*
+- [x] **108.** Health badges and “why is this machine slow?” diagnostics for every VM. *(Shipped v0.6.0)*
 - [ ] **109.** In-app release-notes viewer for app and content updates. *(Partial)*
 - [x] **110.** “Report a problem” that prepares a local report the user can review before sending. *(Shipped v0.5.1)*
 

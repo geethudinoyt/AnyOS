@@ -367,6 +367,18 @@ fn write_marker(c: &Component) -> Result<(), String> {
     fs::rename(&tmp, &path).map_err(|e| e.to_string())
 }
 
+/// Forget that a component is installed so the verified setup pipeline
+/// downloads, checks and installs it again on the next run. Only explicit
+/// repair actions call this, and only after confirming no machine is running.
+pub fn reset_component_marker(id: &str) -> bool {
+    let path = marker_path(id);
+    let existed = path.is_file();
+    if existed {
+        let _ = fs::remove_file(&path);
+    }
+    existed
+}
+
 pub fn status() -> BootstrapStatus {
     let data = store::data_dir();
     let _ = fs::create_dir_all(&data);
@@ -465,6 +477,26 @@ pub async fn bootstrap_run(app: AppHandle) -> Result<(), String> {
 }
 
 static SETUP_RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Is a setup, content update or component repair using the download folder?
+pub fn setup_busy() -> bool {
+    SETUP_RUNNING.load(Ordering::SeqCst)
+}
+
+/// Run the verified setup/repair pipeline exclusively. Explicit repair
+/// actions use this so a repair and a first-run setup can never download into
+/// the same chunk folder at the same time.
+pub async fn run_setup_exclusive(app: &AppHandle, wait_network: bool) -> Result<(), String> {
+    if SETUP_RUNNING.swap(true, Ordering::SeqCst) {
+        return Err(
+            "Another setup, update or repair is already running. Wait for it to finish and try again."
+                .into(),
+        );
+    }
+    let result = run_setup(app, wait_network).await;
+    SETUP_RUNNING.store(false, Ordering::SeqCst);
+    result
+}
 
 fn pending_components(remote: &Manifest) -> Vec<Component> {
     remote

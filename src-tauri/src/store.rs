@@ -199,6 +199,11 @@ pub struct VmRecord {
     /// Why the fallback happened, shown in the machine's tune panel.
     #[serde(default)]
     pub gpu_note: Option<String>,
+    /// This running session was started in Safe mode: no shared-folder sync,
+    /// port forwards, audio or starter extras (and no agent install/restart),
+    /// and the software display only. Cleared when the machine stops.
+    #[serde(default)]
+    pub safe_mode: bool,
 }
 
 impl VmRecord {

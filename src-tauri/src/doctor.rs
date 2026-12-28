@@ -301,6 +301,66 @@ pub fn check_now() -> DoctorReport {
         ));
     }
 
+    // 9. Shared folders: every machine's Windows-side share folder must exist
+    // and accept a write, otherwise files silently stop syncing.
+    let mut share_problems: Vec<String> = Vec::new();
+    for m in &machines {
+        let dir = m.share_dir();
+        if !dir.exists() {
+            share_problems.push(format!(
+                "{}: shared folder has not been created yet",
+                m.name
+            ));
+            continue;
+        }
+        let probe = dir.join(format!(
+            ".anyos-share-test-{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        match std::fs::write(&probe, b"ok") {
+            Ok(()) => {
+                let _ = std::fs::remove_file(&probe);
+            }
+            Err(e) => share_problems.push(format!(
+                "{}: cannot write to {}: {e}",
+                m.name,
+                dir.display()
+            )),
+        }
+    }
+    if machines.is_empty() {
+        checks.push(check(
+            "shares",
+            "Shared folders",
+            "ok",
+            "No machines yet, so no shared folders are needed.",
+            true,
+        ));
+    } else if share_problems.is_empty() {
+        checks.push(check(
+            "shares",
+            "Shared folders",
+            "ok",
+            format!(
+                "{} shared folder(s) exist and are writable from Windows.",
+                machines.len()
+            ),
+            true,
+        ));
+    } else {
+        checks.push(check(
+            "shares",
+            "Shared folders",
+            "warning",
+            format!(
+                "{} shared folder(s) need a fix: {}. Repair recreates them and fixes permissions inside Linux.",
+                share_problems.len(),
+                share_problems.join("; ")
+            ),
+            true,
+        ));
+    }
+
     let ok_count = checks.iter().filter(|c| c.status == "ok").count();
     let score = if checks.is_empty() {
         0
@@ -339,6 +399,112 @@ pub async fn doctor_repair(app: AppHandle) -> Result<DoctorReport, String> {
     }
     crate::vm::ensure_workbench_vm()?;
     Ok(check_now())
+}
+
+/// Re-run a single check without paying for the whole report refresh when the
+/// UI only needs one row updated.
+#[tauri::command]
+pub fn doctor_check_one(id: String) -> Result<Check, String> {
+    check_now()
+        .checks
+        .into_iter()
+        .find(|c| c.id == id)
+        .ok_or_else(|| format!("Unknown self-check “{id}”."))
+}
+
+fn check_by_id(id: &str) -> Check {
+    check_now()
+        .checks
+        .into_iter()
+        .find(|c| c.id == id)
+        .unwrap_or_else(|| {
+            check(
+                id,
+                "Self-check",
+                "ok",
+                "This check no longer applies on this PC.",
+                false,
+            )
+        })
+}
+
+/// Fix one self-check by its id. Only checks that have a safe automatic fix
+/// accept this; everything else returns an explanation the UI shows as a toast.
+/// Repairs are explicit, confirm-first in the UI, and audit-logged.
+#[tauri::command]
+pub async fn doctor_fix(app: AppHandle, id: String) -> Result<Check, String> {
+    match id.as_str() {
+        "storage-write" => {
+            store::ensure_dirs().map_err(|e| format!("Could not recreate the data folder: {e}"))?;
+        }
+        "engine" | "workbench" => {
+            let outcome = crate::selftest::reinstall_component(&app, &id).await;
+            crate::audit::record(
+                "doctor.fix",
+                &format!(
+                    "Repair of {id} from self-check: {}",
+                    match &outcome {
+                        Ok(_) => "succeeded".to_string(),
+                        Err(e) => format!("failed — {e}"),
+                    }
+                ),
+            );
+            outcome?;
+            crate::vm::ensure_workbench_vm()?;
+        }
+        "setup" => {
+            if let Some(name) = store::list()
+                .into_iter()
+                .find(crate::vm::record_alive)
+                .map(|r| r.name)
+            {
+                return Err(format!(
+                    "Stop {name} first — setup content is in use while a Linux machine is running."
+                ));
+            }
+            let outcome = bootstrap::run_setup_exclusive(&app, false).await;
+            crate::audit::record(
+                "doctor.fix",
+                &format!(
+                    "Repair of setup content from self-check: {}",
+                    match &outcome {
+                        Ok(_) => "succeeded".to_string(),
+                        Err(e) => format!("failed — {e}"),
+                    }
+                ),
+            );
+            outcome.map_err(|e| format!("The repair could not finish: {e}"))?;
+            crate::vm::ensure_workbench_vm()?;
+        }
+        "machines" => {
+            crate::vm::ensure_workbench_vm()?;
+            crate::audit::record(
+                "doctor.fix",
+                "Recreated the default Workbench machine from self-check",
+            );
+        }
+        "shares" => {
+            let machines = store::list();
+            for m in &machines {
+                let dir = m.share_dir();
+                std::fs::create_dir_all(&dir)
+                    .map_err(|e| format!("Could not create {}: {e}", dir.display()))?;
+            }
+            for m in machines.iter().filter(|m| crate::vm::record_alive(m)) {
+                crate::selftest::repair_share(m.id.clone()).await?;
+            }
+            crate::audit::record(
+                "doctor.fix",
+                &format!("Repaired shared folders for {} machine(s)", machines.len()),
+            );
+        }
+        _ => {
+            return Err(
+                "This check has no automatic fix — follow the advice in its description.".into(),
+            )
+        }
+    }
+    Ok(check_by_id(&id))
 }
 
 #[cfg(test)]

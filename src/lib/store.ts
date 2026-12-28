@@ -70,7 +70,7 @@ interface Store {
   closeTerminal: () => void;
   toast: (msg: string, kind?: Toast["kind"]) => void;
   dismissToast: (id: number) => void;
-  startVm: (id: string) => Promise<void>;
+  startVm: (id: string, safeMode?: boolean) => Promise<void>;
   startWorkbench: () => Promise<void>;
   stopVm: (id: string) => Promise<void>;
   suspendVm: (id: string) => Promise<void>;
@@ -116,7 +116,14 @@ export const useStore = create<Store>((set, get) => ({
       const ev = e.payload;
       set({ setupEvent: ev, setupError: ev.phase === "error" ? ev.message : null });
       if (ev.phase === "ready") {
-        set({ setupVmId: ev.vm_id ?? null, setupDismissed: false, setupError: null });
+        // First-run setup lands on the Ready screen; a repair or content
+        // update started from Settings must not take the window over, so an
+        // already-dismissed setup stays dismissed.
+        set({
+          setupVmId: ev.vm_id ?? null,
+          setupDismissed: get().setupDismissed,
+          setupError: null,
+        });
         void get().afterSetupReady(ev.vm_id ?? null);
       }
       if (ev.phase === "error") set({ setupRunning: false, setupError: ev.message });
@@ -179,7 +186,12 @@ export const useStore = create<Store>((set, get) => ({
       api.profiles().catch(() => [] as DistroProfile[]),
     ]);
     const workbench = vms.find((v) => v.source_kind === "workbench");
-    const prepared = Boolean(bootstrap?.ready && qemu?.found && qemu?.qemu_img);
+    const engineReady = Boolean(qemu?.found && qemu?.qemu_img);
+    const prepared = Boolean(bootstrap?.ready && engineReady);
+    // An existing installation (engine + machines) keeps going even when a
+    // repair is temporarily re-downloading content with its marker reset:
+    // never drop the person back into first-run setup because of that.
+    const existingInstall = engineReady && vms.length > 0;
     set({
       qemu,
       bootstrap,
@@ -189,7 +201,7 @@ export const useStore = create<Store>((set, get) => ({
       profiles,
       ready: true,
       // A machine that already finished setup goes straight to the library.
-      setupDismissed: prepared,
+      setupDismissed: prepared || existingInstall,
       setupVmId: prepared && workbench ? workbench.id : null,
     });
   },
@@ -288,6 +300,9 @@ export const useStore = create<Store>((set, get) => ({
         misses[v.id] = 0;
         continue;
       }
+      // Safe mode deliberately runs without the guest agent; do not try to
+      // reinstall it there or it would undo the isolation.
+      if (v.safe_mode) continue;
       misses[v.id] = (misses[v.id] ?? 0) + 1;
       const last = repairedAt[v.id] ?? 0;
       if (misses[v.id] >= 6 && Date.now() - last > 180_000) {
@@ -383,14 +398,25 @@ export const useStore = create<Store>((set, get) => ({
   },
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 
-  startVm: async (id) => {
+  startVm: async (id, safeMode = false) => {
     set((s) => ({ busy: { ...s.busy, [id]: true } }));
     try {
       // Give the guest the shape of this screen, so a fullscreen desktop fills
       // it exactly instead of being letterboxed. CSS pixels, because that is
       // the size noVNC draws into.
-      await api.startVm(id, Math.round(window.screen.width), Math.round(window.screen.height));
+      await api.startVm(
+        id,
+        Math.round(window.screen.width),
+        Math.round(window.screen.height),
+        safeMode,
+      );
       await get().refreshVms();
+      if (safeMode) {
+        get().toast(
+          "Started in Safe mode — shared-folder sync, port forwards, audio and starter extras are off for this session",
+          "info",
+        );
+      }
       set({ displayVm: id });
     } catch (e) {
       get().toast(String(e), "error");

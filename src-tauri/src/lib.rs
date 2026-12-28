@@ -8,6 +8,8 @@ mod clipboard;
 mod display;
 mod doctor;
 mod gpu;
+mod health;
+mod insight;
 mod keys;
 mod onboarding;
 mod packs;
@@ -15,6 +17,7 @@ mod profiles;
 mod qemu;
 mod safety;
 mod seed;
+mod selftest;
 mod settings;
 mod storage;
 mod store;
@@ -117,6 +120,19 @@ pub fn run() {
             updates::install_app_update,
             doctor::doctor_check,
             doctor::doctor_repair,
+            doctor::doctor_check_one,
+            doctor::doctor_fix,
+            insight::vm_metrics,
+            insight::list_guest_processes,
+            insight::kill_guest_process,
+            insight::storage_dashboard,
+            insight::disk_check,
+            insight::repair_disk,
+            insight::vm_benchmark,
+            health::list_vm_health,
+            health::why_is_it_slow,
+            selftest::run_self_test,
+            selftest::repair_component,
             storage::storage_report,
             storage::snooze_storage_alert,
             onboarding::apply_role_preset,

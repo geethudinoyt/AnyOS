@@ -12,7 +12,20 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useStore } from "../lib/store";
+import { SelfTestPanel } from "./SelfTestPanel";
 import type { DoctorCheck, DoctorReport, UpdateCheck } from "../types";
+
+/** Recompute the summary fields after one check row was re-run or fixed. */
+function summarize(checks: DoctorCheck[], ranAt: string): DoctorReport {
+  const ok = checks.filter((c) => c.status === "ok").length;
+  return {
+    ran_at: ranAt,
+    score: checks.length ? Math.round((ok / checks.length) * 100) : 0,
+    healthy: checks.every((c) => c.status !== "error"),
+    repairable: checks.some((c) => c.repairable && c.status !== "ok"),
+    checks,
+  };
+}
 
 function formatBytes(bytes: number): string {
   if (!bytes) return "0 MB";
@@ -38,10 +51,14 @@ export function SelfCare() {
   const refreshQemu = useStore((s) => s.refreshQemu);
   const refreshBootstrap = useStore((s) => s.refreshBootstrap);
   const refreshVms = useStore((s) => s.refreshVms);
+  const vms = useStore((s) => s.vms);
 
   const [report, setReport] = useState<DoctorReport | null>(null);
   const [checking, setChecking] = useState(false);
   const [repairing, setRepairing] = useState(false);
+  const [fixingId, setFixingId] = useState<string | null>(null);
+  const [rerunningId, setRerunningId] = useState<string | null>(null);
+  const [selectedVm, setSelectedVm] = useState<string>("");
 
   const [update, setUpdate] = useState<UpdateCheck | null>(null);
   const [updateError, setUpdateError] = useState<string | null>(null);
@@ -84,6 +101,58 @@ export function SelfCare() {
     void runCheck();
     void runUpdateCheck(true);
   }, [runCheck, runUpdateCheck]);
+
+  // Pick a sensible machine for the self-test once the machine list is known.
+  useEffect(() => {
+    setSelectedVm((prev) => {
+      if (prev && vms.some((v) => v.id === prev)) return prev;
+      return (vms.find((v) => v.source_kind === "workbench") ?? vms[0])?.id ?? "";
+    });
+  }, [vms]);
+
+  const replaceCheck = (fresh: DoctorCheck) => {
+    setReport((prev) =>
+      prev
+        ? summarize(
+            prev.checks.map((c) => (c.id === fresh.id ? fresh : c)),
+            prev.ran_at,
+          )
+        : prev,
+    );
+  };
+
+  // Re-run one check (item 98) without rescanning everything else.
+  const rerunOne = async (id: string) => {
+    setRerunningId(id);
+    try {
+      replaceCheck(await api.doctorCheckOne(id));
+    } catch (e) {
+      toast(String(e), "error");
+    } finally {
+      setRerunningId(null);
+    }
+  };
+
+  // Fix one check (items 98/105) through its safe, audit-logged repair path.
+  const fixOne = async (id: string) => {
+    setFixingId(id);
+    try {
+      const fresh = await api.doctorFix(id);
+      replaceCheck(fresh);
+      toast(
+        fresh.status === "ok" ? `Fixed: ${fresh.title}` : `${fresh.title}: ${fresh.detail}`,
+        fresh.status === "ok" ? "success" : "info",
+      );
+      await refreshRuntime();
+    } catch (e) {
+      toast(String(e), "error");
+      await runCheck();
+    } finally {
+      setFixingId(null);
+    }
+  };
+
+  const testVm = vms.find((v) => v.id === selectedVm) ?? null;
 
   const repair = async () => {
     setRepairing(true);
@@ -184,6 +253,37 @@ export function SelfCare() {
                   <b>{c.title}</b>
                   <span>{c.detail}</span>
                 </div>
+                <div className="care-check-actions">
+                  {c.repairable && c.status !== "ok" && (
+                    <button
+                      className="btn sm"
+                      onClick={() => void fixOne(c.id)}
+                      disabled={fixingId !== null || rerunningId !== null}
+                      title={`Fix ${c.title}`}
+                      aria-label={`Fix ${c.title}`}
+                    >
+                      {fixingId === c.id ? (
+                        <Loader2 size={12} className="spin" />
+                      ) : (
+                        <Wrench size={12} />
+                      )}
+                      {fixingId === c.id ? "Fixing…" : "Fix"}
+                    </button>
+                  )}
+                  <button
+                    className="btn sm ghost"
+                    onClick={() => void rerunOne(c.id)}
+                    disabled={fixingId !== null || rerunningId !== null}
+                    title={`Re-run ${c.title}`}
+                    aria-label={`Re-run ${c.title}`}
+                  >
+                    {rerunningId === c.id ? (
+                      <Loader2 size={12} className="spin" />
+                    ) : (
+                      <RefreshCw size={12} />
+                    )}
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -252,6 +352,46 @@ export function SelfCare() {
             running. Existing machines keep their current Workbench base, so updates never break them.
           </div>
         </div>
+      </div>
+
+      <div className="card care-selftest-card">
+        <div className="care-selftest-head">
+          <div>
+            <div className="care-update-title">End-to-end self-test &amp; repairs</div>
+            <div className="care-update-sub">
+              Tests the engine, Workbench, shares, network and agent together, and repairs one
+              component at a time when something is wrong.
+            </div>
+          </div>
+          {vms.length > 1 && (
+            <select
+              className="input section-select"
+              aria-label="Machine to test"
+              value={selectedVm}
+              onChange={(e) => setSelectedVm(e.target.value)}
+            >
+              {vms.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.name}
+                  {v.running ? " (running)" : " (stopped)"}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+        {testVm ? (
+          <SelfTestPanel
+            key={testVm.id}
+            vmId={testVm.id}
+            vmName={testVm.name}
+            running={testVm.running}
+            onChanged={() => void refreshRuntime()}
+          />
+        ) : (
+          <div className="care-update-note">
+            No machine exists yet — finish setup or create one, then run the self-test here.
+          </div>
+        )}
       </div>
     </>
   );

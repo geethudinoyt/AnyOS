@@ -12,6 +12,7 @@ import {
   RefreshCw,
   Clipboard,
   TerminalSquare,
+  ShieldAlert,
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useStore } from "../lib/store";
@@ -435,6 +436,14 @@ export function Display({ id }: { id: string }) {
             <Loader2 size={12} className="spin" /> Setting up
           </span>
         )}
+        {vm?.safe_mode && (
+          <span
+            className="status-pill safe"
+            title="Safe mode: shared-folder sync, port forwards, audio and starter extras are off for this session. Power off and start normally to restore them."
+          >
+            <ShieldAlert size={12} /> Safe mode
+          </span>
+        )}
         <div className="grow" />
         {session && <span className="display-hint">{session}</span>}
         {!gl && (
@@ -503,7 +512,7 @@ export function Display({ id }: { id: string }) {
           </div>
         )}
 
-        {vm && !vm.welcome_done && (
+        {vm && !vm.welcome_done && !vm.safe_mode && (
           <RoleWelcomeModal vmId={vm.id} machineName={vm.name} />
         )}
 

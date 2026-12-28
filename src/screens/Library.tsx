@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
+  Activity,
   Play,
   Square,
   Trash2,
@@ -17,6 +18,7 @@ import {
   ArrowUpFromLine,
   Compass,
   Network,
+  ShieldAlert,
   SlidersHorizontal,
 } from "lucide-react";
 import { useStore } from "../lib/store";
@@ -26,7 +28,8 @@ import { DistroOrb } from "../components/DistroOrb";
 import { TuneModal } from "../components/TuneModal";
 import { PortsModal } from "../components/PortsModal";
 import { BackupsModal } from "../components/BackupsModal";
-import type { Vm } from "../types";
+import { InsightModal, type InsightTab } from "../components/InsightModal";
+import type { Vm, VmHealth } from "../types";
 
 export function Library({ onBrowse }: { onBrowse: () => void }) {
   const vms = useStore((s) => s.vms);
@@ -46,6 +49,36 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
   const [tuning, setTuning] = useState<Vm | null>(null);
   const [portsFor, setPortsFor] = useState<string | null>(null);
   const [backupsOpen, setBackupsOpen] = useState<{ vmId: string | null } | null>(null);
+  const [insightFor, setInsightFor] = useState<{ vmId: string; tab: InsightTab } | null>(null);
+  const [safeFor, setSafeFor] = useState<string | null>(null);
+  const [vmHealth, setVmHealth] = useState<Record<string, VmHealth>>({});
+
+  const openInsight = (vm: Vm, tab: InsightTab = "performance") =>
+    setInsightFor({ vmId: vm.id, tab });
+
+  // Health badges (item 108): cheap poll of local state plus one short agent
+  // probe per running machine. Polled here rather than in the global store so
+  // other screens never pay for it.
+  useEffect(() => {
+    let alive = true;
+    const load = () => {
+      api
+        .listVmHealth()
+        .then((list) => {
+          if (!alive) return;
+          const next: Record<string, VmHealth> = {};
+          for (const h of list) next[h.vm_id] = h;
+          setVmHealth(next);
+        })
+        .catch(() => {});
+    };
+    load();
+    const timer = window.setInterval(load, 7000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [vms.length, vms.filter((v) => v.running).length]);
 
   // Deleting a machine throws away a disk, so it takes two clicks. An inline
   // confirmation keeps the gesture on the card instead of throwing up a dialog.
@@ -256,6 +289,45 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                 </div>
 
                 {(() => {
+                  const h = vmHealth[vm.id];
+                  if (!vm.running && !h) return null;
+                  if (vm.running && h && h.status !== "stopped") {
+                    return (
+                      <div className="vm-badges">
+                        <button
+                          className={`health-chip ${h.status}`}
+                          title={
+                            h.reasons.length > 0
+                              ? `${h.reasons.join(" · ")} — click for details`
+                              : "Everything looks healthy — click for live performance"
+                          }
+                          onClick={() => openInsight(vm, "performance")}
+                        >
+                          <span className="dot" />
+                          {h.label}
+                          {h.reasons.length > 0 ? ` · ${h.reasons[0]}` : ""}
+                        </button>
+                        {vm.safe_mode && (
+                          <span className="health-chip safe" title="Safe mode: shared-folder sync, port forwards, audio and starter extras are off">
+                            <ShieldAlert size={11} /> Safe mode
+                          </span>
+                        )}
+                      </div>
+                    );
+                  }
+                  if (vm.safe_mode) {
+                    return (
+                      <div className="vm-badges">
+                        <span className="health-chip safe" title="Safe mode: shared-folder sync, port forwards, audio and starter extras are off">
+                          <ShieldAlert size={11} /> Safe mode
+                        </span>
+                      </div>
+                    );
+                  }
+                  return null;
+                })()}
+
+                {(() => {
                   const h = health[vm.id];
                   if (!h) return null;
                   const used = Math.max(0, h.mem_total - h.mem_avail);
@@ -313,6 +385,27 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                       <MonitorSmartphone size={13} /> Install
                     </button>
                   </>
+                ) : safeFor === vm.id ? (
+                  <>
+                    <span className="confirm-q">
+                      Start in Safe mode? Shared-folder sync, port forwards, audio and starter
+                      extras stay off for this session, and the software display is used.
+                    </span>
+                    <div style={{ flex: 1 }} />
+                    <button className="btn sm ghost" onClick={() => setSafeFor(null)}>
+                      Cancel
+                    </button>
+                    <button
+                      className="btn sm primary"
+                      disabled={busy[vm.id]}
+                      onClick={() => {
+                        setSafeFor(null);
+                        useStore.getState().startVm(vm.id, true);
+                      }}
+                    >
+                      <ShieldAlert size={13} /> Start Safe mode
+                    </button>
+                  </>
                 ) : (
                   <>
                     {vm.suspended ? (
@@ -333,13 +426,23 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                         </button>
                       </>
                     ) : (
-                      <button
-                        className="btn sm primary"
-                        disabled={busy[vm.id]}
-                        onClick={() => startVm(vm.id)}
-                      >
-                        <Play size={14} /> Start
-                      </button>
+                      <>
+                        <button
+                          className="btn sm primary"
+                          disabled={busy[vm.id]}
+                          onClick={() => startVm(vm.id)}
+                        >
+                          <Play size={14} /> Start
+                        </button>
+                        <button
+                          className="btn sm ghost"
+                          disabled={busy[vm.id]}
+                          title="Start in Safe mode: no shared-folder sync, port forwards, audio or starter extras"
+                          onClick={() => setSafeFor(vm.id)}
+                        >
+                          <ShieldAlert size={13} /> Safe mode
+                        </button>
+                      </>
                     )}
 
                     {vm.running && provision[vm.id]?.status === "running" ? (
@@ -365,6 +468,14 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                     )}
 
                     <div className="vm-tools">
+                    <button
+                      className="btn sm ghost"
+                      title="Machine insights: live performance, processes, storage, disk health and self-test"
+                      aria-label="Machine insights: live performance, processes, storage, disk health and self-test"
+                      onClick={() => openInsight(vm)}
+                    >
+                      <Activity size={13} />
+                    </button>
                     <button
                       className="btn sm ghost"
                       title="Tune memory, processors and disk"
@@ -467,6 +578,23 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
         })}
       </div>
       {tuning && <TuneModal vm={tuning} onClose={() => setTuning(null)} />}
+      {insightFor &&
+        (() => {
+          const target = vms.find((v) => v.id === insightFor.vmId);
+          if (!target) return null;
+          return (
+            <InsightModal
+              key={`${target.id}-${insightFor.tab}`}
+              vm={target}
+              initialTab={insightFor.tab}
+              onClose={() => setInsightFor(null)}
+              onTune={() => {
+                setInsightFor(null);
+                setTuning(target);
+              }}
+            />
+          );
+        })()}
       {portsFor && <PortsModal vmId={portsFor} onClose={() => setPortsFor(null)} />}
       {backupsOpen && (
         <BackupsModal vmId={backupsOpen.vmId} onClose={() => setBackupsOpen(null)} />

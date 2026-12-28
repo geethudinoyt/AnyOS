@@ -13,6 +13,7 @@ Security posture:
 
 Endpoints:
   GET    /health          machine facts
+  GET    /metrics         live CPU, memory, swap, disk and network counters
   GET    /notices         update/reboot/failed-unit summary
   GET    /sync            manifest of ~/AnyOS
   GET    /file?p=<rel>    file bytes
@@ -41,7 +42,7 @@ PORT = int(os.environ.get("ANYOS_AGENT_PORT", "7788"))
 # QEMU user-mode networking gives the guest 10.0.2.15. The service only needs
 # that NAT-facing address, not every interface the guest may add later.
 BIND = os.environ.get("ANYOS_AGENT_BIND", "10.0.2.15")
-VERSION = "2"
+VERSION = "3"
 MAX_BODY = 256 * 1024 * 1024
 TEMP_SUFFIXES = (".anyos-tmp", ".anyos-tmp.tmp")
 # Heavy churn folders stay inside Linux where they are fast; they are skipped
@@ -134,6 +135,86 @@ def health():
     }
 
 
+_PREV_CPU = {"at": 0.0, "busy": 0, "total": 0}
+
+
+def _cpu_times():
+    try:
+        with open("/proc/stat", "r", encoding="utf-8") as fh:
+            first = fh.readline().split()
+        # user nice system idle iowait irq softirq steal ...
+        values = [int(x) for x in first[1:]]
+        idle = values[3] + (values[4] if len(values) > 4 else 0)
+        total = sum(values)
+        return total - idle, total
+    except (OSError, ValueError, IndexError):
+        return 0, 0
+
+
+def _net_bytes():
+    rx = tx = 0
+    try:
+        with open("/proc/net/dev", "r", encoding="utf-8") as fh:
+            for line in fh:
+                if ":" not in line:
+                    continue
+                name, data = line.split(":", 1)
+                if name.strip() == "lo":
+                    continue
+                cols = data.split()
+                if len(cols) >= 9:
+                    rx += int(cols[0])
+                    tx += int(cols[8])
+    except (OSError, ValueError):
+        pass
+    return rx, tx
+
+
+def metrics():
+    """Live counters for the AnyOS performance view. Cheap: only /proc reads."""
+    now = time.time()
+    busy, total = _cpu_times()
+    cpu_percent = 0.0
+    prev = _PREV_CPU
+    dt = total - prev["total"]
+    db = busy - prev["busy"]
+    if prev["total"] > 0 and total >= prev["total"] and 0 < now - prev["at"] < 120 and dt > 0:
+        cpu_percent = max(0.0, min(100.0, db * 100.0 / dt))
+    _PREV_CPU.update({"at": now, "busy": busy, "total": total})
+    mem = {}
+    try:
+        with open("/proc/meminfo", "r", encoding="utf-8") as fh:
+            for line in fh:
+                parts = line.split()
+                if len(parts) >= 2 and parts[0].endswith(":"):
+                    mem[parts[0][:-1]] = int(parts[1]) * 1024
+    except (OSError, ValueError):
+        pass
+    du = shutil.disk_usage("/")
+    load = os.getloadavg() if hasattr(os, "getloadavg") else (0.0, 0.0, 0.0)
+    uptime = 0.0
+    try:
+        with open("/proc/uptime", "r", encoding="utf-8") as fh:
+            uptime = float(fh.read().split()[0])
+    except (OSError, ValueError, IndexError):
+        pass
+    rx, tx = _net_bytes()
+    return {
+        "cpu_percent": round(cpu_percent, 1),
+        "load1": load[0],
+        "cpus": os.cpu_count() or 1,
+        "mem_total": mem.get("MemTotal", 0),
+        "mem_avail": mem.get("MemAvailable", mem.get("MemFree", 0)),
+        "swap_total": mem.get("SwapTotal", 0),
+        "swap_free": mem.get("SwapFree", 0),
+        "disk_total": du.total,
+        "disk_free": du.free,
+        "net_rx_bytes": rx,
+        "net_tx_bytes": tx,
+        "uptime": uptime,
+    }
+
+
 _NOTICE_CACHE = {"at": 0.0, "data": {}}
 
 
@@ -223,6 +304,8 @@ class Handler(BaseHTTPRequestHandler):
         route = urllib.parse.urlparse(self.path).path
         if route == "/health":
             return self._json(200, health())
+        if route == "/metrics":
+            return self._json(200, metrics())
         if route == "/notices":
             return self._json(200, notices())
         if route == "/sync":
