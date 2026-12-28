@@ -188,16 +188,16 @@ npm run tauri dev
 
 ```powershell
 # 1. Build the Workbench image (Linux host with qemu-system-x86, qemu-utils, cloud-image-utils, openssh-client)
-VERSION=0.4.0 bash scripts/build-workbench.sh
+VERSION=0.4.1 bash scripts/build-workbench.sh
 
 # 2. Package a QEMU runtime + the Workbench image and write bootstrap.json.
 #    -EngineDir points at a portable QEMU runtime folder (qemu-system-x86_64.exe,
 #    qemu-img.exe, DLLs and the share\ firmware/keymap folder).
 powershell -ExecutionPolicy Bypass -File scripts\build-content.ps1 `
-  -Version 0.4.0 `
+  -Version 0.4.1 `
   -EngineDir "C:\Program Files\qemu" `
-  -WorkbenchImage "dist\content-src\anyos-workbench-0.4.0.qcow2" `
-  -BaseUrl "https://github.com/geethudinoyt/AnyOS/releases/download/v0.4.0" `
+  -WorkbenchImage "dist\content-src\anyos-workbench-0.4.1.qcow2" `
+  -BaseUrl "https://github.com/geethudinoyt/AnyOS/releases/download/v0.4.1" `
   -InstallManifest
 ```
 
@@ -257,23 +257,26 @@ anyos/
 | Auto-extend, Not now snooze and stopped-VM growth | ✅ Settings toggle saved `auto_extend_storage=true`; final code auto-extended 94->104 GB with no dialog; Not now stayed closed for 12 s; stopped VM extended 90->94 GB via `qemu-img` and grew root to 93 GB on next start |
 | Tagged Release workflow and published assets | ✅ Run `52184798774` succeeded (Workbench 7m43s, Windows installer 11m54s); v0.4.0 published with 8 assets; public `latest.json`/`bootstrap.json` return 200 and asset sizes match |
 | Final v0.4.0 Workbench image E2E | ✅ 1,979,891,712 bytes (1.84 GiB, 167.6 MB under 2 GiB), SHA-256 matches `bootstrap.json`; fresh debug-app VM booted WHPX with 8 vCPU / 7.8 GiB RAM / 2 GB swap; Podman, podman-compose, pkg-config, PulseAudio/HDA present; `podman run hello-world` and `podman-compose -f compose.yaml up` both returned "Hello from Docker!" out of the box |
+| Final v0.4.1 Workbench image E2E | ✅ 1,977,226,752 bytes (1.84 GiB, 170.3 MB under 2 GiB), SHA-256 matches `bootstrap.json`; booted through the debug app: Start Here includes the storage note, Podman/podman-compose/pkg-config, PulseAudio + HDA card, 2 GB swap; filling Linux to 2.3 GB free raised the alert and Extend by 10 GB grew 64->74 GB live in 1 s with free rising to 11.7 GB |
 | Clean secondary Windows PC installation test | ⏳ needs a separate test PC |
 | Auto-update round-trip | ⏳ needs the next release to exist; v0.3.0/v0.3.1 installs can update to v0.4.0 in Settings (same production key) |
 
 ## Published release
 
-[AnyOS 0.4.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.4.0) was published on
-2026-12-27 (previous releases [v0.3.1](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.3.1)
-and [v0.3.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.3.0) are kept as history).
+[AnyOS 0.4.1](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.4.1) was published on
+2026-12-28 (previous releases
+[v0.4.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.4.0),
+[v0.3.1](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.3.1) and
+[v0.3.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.3.0) are kept as history).
 Installers and large content assets are gitignored build outputs produced by the tagged Release
 workflow; they are not stored in git.
 
-| Asset (v0.4.0) | Size | SHA-256 |
+| Asset (v0.4.1) | Size | SHA-256 |
 |---|---:|---|
-| `AnyOS_0.4.0_x64-setup.exe` | 13,795,022 bytes | `2950b3816690b8d9f3538964b286934a1d76a257653b5c0c4ecac82339dc3612` |
-| `AnyOS_0.4.0_x64_en-US.msi` | 15,728,640 bytes | `4a1c38721814f8d9275e7841d2c99c25056944c0b084e27a79a9777ca52994c8` |
-| `anyos-engine-0.4.0.zip` | 88,318,756 bytes | `bd0f705357c453e98d93847aa2b37b67648091beccff73923a04dccccad265d7` |
-| `anyos-workbench-0.4.0.qcow2` | 1,979,891,712 bytes (1.84 GiB) | `639315f010a66e0a949a0f149dfb978fcf274595a7b5f1fc800cb55cb338ae4d` |
+| `AnyOS_0.4.1_x64-setup.exe` | 13,810,959 bytes | `e716a29f4c7fcc88d120ca0e9f70ab607b73de5d5ac8c19df40e3ab47529f780` |
+| `AnyOS_0.4.1_x64_en-US.msi` | 15,749,120 bytes | `296fab4e3b79fdb4b18e74859ce7eb820de04dadbab8e0aa1c368d0727df086d` |
+| `anyos-engine-0.4.1.zip` | 88,318,756 bytes | `853c6445ac8e67119c604b794a51b95b7a2c681ea70cd7aaf5acbcd85de02797` |
+| `anyos-workbench-0.4.1.qcow2` | 1,977,226,752 bytes (1.84 GiB) | `01ba76a861daaecd1e2e4c5d2be515fba31fd746a3ab4dc7e4e5580996963e77` |
 
 `latest.json` and updater `.sig` files are signed by the repository's production Tauri key. The
 manifest is reachable at
@@ -281,5 +284,5 @@ manifest is reachable at
 and the engine/workbench URLs in it resolve publicly (HEAD 200 with matching content length).
 Rebuild locally with `scripts/build-workbench.sh` + `scripts/build-content.ps1` + `npm run tauri build`,
 or push a new `v*` tag to let the Release workflow build and publish the next version. Installs of
-v0.3.0 and v0.3.1 update to v0.4.0 in Settings because all use the production signing key; v0.1.0
-installs still need one manual v0.3.0+ install because of the earlier key rotation.
+v0.4.0, v0.3.1 and v0.3.0 update to v0.4.1 in Settings because all use the production signing key;
+v0.1.0 installs still need one manual v0.3.0+ install because of the earlier key rotation.

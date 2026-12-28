@@ -504,3 +504,21 @@ Booting the first v0.4.0 draft Workbench image from the Release workflow reveale
   - Stopped VM: `extend_vm_storage(id, 4)` returned "Disk grown from 90 GB to 94 GB. Linux will expand its filesystem the next time the machine starts."; `qemu-img info` virtual size 94 GiB, record pending true; next start cleared pending and guest showed vda 94G / vda1 93G / 80G free.
   - Unit tests in `storage.rs` cover thresholds, task/free suggestion math (8 GB task with ~0 free -> 10 GB), host 4 GB reserve, report host_can_extend, nested task registry cleanup; `vm.rs` covers disk0 drive option, HMP error detection, grow markers; `cargo test` 54 passed, clippy -D warnings clean, frontend build clean.
 - **Remaining honest notes:** auto mode still refuses to extend if Windows lacks the required free space and shows the warning alert; growth requires guest tools `growpart` + filesystem resizer (present in Workbench and Debian/Ubuntu cloud images); a VM started by an older app build without `disk0` asks for a stop/start before live resize works (stopped/Tune path still works).
+
+### v0.4.1 published
+
+- Commit `b801813` on `main` ("v0.4.1: automatic low-storage alerts and live VM disk extension"); annotated tag `v0.4.1`. Release workflow run `52191481922` succeeded and the release was published at
+  <https://github.com/geethudinoyt/AnyOS/releases/tag/v0.4.1> on 2026-12-28T00:23:50Z with 8 assets.
+- Published assets: `AnyOS_0.4.1_x64-setup.exe` 13,810,959 bytes
+  (`e716a29f4c7fcc88d120ca0e9f70ab607b73de5d5ac8c19df40e3ab47529f780`),
+  `AnyOS_0.4.1_x64_en-US.msi` 15,749,120 bytes
+  (`296fab4e3b79fdb4b18e74859ce7eb820de04dadbab8e0aa1c368d0727df086d`),
+  `anyos-engine-0.4.1.zip` 88,318,756 bytes
+  (`853c6445ac8e67119c604b794a51b95b7a2c681ea70cd7aaf5acbcd85de02797`),
+  `anyos-workbench-0.4.1.qcow2` 1,977,226,752 bytes / 1.84 GiB
+  (`01ba76a861daaecd1e2e4c5d2be515fba31fd746a3ab4dc7e4e5580996963e77`), signatures and manifests.
+  Public `/releases/latest/download/latest.json` and `bootstrap.json` return HTTP 200, report
+  0.4.1, and HEAD requests for engine/Workbench/installers return matching sizes.
+- Final v0.4.1 image booted through the debug app: Start Here storage text present, Podman,
+  podman-compose, pkg-config, HDA audio and 2 GB swap present; filling Linux to 2.3 GB free triggered
+  the alert and Extend by 10 GB grew 64->74 GB live in 1 s (free 11.7 GB) with the VM still running.

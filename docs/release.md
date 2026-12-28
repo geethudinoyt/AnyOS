@@ -168,6 +168,22 @@ managed CUDA runtime, GPU test and shared-folder script runner, three new Workbe
 (Containers, Docker Engine & Compose, Rust), and expanded shared-folder ignore rules. See
 `docs/PLAN.md` section "Drawbacks round (v0.4.0)" for details and verification evidence.
 
+### v0.4.1 published
+
+Tag `v0.4.1` (commit `b801813`) was built and published by Release workflow run `52191481922`
+on 2026-12-28T00:23:50Z:
+<https://github.com/geethudinoyt/AnyOS/releases/tag/v0.4.1>. Assets:
+`AnyOS_0.4.1_x64-setup.exe` 13,810,959 bytes
+(`e716a29f4c7fcc88d120ca0e9f70ab607b73de5d5ac8c19df40e3ab47529f780`),
+`AnyOS_0.4.1_x64_en-US.msi` 15,749,120 bytes
+(`296fab4e3b79fdb4b18e74859ce7eb820de04dadbab8e0aa1c368d0727df086d`),
+`anyos-engine-0.4.1.zip` 88,318,756 bytes
+(`853c6445ac8e67119c604b794a51b95b7a2c681ea70cd7aaf5acbcd85de02797`),
+`anyos-workbench-0.4.1.qcow2` 1,977,226,752 bytes / 1.84 GiB
+(`01ba76a861daaecd1e2e4c5d2be515fba31fd746a3ab4dc7e4e5580996963e77`), signatures and manifests.
+Public latest endpoints report 0.4.1; final image booted via the debug app and live storage
+extension (64->74 GB) verified.
+
 ### v0.4.0 published
 
 Tag `v0.4.0` (commit `f096693`) was built and published by the Release workflow run
