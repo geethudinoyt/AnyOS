@@ -1,0 +1,201 @@
+# AnyOS build list: all 150 upgrades
+
+Status as of **AnyOS v0.5.1**. This is the working checklist of every upgrade in the original 150-item list, grouped by theme and in the original order.
+
+- **Done and verified:** 31 of 150 -- checked boxes (`Shipped v0.5.1`, `Shipped v0.5.0`, `Shipped earlier`)
+- **Started / partial:** 17 -- unchecked, labelled `Partial`
+- **Not started yet:** 102 -- unchecked, labelled `Planned`
+- **Details, notes and what shipped for each item:** [docs/ROADMAP.md](docs/ROADMAP.md)
+
+How to use this list:
+
+- Tick a box only when the item is implemented **and verified** in the real debug app (or the relevant real environment).
+- Partial items stay unchecked until the remaining scope is finished; their status label explains why.
+- Keep the numbering stable -- it matches the original 150-feature request and the tables in `docs/ROADMAP.md`.
+- Update this file and `docs/ROADMAP.md` together in the same commit whenever an item ships.
+
+## Build checklist
+
+### Beginner onboarding & UX (1–15) -- 7/15 done
+
+- [x] **1.** ⭐ Guided first-launch checklist inside Workbench: open browser, terminal, files, save a restore point, share a file — with remembered progress. *(Shipped v0.5.0)*
+- [x] **2.** ⭐ “What do you want to do?” launcher on first desktop open: Learn Linux, Code, Write, Study, Build, Tinker. *(Shipped v0.5.0)*
+- [ ] **3.** Role presets (Student, Developer, Creator, Tinkerer, Office) that choose packs, wallpaper, starter files and settings. *(Planned)*
+- [x] **4.** Starter-project folders in `~/AnyOS` per preset (HTML page, Python script, Arduino sketch, spreadsheet, etc.). *(Shipped v0.5.0)*
+- [ ] **5.** Plain-language “What does this mean?” panel for technical terms and errors, with a “Why this matters” sentence. *(Partial)*
+- [ ] **6.** Contextual `?` help buttons on every screen that open the matching Learn section. *(Planned)*
+- [ ] **7.** Built-in interactive first-hour tutorial VM that can be reset on demand. *(Planned)*
+- [ ] **8.** First-run hardware check wizard explaining RAM, CPU and disk, and recommending safe VM defaults. *(Planned)*
+- [x] **9.** Automatic safe defaults for new VMs based on host capacity and free disk. *(Shipped earlier)*
+- [x] **10.** Friendlier progress copy and “what’s happening now” explanations during setup and downloads. *(Shipped earlier)*
+- [ ] **11.** Guided shared-folder demo: drop a file on Windows, see it in Linux, send one back. *(Planned)*
+- [ ] **12.** Dismissible desktop tour on first Xfce login pointing out menu, terminal, files and Start Here. *(Partial)*
+- [x] **13.** Keyboard shortcut overlay (`Ctrl+?`) for both AnyOS and the guest desktop. *(Shipped v0.5.1)*
+- [ ] **14.** “Did you know?” tips in loading, empty and success states. *(Partial)*
+- [x] **15.** One-click “Start over safely” dialog that explains exactly what is kept and what is removed. *(Shipped earlier)*
+
+### Workbench, Packs & apps (16–35) -- 3/20 done
+
+- [x] **16.** ⭐ Install, update and uninstall actions for the Apps catalog, matching Packs. *(Shipped v0.5.0)*
+- [x] **17.** Persist installed app state across restarts like Packs now do. *(Shipped v0.5.0)*
+- [ ] **18.** “Update pack” button with the changed download/disk size. *(Planned)*
+- [ ] **19.** Install queue for multiple packs/apps with combined progress and cancel controls. *(Planned)*
+- [ ] **20.** Per-pack uninstall options: keep shared dependencies, or deep clean. *(Planned)*
+- [ ] **21.** Offline pack/cache export and import so software can be moved to another PC without internet. *(Planned)*
+- [ ] **22.** App screenshots, icons and “what it replaces on Windows” lines in the catalog. *(Planned)*
+- [ ] **23.** “Find a Linux alternative” search: type a Windows app name, get native/Flatpak options. *(Planned)*
+- [ ] **24.** More Packs: Web Dev, Robotics/ROS 2, LaTeX, Music Production, Photography, Homelab, Kids Coding, Language Learning, Light Video Editing. *(Planned)*
+- [x] **25.** ⭐ “Lite” and “Full” variants for large packs so small disks can install just the core tools. *(Shipped v0.5.0)*
+- [ ] **26.** Pack recommendations based on hardware, free disk and already-installed packs. *(Partial)*
+- [ ] **27.** App shortcuts in the Library that launch a guest application directly. *(Planned)*
+- [ ] **28.** Per-package progress, ETA and download speed breakdown during installs. *(Planned)*
+- [ ] **29.** Disk-space warning before installs: “This needs X GB inside Linux; Y GB free.” *(Partial)*
+- [ ] **30.** One-click Flatpak + Flathub setup for apt-based machines. *(Planned)*
+- [ ] **31.** Desktop shortcut to GNOME Software / KDE Discover / Xfce software centre. *(Planned)*
+- [ ] **32.** Curated “Starter essentials” pack for users who want a fuller toolbox in one click. *(Planned)*
+- [ ] **33.** “My setup recipe” save/restore of installed apps and packs for new machines. *(Planned)*
+- [ ] **34.** App catalog refresh check so package names stay current with distro repos. *(Planned)*
+- [ ] **35.** Post-install “Where is it?” toast with a button to open the new app. *(Planned)*
+
+### Distros, VMs & devices (36–55) -- 3/20 done
+
+- [ ] **36.** More verified desktop distros: Fedora Workstation, Pop!_OS, Linux Mint, elementary, openSUSE Tumbleweed, CachyOS, Bazzite, Kali. *(Planned)*
+- [ ] **37.** Distro filters and sorting by size, difficulty, desktop, family and purpose. *(Planned)*
+- [ ] **38.** “Best for beginners” badges based on real AnyOS testing. *(Planned)*
+- [ ] **39.** Compatibility badges per distro: agent, shared folders, clipboard, auto-resize, snapshots. *(Planned)*
+- [ ] **40.** Custom ISO wizard with automatic distro detection and metadata suggestions. *(Planned)*
+- [ ] **41.** Image library manager: verify, rename, delete, re-download and see disk usage. *(Planned)*
+- [ ] **42.** Explicit “reuse this image” flow for creating a second VM from cached images. *(Planned)*
+- [ ] **43.** VM clone, rename, duplicate, archive and export/import (`.qcow2`/`.ova`). *(Planned)*
+- [ ] **44.** VM hardware editor while stopped: RAM, vCPU, disk, network, USB, display. *(Partial)*
+- [x] **45.** Live disk growth for Linux guests, expanding partitions and filesystems through the agent. *(Shipped earlier)*
+- [ ] **46.** Drag-and-drop files onto a VM card to copy them into the machine. *(Planned)*
+- [ ] **47.** USB passthrough with a clear device picker. *(Planned)*
+- [ ] **48.** Audio output from guest to Windows with a volume/mute control. *(Partial)*
+- [ ] **49.** Multi-monitor / second-display windows for VMs. *(Planned)*
+- [x] **50.** ⭐ Auto-fit guest desktop resolution to the AnyOS window via XRandR/virtio-gpu. *(Shipped v0.5.0)*
+- [ ] **51.** Seamless/fullscreen toggle with remembered window size and position. *(Partial)*
+- [ ] **52.** Network mode picker: NAT, host-only, bridged, with plain-language warnings. *(Planned)*
+- [ ] **53.** Per-VM network kill switch for offline practice machines. *(Planned)*
+- [ ] **54.** Scheduled snapshots and “save a restore point before this?” prompts. *(Planned)*
+- [x] **55.** Restore-point browser with timestamps, notes, sizes and delete. *(Shipped earlier)*
+
+### Terminal, files & sharing (56–75) -- 7/20 done
+
+- [x] **56.** ⭐ Terminal tabs and split panes. *(Shipped v0.5.0)*
+- [x] **57.** Scrollback search, copy-all, paste and font-zoom shortcuts. *(Shipped v0.5.1)*
+- [x] **58.** Terminal themes and font-size settings. *(Shipped v0.5.1)*
+- [x] **59.** Safe saved command snippets with “Explain this command before running”. *(Shipped v0.5.1)*
+- [x] **60.** Guest service port list with one-click “Open in Windows browser”. *(Shipped v0.5.1)*
+- [x] **61.** Port-forwarding manager for common dev ports (3000, 5173, 8000, etc.). *(Shipped v0.5.1)*
+- [ ] **62.** Built-in SFTP/file browser panel for VMs. *(Planned)*
+- [ ] **63.** Shared-folder controls: pause, sync now, interval, per-folder excludes. *(Planned)*
+- [ ] **64.** Sync activity log with file counts, sizes and retry. *(Planned)*
+- [ ] **65.** Conflict resolver UI with side-by-side compare and “keep both”. *(Planned)*
+- [ ] **66.** Shared-folder trash/version history for accidental deletes and edits. *(Planned)*
+- [ ] **67.** “Send to PC” right-click action inside Xfce. *(Planned)*
+- [ ] **68.** Auto-export guest screenshots into Windows `Pictures/AnyOS`. *(Planned)*
+- [ ] **69.** Global clipboard sync toggle, including image support. *(Planned)*
+- [ ] **70.** Clipboard history with auto-clear for secrets. *(Planned)*
+- [ ] **71.** Drag-and-drop from Windows Explorer into a running VM window. *(Planned)*
+- [ ] **72.** Right-click “Open in Linux” Windows Explorer integration for folders/files. *(Planned)*
+- [x] **73.** One-click backup of the guest home directory to a Windows zip/folder. *(Shipped v0.5.1)*
+- [ ] **74.** Shared-folder health check and permission repair tool. *(Planned)*
+- [ ] **75.** “Move files to another VM” transfer flow. *(Planned)*
+
+### Performance, graphics & storage (76–95) -- 2/20 done
+
+- [ ] **76.** ⭐ Native GPU/3D presenter (GL/Vulkan) with per-VM GPU mode and software fallback. *(Partial)*
+- [ ] **77.** GPU compatibility check with per-app guidance (Blender, CAD, games). *(Planned)*
+- [ ] **78.** Performance modes: Low / Balanced / High graphics quality. *(Planned)*
+- [ ] **79.** Live CPU, RAM, disk and network graphs for VM and host. *(Planned)*
+- [ ] **80.** Guest process/task monitor in the AnyOS UI. *(Planned)*
+- [ ] **81.** Resource sliders while running (hot-add vCPU/RAM where supported). *(Planned)*
+- [ ] **82.** Automatic idle suspend/resume, with “keep running while I’m away” toggle. *(Planned)*
+- [ ] **83.** Power-aware behavior: pause VMs on battery/low power and resume on AC. *(Planned)*
+- [ ] **84.** Fast-start snapshot for Workbench so first open feels instantaneous. *(Planned)*
+- [ ] **85.** Optional background preload of the default Workbench at app launch. *(Planned)*
+- [x] **86.** Disk compact tool: fstrim guest, shrink overlay, show reclaimed space. *(Shipped v0.5.1)*
+- [ ] **87.** Storage dashboard showing actual vs virtual disk usage per VM, plus images/caches. *(Planned)*
+- [x] **88.** One-click cleanup assistant for old downloads, unused images and orphaned overlays. *(Shipped v0.5.1)*
+- [ ] **89.** Snapshot thinning/retention policy. *(Planned)*
+- [ ] **90.** Virtual disk health check and repair wizard. *(Planned)*
+- [ ] **91.** Network speed tuning and proxy configuration for QEMU user networking. *(Planned)*
+- [ ] **92.** Memory ballooning driver integration for better host memory sharing. *(Planned)*
+- [ ] **93.** Host CPU load awareness to avoid saturating Windows. *(Planned)*
+- [ ] **94.** Benchmark button with score and tuning recommendations. *(Planned)*
+- [ ] **95.** Battery/thermal-aware “quiet mode” for VM workloads. *(Planned)*
+
+### Reliability, updates & self-care (96–110) -- 4/15 done
+
+- [x] **96.** ⭐ Update channel selector (Stable/Beta) plus notify/download/install preferences. *(Shipped v0.5.0)*
+- [ ] **97.** Content-update progress dialog and an explicit “roll back this content update” button. *(Partial)*
+- [ ] **98.** Doctor detail view with per-check “Fix” and “Re-run this check” buttons. *(Planned)*
+- [x] **99.** Diagnostics bundle export (logs, versions, disk checks) with a privacy preview. *(Shipped v0.5.1)*
+- [ ] **100.** Crash recovery that keeps the VM alive, reopens the display and offers logs. *(Partial)*
+- [ ] **101.** Update history: installed versions, dates, signatures and changelog. *(Partial)*
+- [x] **102.** Settings and machine-config backup/restore across PCs. *(Shipped v0.5.1)*
+- [ ] **103.** “Run self-test” button covering engine, Workbench, shares, network and agent end to end. *(Partial)*
+- [ ] **104.** Safe-mode launch without packs/shares to isolate problems. *(Planned)*
+- [ ] **105.** Per-component repair actions for engine, Workbench, agent and shared folders. *(Planned)*
+- [ ] **106.** Full offline Help Center installed with the app. *(Planned)*
+- [ ] **107.** Storage alerts before downloads with one-click cleanup. *(Planned)*
+- [ ] **108.** Health badges and “why is this machine slow?” diagnostics for every VM. *(Planned)*
+- [ ] **109.** In-app release-notes viewer for app and content updates. *(Partial)*
+- [x] **110.** “Report a problem” that prepares a local report the user can review before sending. *(Shipped v0.5.1)*
+
+### Security & privacy (111–125) -- 3/15 done
+
+- [ ] **111.** Per-VM internet kill switch for safe offline practice. *(Planned)*
+- [ ] **112.** Ephemeral VM preset that resets cleanly on every shutdown. *(Planned)*
+- [ ] **113.** Encrypted VM disks with Windows Hello/password unlock. *(Planned)*
+- [ ] **114.** Password-manager integration with one-click KeePassXC setup. *(Planned)*
+- [ ] **115.** Auto-lock AnyOS on idle and require Windows Hello to resume. *(Planned)*
+- [ ] **116.** Optional shared-folder malware scan (ClamAV) before opening files. *(Planned)*
+- [x] **117.** Audit log of installs, downloads, updates, shared-file changes and power actions. *(Shipped v0.5.1)*
+- [ ] **118.** Clipboard auto-clear timer and a “never sync passwords” rule. *(Planned)*
+- [ ] **119.** Update-signing details panel showing the verified key fingerprint. *(Planned)*
+- [ ] **120.** Secure wipe/delete VM with irreversible shred option. *(Planned)*
+- [ ] **121.** Read-only vs read-write permission review for each shared folder. *(Planned)*
+- [ ] **122.** Allowlisted-destination network mode for beginners. *(Planned)*
+- [x] **123.** Local privacy report proving no telemetry and showing what logs exist. *(Shipped v0.5.1)*
+- [x] **124.** One-click guest-agent token rotation. *(Shipped v0.5.1)*
+- [ ] **125.** Clear warning when exporting snapshots/configs that may contain secrets. *(Planned)*
+
+### Developer & power tools (126–140) -- 1/15 done
+
+- [x] **126.** ⭐ Global command palette (`Ctrl+K`) for every action and screen. *(Shipped v0.5.0)*
+- [ ] **127.** CLI companion: `anyos vm start`, `anyos pack install`, `anyos doctor`. *(Planned)*
+- [ ] **128.** Windows Explorer right-click: “Open this folder in Linux terminal”. *(Planned)*
+- [ ] **129.** VS Code / Cursor / Zed install shortcut with Remote-SSH config generator. *(Planned)*
+- [ ] **130.** Dev-container stack pack (Podman/Docker, Compose, common runtimes). *(Planned)*
+- [ ] **131.** Project templates: React/Vite, Python/FastAPI, Rust, Go, Embedded, Data notebook. *(Planned)*
+- [ ] **132.** Guest port auto-preview: detect a dev server and offer to open it in the Windows browser. *(Planned)*
+- [ ] **133.** Optional Windows Terminal profile and shell completion install. *(Planned)*
+- [ ] **134.** Export/import VM configuration as JSON and shareable presets. *(Planned)*
+- [ ] **135.** Scoped Git credential sharing and SSH agent forwarding with explicit permission prompts. *(Planned)*
+- [ ] **136.** “Open in AnyOS” context-menu action for files/folders on Windows. *(Planned)*
+- [ ] **137.** Workspace folders that map a Windows project directory into a chosen VM path. *(Planned)*
+- [ ] **138.** Scheduled backups of projects and VM configs. *(Planned)*
+- [ ] **139.** Localhost-only, token-protected automation API for scripts. *(Planned)*
+- [ ] **140.** Plugin SDK / extension API for custom screens, actions and integrations. *(Planned)*
+
+### Learning, AI & community (141–150) -- 1/10 done
+
+- [x] **141.** ⭐ Offline “Linux coach” assistant that explains errors using local docs and suggests next steps. *(Shipped v0.5.0)*
+- [ ] **142.** Optional user-consented AI helper (bring-your-own key or local model) with a clear privacy badge. *(Planned)*
+- [ ] **143.** Natural-language action planner: “Set up a Python web-server machine” → proposed steps, user confirms. *(Planned)*
+- [ ] **144.** Interactive lessons with checkable tasks and progress badges. *(Planned)*
+- [ ] **145.** “Explain this command/error” button on selected terminal text and toast errors. *(Partial)*
+- [ ] **146.** Curated project gallery with one-click template VMs and screenshots. *(Planned)*
+- [ ] **147.** Community pack and distro recommendations with verified-contributor badges. *(Planned)*
+- [ ] **148.** Shareable setup recipes (safe JSON, no credentials) imported from a URL with preview. *(Planned)*
+- [ ] **149.** Learning milestones: first VM, first terminal command, first shared file, first Pack installed. *(Partial)*
+- [ ] **150.** “What’s new” tour after each update highlighting only features relevant to that user. *(Partial)*
+
+## Definition of done
+
+- The feature works in the real app (and guest, where applicable), not only in a mock or unit test.
+- The behavior is covered by an end-to-end check or a clear verification note recorded in `docs/PLAN.md`.
+- Failure paths are safe: optional downloads stay confirm-first, no telemetry, no silent background installs, and destructive actions ask first.
+- The roadmap status in `docs/ROADMAP.md` and the checkbox here are updated in the same commit.

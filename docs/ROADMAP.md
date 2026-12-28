@@ -1,6 +1,6 @@
 # AnyOS roadmap: the 150 upgrades
 
-Status as of AnyOS **v0.5.1**. Every item from the 150-upgrade list is tracked here; items without a status in the table below are **Planned** (not implemented yet).
+Status as of AnyOS **v0.5.1**. Every item from the 150-upgrade list is tracked here; items without a status in the table below are **Planned** (not implemented yet). A tickable working copy of all 150 items is in [BUILD_LIST.md](../BUILD_LIST.md).
 
 ## Legend
 
@@ -276,8 +276,8 @@ Status as of AnyOS **v0.5.1**. Every item from the 150-upgrade list is tracked h
 - Shipped v0.5.1: 15
 - Shipped v0.5.0: 11
 - Shipped earlier: 5
-- Partial: 18
-- Planned: 101
+- Partial: 17
+- Planned: 102
 - Total: 150
 
 ## Backlog principles

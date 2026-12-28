@@ -580,7 +580,7 @@ changes in testing.
 
 ## v0.5.1: care, privacy, terminal tools and daily-use polish (2026-12-28)
 
-Another 15 shipped items and 5 partial items from the 150 roadmap (see `docs/ROADMAP.md`; now 15 shipped in v0.5.1, 11 in v0.5.0, 5 earlier, 18 partial, 101 planned).
+Another 15 shipped items and 5 partial items from the 150 roadmap (see `docs/ROADMAP.md`; now 15 shipped in v0.5.1, 11 in v0.5.0, 5 earlier, 17 partial, 102 planned).
 
 ### Backend
 - `src-tauri/src/audit.rs`: append-only local `audit.log` JSONL (`record`, `recent`, commands `list_audit`/`clear_audit`); wired into VM start/stop/delete, terminal opens, Pack/App install/update/uninstall, restore points, full backups, update installs, home backups, cleanup deletes, disk compaction, diagnostics export, config export/import and agent token rotation.

@@ -18,7 +18,7 @@ A small Windows app that prepares itself: it downloads, verifies and installs th
 
 ---
 
-> Contributing? Start with [CONTRIBUTING.md](CONTRIBUTING.md). Security issues go through [private reporting](SECURITY.md), never a public issue. The implementation plan lives in [docs/PLAN.md](docs/PLAN.md).
+> Contributing? Start with [CONTRIBUTING.md](CONTRIBUTING.md). Security issues go through [private reporting](SECURITY.md), never a public issue. The implementation plan lives in [docs/PLAN.md](docs/PLAN.md); the full 150-item working checklist is [BUILD_LIST.md](BUILD_LIST.md).
 
 ## The idea
 
@@ -71,7 +71,7 @@ A second batch of roadmap items, verified end to end in the debug app:
 - **Privacy report, activity and update history, token rotation (items 117, 123, 124).** A local `audit.log` records machine power actions, terminal opens, Pack/App installs and updates, restore points and backups, update installs, cleanup, compaction, diagnostics, config changes and token rotation; Settings shows it newest first with Clear history. The **Privacy report** lists AnyOS network destinations and every local data path with sizes and confirms there is no telemetry. **Rotate token** replaces a running machine's guest agent secret and restarts the agent and folder sync (old token returns HTTP 401, new token returns 200).
 - **Polish (items 14, 26, 101, 149, 150 - partial where noted).** Empty search states in Apps and Packs show "Did you know?" tips; Packs shows up to two **Suggested** badges based on free space inside Linux and installed packs and auto-selects Lite when Full does not fit; a **What's new** dialog appears once after a version change (and from Settings or the palette); Learn shows six local achievement milestones (first machine, desktop, terminal, shared file, pack, restore point/backup). Update history records install events; milestones and tips are not yet exhaustive.
 
-The [roadmap](docs/ROADMAP.md) now records **15 shipped in v0.5.1, 11 shipped in v0.5.0, 5 earlier, 18 partial, 101 planned** (150 total).
+The [roadmap](docs/ROADMAP.md) now records **15 shipped in v0.5.1, 11 shipped in v0.5.0, 5 earlier, 17 partial, 102 planned** (150 total).
 
 ## What is new in v0.5.0
 
