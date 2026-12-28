@@ -3,8 +3,8 @@
 Status as of **AnyOS v0.6.0**. This is the working checklist of every upgrade in the original 150-item list, grouped by theme and in the original order.
 
 - **Done and verified:** 41 of 150 -- checked boxes (`Shipped v0.6.0`, `Shipped v0.5.1`, `Shipped v0.5.0`, `Shipped earlier`)
-- **Started / partial:** 17 -- unchecked, labelled `Partial`
-- **Not started yet:** 92 -- unchecked, labelled `Planned`
+- **Started / partial:** 16 -- unchecked, labelled `Partial`
+- **Not started yet:** 93 -- unchecked, labelled `Planned`
 - **Details, notes and what shipped for each item:** [docs/ROADMAP.md](docs/ROADMAP.md)
 
 How to use this list:

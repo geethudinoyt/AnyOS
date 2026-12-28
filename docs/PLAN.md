@@ -580,7 +580,7 @@ changes in testing.
 
 ## v0.5.1: care, privacy, terminal tools and daily-use polish (2026-12-28)
 
-Another 15 shipped items and 5 partial items from the 150 roadmap (see `docs/ROADMAP.md`; now 15 shipped in v0.5.1, 11 in v0.5.0, 5 earlier, 17 partial, 102 planned).
+Another 15 shipped items and 5 partial items from the 150 roadmap (see `docs/ROADMAP.md`; now 15 shipped in v0.5.1, 11 in v0.5.0, 5 earlier, 16 partial, 103 planned).
 
 ### Backend
 - `src-tauri/src/audit.rs`: append-only local `audit.log` JSONL (`record`, `recent`, commands `list_audit`/`clear_audit`); wired into VM start/stop/delete, terminal opens, Pack/App install/update/uninstall, restore points, full backups, update installs, home backups, cleanup deletes, disk compaction, diagnostics export, config export/import and agent token rotation.
@@ -625,7 +625,7 @@ Another 15 shipped items and 5 partial items from the 150 roadmap (see `docs/ROA
 
 ## v0.6.0: machine insights, self-test & repairs, health badges and Safe mode (2026-12-29)
 
-A third batch of 10 shipped items from the 150 roadmap (see `docs/ROADMAP.md`; now 10 shipped in v0.6.0, 15 in v0.5.1, 11 in v0.5.0, 5 earlier, 17 partial, 92 planned): items 79 (live CPU/RAM/disk/network graphs), 80 (guest process monitor), 87 (storage dashboard), 90 (virtual disk health check and repair), 94 (benchmark with tuning advice), 98 (per-check Fix / Re-run), 103 (end-to-end self-test), 104 (Safe mode), 105 (per-component repairs) and 108 (health badges and "Why is this slow?").
+A third batch of 10 shipped items from the 150 roadmap (see `docs/ROADMAP.md`; now 10 shipped in v0.6.0, 15 in v0.5.1, 11 in v0.5.0, 5 earlier, 16 partial, 93 planned): items 79 (live CPU/RAM/disk/network graphs), 80 (guest process monitor), 87 (storage dashboard), 90 (virtual disk health check and repair), 94 (benchmark with tuning advice), 98 (per-check Fix / Re-run), 103 (end-to-end self-test), 104 (Safe mode), 105 (per-component repairs) and 108 (health badges and "Why is this slow?").
 
 ### Backend
 - `src-tauri/src/insight.rs` (new): `vm_metrics` samples Windows host CPU/RAM (`GetSystemTimes`, `GlobalMemoryStatusEx`) and the emulator process CPU/working set (`OpenProcess`, `GetProcessTimes`, `K32GetProcessMemoryInfo`) plus the guest agent's `/metrics`; `list_guest_processes` / `kill_guest_process` (ps parsing, protected desktop daemons, audit `process.kill`); `storage_dashboard` (per-VM actual vs virtual size and backing from `qemu-img info --output=json`, images with current/referenced badges, caches, backups, host drive space); `disk_check` / `repair_disk` (`qemu-img check` parser for errors, leaked clusters and corruptions; `-r all` repair only while stopped and after confirmation; audit `disk.repair`); `vm_benchmark` (in-guest single-core / 8-worker integer loops and 192 MB dd write/read, 25 points each, rating and `benchmark_advice`; audit `vm.benchmark`). Unit tests for ps parsing, protected commands, qemu-img check parsing, info JSON, scoring and advice.

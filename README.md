@@ -68,7 +68,7 @@ A third batch of roadmap items about seeing what a machine is doing, proving it 
 - **Safe mode (item 104).** A stopped machine can start in **Safe mode** from its card: shared-folder sync, port forwards, audio, the agent install/sync and starter extras are skipped, the software display is used, and a Safe mode pill shows on the card and desktop toolbar. Everything returns on the next normal start.
 - **Honest notes.** Disk repair was verified on a healthy disk and its parser is unit-tested, but it was not exercised against a deliberately corrupted overlay. The Workbench and engine repair paths were exercised live; the "no agent yet" and "memory pressure" health states were observed live. If the window reloads while a repair is re-downloading content, AnyOS keeps an existing installation in the Library (it does not fall back to first-run setup) and repair runs are exclusive so two downloads never share the same chunks.
 
-The [roadmap](docs/ROADMAP.md) now records **10 shipped in v0.6.0, 15 in v0.5.1, 11 in v0.5.0, 5 earlier, 17 partial, 92 planned** (150 total).
+The [roadmap](docs/ROADMAP.md) now records **10 shipped in v0.6.0, 15 in v0.5.1, 11 in v0.5.0, 5 earlier, 16 partial, 93 planned** (150 total).
 
 Screenshots from the verified debug build: [machine insights](docs/media/v06-machine-insights.png), [processes](docs/media/v06-insights-processes.png), [storage & disk](docs/media/v06-insights-storage.png), [self-test](docs/media/v06-insights-selftest.png), [self-check Fix/Re-run](docs/media/v06-selfcare-fix.png), [component repairs](docs/media/v06-repair-components.png), [health badge on the card](docs/media/v06-library-health.png), [Safe mode desktop](docs/media/v06-safe-mode.png) and [what's new](docs/media/v06-whats-new.png).
 
@@ -85,7 +85,7 @@ A second batch of roadmap items, verified end to end in the debug app:
 - **Privacy report, activity and update history, token rotation (items 117, 123, 124).** A local `audit.log` records machine power actions, terminal opens, Pack/App installs and updates, restore points and backups, update installs, cleanup, compaction, diagnostics, config changes and token rotation; Settings shows it newest first with Clear history. The **Privacy report** lists AnyOS network destinations and every local data path with sizes and confirms there is no telemetry. **Rotate token** replaces a running machine's guest agent secret and restarts the agent and folder sync (old token returns HTTP 401, new token returns 200).
 - **Polish (items 14, 26, 101, 149, 150 - partial where noted).** Empty search states in Apps and Packs show "Did you know?" tips; Packs shows up to two **Suggested** badges based on free space inside Linux and installed packs and auto-selects Lite when Full does not fit; a **What's new** dialog appears once after a version change (and from Settings or the palette); Learn shows six local achievement milestones (first machine, desktop, terminal, shared file, pack, restore point/backup). Update history records install events; milestones and tips are not yet exhaustive.
 
-The [roadmap](docs/ROADMAP.md) now records **15 shipped in v0.5.1, 11 shipped in v0.5.0, 5 earlier, 17 partial, 102 planned** (150 total).
+The [roadmap](docs/ROADMAP.md) now records **15 shipped in v0.5.1, 11 shipped in v0.5.0, 5 earlier, 16 partial, 103 planned** (150 total).
 
 ## What is new in v0.5.0
 

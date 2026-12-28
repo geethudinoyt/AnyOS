@@ -298,7 +298,7 @@ section "v0.5.0" for the feature verification record and `docs/ROADMAP.md` for a
 ## v0.5.1 care, privacy and terminal tools
 
 Version 0.5.1 ships the next roadmap batch: keyboard shortcut sheet (F1 / Ctrl+?), terminal scrollback search, copy/copy-all/paste through a native Windows clipboard bridge, font zoom, four terminal themes and explain-before-run snippets, listening guest ports with Forward & open, ten dev-port presets, one-click home folder archive, stopped-disk compaction, cleanup assistant, sanitized diagnostics bundle with privacy preview and problem report, config export/import, local privacy report, activity and update history, agent token rotation, what's-new dialog, empty-state tips, Pack recommendations and Learn milestones.
-See `docs/ROADMAP.md` (15 shipped v0.5.1, 11 v0.5.0, 5 earlier, 17 partial, 102 planned) and `docs/PLAN.md` section "v0.5.1" for E2E evidence.
+See `docs/ROADMAP.md` (15 shipped v0.5.1, 11 v0.5.0, 5 earlier, 16 partial, 103 planned) and `docs/PLAN.md` section "v0.5.1" for E2E evidence.
 
 ### v0.5.1 published
 
@@ -315,7 +315,7 @@ Public bootstrap.json and latest.json report 0.5.1 with matching hashes/notes; a
 
 ## v0.6.0 machine insights, self-test & repairs, health badges and Safe mode
 
-Version 0.6.0 ships the next roadmap batch (10 items): Machine insights for every machine (live CPU, memory, disk and network graphs for Windows and Linux, a guest process monitor with confirm-first Stop, "Why is this slow?" diagnostics and a built-in benchmark with tuning advice), a storage dashboard (actual vs virtual disk use, images, caches, backups), virtual-disk health check and repair (`qemu-img check`, confirm-first `-r all`), an end-to-end self-test, per-check Fix and Re-run in Self-check, per-component repair for engine, Workbench, guest agent and shared folders, health badges on machine cards, and Safe mode startup. The guest agent moves to version 3 with a `/metrics` endpoint. See `docs/ROADMAP.md` (10 shipped v0.6.0, 15 v0.5.1, 11 v0.5.0, 5 earlier, 17 partial, 92 planned) and `docs/PLAN.md` section "v0.6.0" for E2E evidence.
+Version 0.6.0 ships the next roadmap batch (10 items): Machine insights for every machine (live CPU, memory, disk and network graphs for Windows and Linux, a guest process monitor with confirm-first Stop, "Why is this slow?" diagnostics and a built-in benchmark with tuning advice), a storage dashboard (actual vs virtual disk use, images, caches, backups), virtual-disk health check and repair (`qemu-img check`, confirm-first `-r all`), an end-to-end self-test, per-check Fix and Re-run in Self-check, per-component repair for engine, Workbench, guest agent and shared folders, health badges on machine cards, and Safe mode startup. The guest agent moves to version 3 with a `/metrics` endpoint. See `docs/ROADMAP.md` (10 shipped v0.6.0, 15 v0.5.1, 11 v0.5.0, 5 earlier, 16 partial, 93 planned) and `docs/PLAN.md` section "v0.6.0" for E2E evidence.
 
 ### v0.6.0 published
 

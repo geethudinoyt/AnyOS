@@ -293,8 +293,8 @@ Status as of AnyOS **v0.6.0**. Every item from the 150-upgrade list is tracked h
 - Shipped v0.5.1: 15
 - Shipped v0.5.0: 11
 - Shipped earlier: 5
-- Partial: 17
-- Planned: 92
+- Partial: 16
+- Planned: 93
 - Total: 150
 
 ## Backlog principles
