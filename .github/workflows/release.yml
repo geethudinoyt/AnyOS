@@ -125,7 +125,8 @@ jobs:
         shell: pwsh
         run: |
           $version = "${{ github.ref_type == 'tag' && github.ref_name || '0.5.0' }}".TrimStart("v")
-          ./scripts/make-latest.ps1 -Version $version -BundleDir src-tauri/target/release/bundle -OutFile dist/release/latest.json
+          $notes = "AnyOS $version: guided Workbench checklist and first-open role launcher with starter files; Apps install/update/uninstall with persisted state; Pack Full/Lite variants; auto-fit desktop resolution; terminal tabs and split panes; opt-in Hardware 3D preview with VNC fallback; Ctrl+K command palette; offline Linux Coach; update channels and preferences."
+          ./scripts/make-latest.ps1 -Version $version -BundleDir src-tauri/target/release/bundle -OutFile dist/release/latest.json -Notes $notes
           # Copy the installers and signatures next to latest.json for one upload pattern.
           Get-ChildItem src-tauri/target/release/bundle -Recurse -File |
             Where-Object { $_.Name -match '\.(exe|msi)(\.sig)?$' } |

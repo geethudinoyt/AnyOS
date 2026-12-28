@@ -275,3 +275,22 @@ Version bump: 0.5.0. Release assets (built by the tagged Release workflow):
 - `anyos-engine-0.5.0.zip` (repackaged from the v0.4.1 portable QEMU runtime; the engine itself is unchanged)
 - `anyos-workbench-0.5.0.qcow2` (rebuilt Workbench image with `python3-tk` and the checklist helper files; runtime install also upgrades older Workbench machines over SSH)
 - signed `latest.json` and `bootstrap.json`
+
+### v0.5.0 published
+
+Tag `v0.5.0` (commit `911d4a9`) was built and published by Release workflow run `52214880789`
+(CI run `52214877367` passed) at <https://github.com/geethudinoyt/AnyOS/releases/tag/v0.5.0> on
+2026-12-28T03:34:49Z with 8 assets:
+
+| Asset | Size | SHA-256 |
+|---|---:|---|
+| `AnyOS_0.5.0_x64-setup.exe` | 13,866,554 bytes | `e53cdb900e7ebe3875b88f0c489ab3b7c0266caff24bf06ad86a6e98f9849eb2` |
+| `AnyOS_0.5.0_x64_en-US.msi` | 15,818,752 bytes | `575a6d93bc3db41d1f299275545c6278c4636d1ef56a1de91e8227b3f1370a9d` |
+| `anyos-engine-0.5.0.zip` | 88,318,756 bytes | `0b40a334c87ba05504988c5283963f699b52f79965a55bf4665a76e56ad6d21c` |
+| `anyos-workbench-0.5.0.qcow2` | 1,976,901,632 bytes (1.84 GiB) | `bd9f744196ef4f91069c4df638cbe55156802a49201933f7faa04aca2443a1c0` |
+
+Public `bootstrap.json` reports 0.5.0 with matching component sizes/hashes; `latest.json` is signed by the
+production updater key and carries the v0.5.0 notes; all installer/engine/Workbench/manifest URLs return
+HTTP 200. The v0.5.0 Workbench image adds `python3-tk` and the checklist helper files through
+`scripts/build-workbench.sh`, keeping the image under GitHub's 2 GiB asset limit. See `docs/PLAN.md`
+section "v0.5.0" for the feature verification record and `docs/ROADMAP.md` for all 150 items.

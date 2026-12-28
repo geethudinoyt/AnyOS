@@ -41,7 +41,7 @@ if ($platforms.Count -eq 0) {
     throw "No signed installers found under $BundleDir. Set TAURI_SIGNING_PRIVATE_KEY and build again."
 }
 if (-not $Notes) {
-    $Notes = "AnyOS $Version - automatic low-storage alerts with task-aware live disk extension, plus resource tuning, containers, port forwarding, backups, host CUDA and sync hardening."
+    $Notes = "AnyOS $Version - see the release notes at https://github.com/$Repo/releases/tag/$tag for what is new."
 }
 $latest = [ordered]@{
     version   = $Version

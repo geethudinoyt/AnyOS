@@ -113,7 +113,7 @@ Workbench is a prebuilt Linux image hosted as a content pack — not assembled b
 - **Utilities:** KeePassXC, FileZilla, Remmina, GParted, Timeshift, archive tools, offline starting guide.
 - **Guest agent:** health, notices, shared-folder sync and self-healing.
 
-**Packages in the image are curated for size.** The build trims non-English translation catalogs and package docs (keeping every copyright file), clears APT caches, runs `fstrim` before flattening and compresses with 2 MiB zstd clusters. v0.3.1 measured 1.78 GiB; v0.4.0 adds Podman/podman-compose/uidmap/passt/nftables/aardvark-dns/pkg-config while staying under GitHub's 2 GiB asset limit (checked by the build script).
+**Packages in the image are curated for size.** The build trims non-English translation catalogs and package docs (keeping every copyright file), clears APT caches, runs `fstrim` before flattening and compresses with 2 MiB zstd clusters. v0.3.1 measured 1.78 GiB; v0.4.0 adds Podman/podman-compose/uidmap/passt/nftables/aardvark-dns/pkg-config while staying under GitHub's 2 GiB asset limit (checked by the build script). v0.5.0 adds `python3-tk` and the First Steps checklist helper/autostart files: 1,976,901,632 bytes (1.84 GiB), SHA-256 `bd9f744196ef4f91069c4df638cbe55156802a49201933f7faa04aca2443a1c0`.
 
 **Workbench Packs** are confirm-first optional toolkits installed inside a running Workbench/Ubuntu/Debian machine, with measured download/disk sizes and a streaming log:
 
@@ -278,6 +278,7 @@ anyos/
 | Task-aware storage alert during a real Pack install | ✅ with Data & AI installing and Linux filled to 2.3 GB free, alert read "Installing Data & AI needs more room (about 1.0 GB inside Linux)" and suggested +8 GB; approving grew 74->82 GB live and the Pack finished Installed (Jupyter binaries + pack marker confirmed) |
 | Auto-extend, Not now snooze and stopped-VM growth | ✅ Settings toggle saved `auto_extend_storage=true`; final code auto-extended 94->104 GB with no dialog; Not now stayed closed for 12 s; stopped VM extended 90->94 GB via `qemu-img` and grew root to 93 GB on next start |
 | Tagged Release workflow and published assets | ✅ Run `52184798774` succeeded (Workbench 7m43s, Windows installer 11m54s); v0.4.0 published with 8 assets; public `latest.json`/`bootstrap.json` return 200 and asset sizes match |
+| v0.5.0 Release workflow and published assets | Done: run `52214880789` succeeded (Workbench image + Windows installers + content pack); v0.5.0 published 2026-12-28T03:34:49Z with 8 assets; `bootstrap.json` reports 0.5.0 and component hashes match; HEAD requests to installers/engine/Workbench/manifests return 200; updater manifest notes updated to the v0.5.0 highlights |
 | Final v0.4.0 Workbench image E2E | ✅ 1,979,891,712 bytes (1.84 GiB, 167.6 MB under 2 GiB), SHA-256 matches `bootstrap.json`; fresh debug-app VM booted WHPX with 8 vCPU / 7.8 GiB RAM / 2 GB swap; Podman, podman-compose, pkg-config, PulseAudio/HDA present; `podman run hello-world` and `podman-compose -f compose.yaml up` both returned "Hello from Docker!" out of the box |
 | Final v0.4.1 Workbench image E2E | ✅ 1,977,226,752 bytes (1.84 GiB, 170.3 MB under 2 GiB), SHA-256 matches `bootstrap.json`; booted through the debug app: Start Here includes the storage note, Podman/podman-compose/pkg-config, PulseAudio + HDA card, 2 GB swap; filling Linux to 2.3 GB free raised the alert and Extend by 10 GB grew 64->74 GB live in 1 s with free rising to 11.7 GB |
 | Clean secondary Windows PC installation test | ⏳ needs a separate test PC |
@@ -295,26 +296,28 @@ anyos/
 
 ## Published release
 
-[AnyOS 0.4.1](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.4.1) was published on
-2026-12-28 (previous releases
+[AnyOS 0.5.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.5.0) was published on
+2026-12-28T03:34:49Z (previous releases
+[v0.4.1](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.4.1),
 [v0.4.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.4.0),
 [v0.3.1](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.3.1) and
 [v0.3.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.3.0) are kept as history).
 Installers and large content assets are gitignored build outputs produced by the tagged Release
 workflow; they are not stored in git.
 
-| Asset (v0.4.1) | Size | SHA-256 |
+| Asset (v0.5.0) | Size | SHA-256 |
 |---|---:|---|
-| `AnyOS_0.4.1_x64-setup.exe` | 13,810,959 bytes | `e716a29f4c7fcc88d120ca0e9f70ab607b73de5d5ac8c19df40e3ab47529f780` |
-| `AnyOS_0.4.1_x64_en-US.msi` | 15,749,120 bytes | `296fab4e3b79fdb4b18e74859ce7eb820de04dadbab8e0aa1c368d0727df086d` |
-| `anyos-engine-0.4.1.zip` | 88,318,756 bytes | `853c6445ac8e67119c604b794a51b95b7a2c681ea70cd7aaf5acbcd85de02797` |
-| `anyos-workbench-0.4.1.qcow2` | 1,977,226,752 bytes (1.84 GiB) | `01ba76a861daaecd1e2e4c5d2be515fba31fd746a3ab4dc7e4e5580996963e77` |
+| `AnyOS_0.5.0_x64-setup.exe` | 13,866,554 bytes | `e53cdb900e7ebe3875b88f0c489ab3b7c0266caff24bf06ad86a6e98f9849eb2` |
+| `AnyOS_0.5.0_x64_en-US.msi` | 15,818,752 bytes | `575a6d93bc3db41d1f299275545c6278c4636d1ef56a1de91e8227b3f1370a9d` |
+| `anyos-engine-0.5.0.zip` | 88,318,756 bytes | `0b40a334c87ba05504988c5283963f699b52f79965a55bf4665a76e56ad6d21c` |
+| `anyos-workbench-0.5.0.qcow2` | 1,976,901,632 bytes (1.84 GiB) | `bd9f744196ef4f91069c4df638cbe55156802a49201933f7faa04aca2443a1c0` |
 
 `latest.json` and updater `.sig` files are signed by the repository's production Tauri key. The
 manifest is reachable at
 [`/releases/latest/download/bootstrap.json`](https://github.com/geethudinoyt/AnyOS/releases/latest/download/bootstrap.json),
-and the engine/workbench URLs in it resolve publicly (HEAD 200 with matching content length).
-Rebuild locally with `scripts/build-workbench.sh` + `scripts/build-content.ps1` + `npm run tauri build`,
-or push a new `v*` tag to let the Release workflow build and publish the next version. Installs of
-v0.4.0, v0.3.1 and v0.3.0 update to v0.4.1 in Settings because all use the production signing key;
-v0.1.0 installs still need one manual v0.3.0+ install because of the earlier key rotation.
+and the engine/workbench URLs in it resolve publicly (HEAD 200 with matching content length). Release
+workflow run `52214880789` built and uploaded 8 assets; manifests report version `0.5.0`. Rebuild locally with
+`scripts/build-workbench.sh` + `scripts/build-content.ps1` + `npm run tauri build`, or push a new `v*` tag to let
+the Release workflow build and publish the next version. Installs of v0.4.1, v0.4.0, v0.3.1 and v0.3.0 update to
+v0.5.0 in Settings because all use the production signing key; v0.1.0 installs still need one manual v0.3.0+
+install because of the earlier key rotation.
