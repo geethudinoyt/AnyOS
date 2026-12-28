@@ -125,7 +125,7 @@ jobs:
         shell: pwsh
         run: |
           $version = "${{ github.ref_type == 'tag' && github.ref_name || '0.5.1' }}".TrimStart("v")
-          $notes = "AnyOS $version: guided Workbench checklist and first-open role launcher with starter files; Apps install/update/uninstall with persisted state; Pack Full/Lite variants; auto-fit desktop resolution; terminal tabs and split panes; opt-in Hardware 3D preview with VNC fallback; Ctrl+K command palette; offline Linux Coach; update channels and preferences."
+          $notes = "AnyOS ${version}: terminal scrollback search, copy/paste through the native Windows clipboard bridge, font zoom, themes and explain-before-run snippets; F1 shortcut sheet; listening ports with Forward & open; one-click home folder archive; stopped-disk compaction; cleanup assistant; sanitized diagnostics bundle and problem report; config export/import; local privacy report and activity history; agent token rotation; what's-new dialog; Pack suggestions and Learn milestones."
           ./scripts/make-latest.ps1 -Version $version -BundleDir src-tauri/target/release/bundle -OutFile dist/release/latest.json -Notes $notes
           # Copy the installers and signatures next to latest.json for one upload pattern.
           Get-ChildItem src-tauri/target/release/bundle -Recurse -File |
