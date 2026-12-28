@@ -333,3 +333,16 @@ Public bootstrap.json and latest.json report 0.6.0 with matching hashes/notes; a
 ## v0.7.0 graphics, power & responsiveness
 
 Version 0.7.0 ships the next roadmap batch (11 items): Low/Balanced/High performance modes in Tune; a reliable opt-in Hardware 3D (virgl) presenter with automatic VNC fallback; "What can this PC run?" per-app GPU guidance on the GPU & CUDA page; automatic idle suspend/resume with a Keep-running-while-away switch; pause on battery and resume on AC; quiet mode (also with Windows Battery Saver); a host CPU load guard; optional Workbench preload at launch; a Linux volume/mute popover in the desktop toolbar; remembered window size and position; and a restore-point retention policy. See `docs/ROADMAP.md` (11 shipped v0.7.0, 10 v0.6.0, 15 v0.5.1, 11 v0.5.0, 5 earlier, 13 partial, 85 planned) and `docs/PLAN.md` section "v0.7.0" for E2E evidence.
+
+### v0.7.0 published
+
+CI run `52387454062` passed and Release workflow run `52387478116` succeeded (Workbench image job 7m43s, installer and content job 11m39s). Published at <https://github.com/geethudinoyt/AnyOS/releases/tag/v0.7.0> on 2026-12-28T21:38:00Z with 8 assets:
+
+| Asset | Size | SHA-256 |
+|---|---:|---|
+| `AnyOS_0.7.0_x64-setup.exe` | 14,078,650 bytes | `017274396c8c1e1aa487d4ce8c71bdb3a9009615a1cc0d4472b6959759d462b5` |
+| `AnyOS_0.7.0_x64_en-US.msi` | 16,105,472 bytes | `5b1d04dbd6d57efc3f2f7479b2f136e19fad4f9e35c1e8c56b79b870075cc747` |
+| `anyos-engine-0.7.0.zip` | 88,318,756 bytes | `af6f14b2dfc8d160466e1efc801778a104eed9b8a913fbe7b8a14d4470bc37d0` |
+| `anyos-workbench-0.7.0.qcow2` | 1,979,932,160 bytes (1.84 GiB) | `3005003beae908bb233b863a2e8e36eb4686c5a48655036e23a4cb266c87eef4` |
+
+Public bootstrap.json and latest.json report 0.7.0 with matching hashes/notes; all asset URLs return HTTP 200 with matching lengths. Release body updated with the v0.7.0 highlights.
