@@ -299,3 +299,16 @@ section "v0.5.0" for the feature verification record and `docs/ROADMAP.md` for a
 
 Version 0.5.1 ships the next roadmap batch: keyboard shortcut sheet (F1 / Ctrl+?), terminal scrollback search, copy/copy-all/paste through a native Windows clipboard bridge, font zoom, four terminal themes and explain-before-run snippets, listening guest ports with Forward & open, ten dev-port presets, one-click home folder archive, stopped-disk compaction, cleanup assistant, sanitized diagnostics bundle with privacy preview and problem report, config export/import, local privacy report, activity and update history, agent token rotation, what's-new dialog, empty-state tips, Pack recommendations and Learn milestones.
 See `docs/ROADMAP.md` (15 shipped v0.5.1, 11 v0.5.0, 5 earlier, 18 partial, 101 planned) and `docs/PLAN.md` section "v0.5.1" for E2E evidence.
+
+### v0.5.1 published
+
+Tag `v0.5.1` moved to commit `58c5f14` after fixing the release-notes PowerShell delimiter (`${version}`); CI run `52233996282` passed and Release workflow run `52234006449` succeeded. Published at <https://github.com/geethudinoyt/AnyOS/releases/tag/v0.5.1> on 2026-12-28T06:07:25Z with 8 assets:
+
+| Asset | Size | SHA-256 |
+|---|---:|---|
+| `AnyOS_0.5.1_x64-setup.exe` | 13,971,692 bytes | `59b9a2b59228742c582c5d75eb8da5f69c30e250684cf4dcc5f58d3343707620` |
+| `AnyOS_0.5.1_x64_en-US.msi` | 15,958,016 bytes | `1ccecfa45a096d6c5446b319969bbe26959c9ce73ba07efe96913a719592a82a` |
+| `anyos-engine-0.5.1.zip` | 88,318,756 bytes | `756909fdea79cf2dfb610b1ff4749a94a6ce24c19145dccf2254b222d185ff4f` |
+| `anyos-workbench-0.5.1.qcow2` | 1,975,946,752 bytes (1.84 GiB) | `df98689a62cbd9892e2370b2e6ac5f2fd1a21d61fbee50e27e4f6726dacf4ea2` |
+
+Public bootstrap.json and latest.json report 0.5.1 with matching hashes/notes; all asset URLs return HTTP 200.

@@ -294,6 +294,7 @@ anyos/
 | Auto-extend, Not now snooze and stopped-VM growth | ✅ Settings toggle saved `auto_extend_storage=true`; final code auto-extended 94->104 GB with no dialog; Not now stayed closed for 12 s; stopped VM extended 90->94 GB via `qemu-img` and grew root to 93 GB on next start |
 | Tagged Release workflow and published assets | ✅ Run `52184798774` succeeded (Workbench 7m43s, Windows installer 11m54s); v0.4.0 published with 8 assets; public `latest.json`/`bootstrap.json` return 200 and asset sizes match |
 | v0.5.0 Release workflow and published assets | Done: run `52214880789` succeeded (Workbench image + Windows installers + content pack); v0.5.0 published 2026-12-28T03:34:49Z with 8 assets; `bootstrap.json` reports 0.5.0 and component hashes match; HEAD requests to installers/engine/Workbench/manifests return 200; updater manifest notes updated to the v0.5.0 highlights |
+| v0.5.1 Release workflow and published assets | Done: first run 52230821384 built the Workbench image but failed in the notes step (PowerShell `$version:` delimiter); fixed in 58c5f14 and tag re-pushed. Run 52234006449 succeeded; v0.5.1 published 2026-12-28T06:07:25Z with 8 assets; public bootstrap/latest report 0.5.1 with updated notes; HEAD 200 for all assets |
 | Final v0.4.0 Workbench image E2E | ✅ 1,979,891,712 bytes (1.84 GiB, 167.6 MB under 2 GiB), SHA-256 matches `bootstrap.json`; fresh debug-app VM booted WHPX with 8 vCPU / 7.8 GiB RAM / 2 GB swap; Podman, podman-compose, pkg-config, PulseAudio/HDA present; `podman run hello-world` and `podman-compose -f compose.yaml up` both returned "Hello from Docker!" out of the box |
 | Final v0.4.1 Workbench image E2E | ✅ 1,977,226,752 bytes (1.84 GiB, 170.3 MB under 2 GiB), SHA-256 matches `bootstrap.json`; booted through the debug app: Start Here includes the storage note, Podman/podman-compose/pkg-config, PulseAudio + HDA card, 2 GB swap; filling Linux to 2.3 GB free raised the alert and Extend by 10 GB grew 64->74 GB live in 1 s with free rising to 11.7 GB |
 | v0.5.1 terminal tools E2E | Done: F1 opened 19-row shortcut sheet; search found both marker lines (1/2) and Esc closed; zoom changed pane 171x33 -> 159x31; theme Light persisted; Copy all + Paste worked through the native clipboard bridge with no permission prompt; custom snippet showed explanation and only ran after "Run in active shell" |
@@ -318,8 +319,9 @@ anyos/
 
 ## Published release
 
-[AnyOS 0.5.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.5.0) was published on
-2026-12-28T03:34:49Z (previous releases
+[AnyOS 0.5.1](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.5.1) was published on
+2026-12-28T06:07:25Z (previous releases
+[v0.5.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.5.0),
 [v0.4.1](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.4.1),
 [v0.4.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.4.0),
 [v0.3.1](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.3.1) and
@@ -327,19 +329,20 @@ anyos/
 Installers and large content assets are gitignored build outputs produced by the tagged Release
 workflow; they are not stored in git.
 
-| Asset (v0.5.0) | Size | SHA-256 |
+| Asset (v0.5.1) | Size | SHA-256 |
 |---|---:|---|
-| `AnyOS_0.5.0_x64-setup.exe` | 13,866,554 bytes | `e53cdb900e7ebe3875b88f0c489ab3b7c0266caff24bf06ad86a6e98f9849eb2` |
-| `AnyOS_0.5.0_x64_en-US.msi` | 15,818,752 bytes | `575a6d93bc3db41d1f299275545c6278c4636d1ef56a1de91e8227b3f1370a9d` |
-| `anyos-engine-0.5.0.zip` | 88,318,756 bytes | `0b40a334c87ba05504988c5283963f699b52f79965a55bf4665a76e56ad6d21c` |
-| `anyos-workbench-0.5.0.qcow2` | 1,976,901,632 bytes (1.84 GiB) | `bd9f744196ef4f91069c4df638cbe55156802a49201933f7faa04aca2443a1c0` |
+| `AnyOS_0.5.1_x64-setup.exe` | 13,971,692 bytes | `59b9a2b59228742c582c5d75eb8da5f69c30e250684cf4dcc5f58d3343707620` |
+| `AnyOS_0.5.1_x64_en-US.msi` | 15,958,016 bytes | `1ccecfa45a096d6c5446b319969bbe26959c9ce73ba07efe96913a719592a82a` |
+| `anyos-engine-0.5.1.zip` | 88,318,756 bytes | `756909fdea79cf2dfb610b1ff4749a94a6ce24c19145dccf2254b222d185ff4f` |
+| `anyos-workbench-0.5.1.qcow2` | 1,975,946,752 bytes (1.84 GiB) | `df98689a62cbd9892e2370b2e6ac5f2fd1a21d61fbee50e27e4f6726dacf4ea2` |
 
 `latest.json` and updater `.sig` files are signed by the repository's production Tauri key. The
 manifest is reachable at
 [`/releases/latest/download/bootstrap.json`](https://github.com/geethudinoyt/AnyOS/releases/latest/download/bootstrap.json),
-and the engine/workbench URLs in it resolve publicly (HEAD 200 with matching content length). Release
-workflow run `52214880789` built and uploaded 8 assets; manifests report version `0.5.0`. Rebuild locally with
-`scripts/build-workbench.sh` + `scripts/build-content.ps1` + `npm run tauri build`, or push a new `v*` tag to let
-the Release workflow build and publish the next version. Installs of v0.4.1, v0.4.0, v0.3.1 and v0.3.0 update to
-v0.5.0 in Settings because all use the production signing key; v0.1.0 installs still need one manual v0.3.0+
-install because of the earlier key rotation.
+and the engine/workbench URLs in it resolve publicly (HEAD 200; component sizes/hashes match the manifest). Release
+workflow run `52234006449` built and uploaded 8 assets for v0.5.1 after fixing a PowerShell variable delimiter in the
+release-notes step (commit `58c5f14`); run `52230821384` had stopped before publishing. Manifests report version
+`0.5.1`. Rebuild locally with `scripts/build-workbench.sh` + `scripts/build-content.ps1` + `npm run tauri build`, or
+push a new `v*` tag to let the Release workflow build and publish the next version. Installs of v0.5.0, v0.4.1, v0.4.0,
+v0.3.1 and v0.3.0 update to v0.5.1 in Settings because all use the production signing key; v0.1.0 installs still need
+one manual v0.3.0+ install because of the earlier key rotation.

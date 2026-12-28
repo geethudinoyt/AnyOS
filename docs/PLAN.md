@@ -616,3 +616,9 @@ Another 15 shipped items and 5 partial items from the 150 roadmap (see `docs/ROA
 
 ### Release v0.5.1
 - Version 0.5.1 in package files, Cargo, tauri.conf, scripts and workflow defaults. Release details recorded in `docs/release.md`.
+
+### v0.5.1 published
+
+- Commit `0fedbf8` on `main` ("v0.5.1: terminal tools, shortcuts sheet, listening ports, home backup, disk compact, cleanup, diagnostics, config export, privacy report, audit history and token rotation"); CI run `52233996282` passed. The first release run `52230821384` built the Workbench image but failed in "Write updater manifest" because PowerShell read `$version:` as a scoped variable; fixed to `${version}` and the notes updated for v0.5.1 in commit `58c5f14`, tag `v0.5.1` moved to that commit.
+- Release workflow run `52234006449` succeeded; release published at <https://github.com/geethudinoyt/AnyOS/releases/tag/v0.5.1> on 2026-12-28T06:07:25Z with 8 assets: `AnyOS_0.5.1_x64-setup.exe` 13,971,692 bytes (`59b9a2b59228742c582c5d75eb8da5f69c30e250684cf4dcc5f58d3343707620`), `AnyOS_0.5.1_x64_en-US.msi` 15,958,016 bytes (`1ccecfa45a096d6c5446b319969bbe26959c9ce73ba07efe96913a719592a82a`), `anyos-engine-0.5.1.zip` 88,318,756 bytes (`756909fdea79cf2dfb610b1ff4749a94a6ce24c19145dccf2254b222d185ff4f`), `anyos-workbench-0.5.1.qcow2` 1,975,946,752 bytes / 1.84 GiB (`df98689a62cbd9892e2370b2e6ac5f2fd1a21d61fbee50e27e4f6726dacf4ea2`), plus `.sig` files, `latest.json` and `bootstrap.json`.
+- Public bootstrap/latest report 0.5.1 with matching component sizes/hashes and v0.5.1 notes; HEAD requests for setup.exe, MSI, engine zip and Workbench image return 200. Release body updated with v0.5.1 highlights.
