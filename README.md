@@ -58,6 +58,23 @@ These are the upgrades for the things a small Linux VM used to be bad at:
 - **Missing dev tools.** New Workbench images include `pkg-config`; the **Rust & native builds** pack installs `rustc`, `cargo` and `pkg-config` (verified compiling and running a Rust program inside Workbench), and the container packs above add Docker/Podman.
 - **Shared-folder hardening.** The Windows↔Linux mirror now skips heavy churn folders (`.git`, `node_modules`, `target`, `__pycache__`, `.venv`, `venv`, `.cache`, `.pytest_cache`) on both sides, so build trees and virtual environments stay in fast Linux storage. It remains a live two-way mirror, not a filesystem mount: the Windows QEMU engine has no virtiofs/9p support, so native mounting is not available.
 
+## What is new in v0.5.0
+
+Ten highlighted upgrades from the 150-item roadmap (the full list and honest status of every item live in [docs/ROADMAP.md](docs/ROADMAP.md)):
+
+- **Guided onboarding (items 1, 2, 4).** The first time a machine's desktop opens, a short "What do you want to do?" launcher offers **Learn Linux, Code, Write, Study, Build** and **Tinker**. Picking one writes starter files into the shared folder (`~/AnyOS/Starter` inside Linux: cheat sheet, Python/Bash/HTML, letter template, study plan and flashcards, C/Makefile/Arduino sketch, tinker projects) without overwriting existing files, and remembers the role. Inside Workbench, a dark Tkinter **AnyOS First Steps** checklist opens once on first login (and from the Desktop / Applications menu any time): open Firefox, open Terminal, open Files, share a file with Windows, and save a restore point. Progress is saved in `~/.config/anyos/checklist.json`; the shared-file and restore-point steps tick themselves when a file appears in `~/AnyOS` or a restore point/backup is saved in AnyOS. New Workbench builds bundle `python3-tk`; older machines get it installed over SSH the first time they start with v0.5.0.
+- **Apps catalog lifecycle (items 16, 17).** **Apps** now has **Install**, **Update** (`apt-get install --only-upgrade`) and **Uninstall** on every card, matching Packs. Install records live inside the guest (`~/.local/share/anyos/apps/<id>.list`) and record only packages that were missing before the install, so installed state survives restarts and Uninstall removes only what AnyOS added - base-image tools are always kept. Confirmations show the packages and the machine's current free space before anything is downloaded.
+- **Pack Lite and Full variants (item 25).** Seven large packs - Data & AI, Game development, 3D/CAD/PCB design, Arduino & electronics, Video & streaming, Home server and Study & notes - now offer a **Lite** edition with fewer packages, lower download and smaller disk footprint alongside **Full** (for example Data & AI Lite is Jupyter + pandas at 105 MB instead of 155 MB; Video & streaming Lite is HandBrake at 25 MB instead of OBS + Kdenlive + HandBrake at 275 MB). Choose the variant on the card; sizes and package chips update before install, and the confirmation names the variant and warns when free space is below its disk estimate.
+- **Auto-fit guest resolution (item 50).** When the AnyOS display area changes size or enters fullscreen, AnyOS debounces the new size and asks the guest to switch its XRandR mode to match: it finds the desktop's DISPLAY/XAUTHORITY from the session, picks the connected output, reuses an existing mode or adds a modeline (guest `cvt` if present, otherwise a safe 60 Hz modeline generated in Rust), sets it, and reports the result. Sizes are clamped to 2560x1440 and rounded to multiples of 8. A Settings toggle controls it; guests without XRandR keep their own resolution. Verified live: VNC canvas 1704x1064 with the guest at 1704x1064, and GL display 1704x1016 with the guest at 1704x1016.
+- **Terminal tabs and split panes (item 56).** The terminal is now a workspace: up to **8 tabs**, each with up to **4 panes** split right (side by side) or down (stacked). Every pane is its own SSH PTY shell, with its own status dot, reconnect and close buttons; hidden tabs stay alive, each pane fits its own size (verified: 222 columns single -> 110 columns side by side -> 222x15 when stacked) and closing a tab closes only its shells. Ctrl+K stays reserved for the shell while the terminal is focused.
+- **Per-machine display & 3D mode (item 76, preview).** **Tune** on every machine now has **Display & 3D**: **Auto (software-safe)** (the default, reliable VNC display with clipboard sharing), **Hardware 3D** (native GL window: `virtio-vga-gl` + `sdl,gl=on` with virgl, embedded as an owned top-level window) and **Compatible (VNC only)**. Startup checks that the SDL presenter window actually appears and automatically falls back to VNC if GL cannot start, recording the reason on the machine. Hardware 3D is an opt-in preview: on the test RTX 4060 host it started, showed the Xfce desktop and reported `glamor X acceleration enabled on virgl` in the guest, but the SDL/GL window could go black or stop updating after focus/modeset changes. It is therefore not the default; see [docs/ROADMAP.md](docs/ROADMAP.md) item 76.
+- **Update channels and preferences (item 96).** **Settings -> Updates** has a **Stable / Beta** selector. Stable reads the signed `latest.json` from the latest stable GitHub release; Beta looks for the newest published prerelease that ships a `latest.json` manifest and falls back to Stable with a clear note when no beta exists. Preferences control checking when AnyOS starts (at most every 6 hours, manifest only), notifying when an update is available, and opt-in automatic download/install (off by default; when off nothing is downloaded until **Install** is pressed). Everything is verified with the production updater public key before installation.
+- **Command palette (item 126).** Press **Ctrl+K** anywhere in the app shell (or click **Quick actions** in the sidebar) to search screens and per-machine actions - open desktop, open terminal, start, pause, stop, open shared folder. Arrow keys move, Enter runs, Esc closes; the palette stays out of the way while a terminal or VM desktop owns Ctrl+K.
+- **Offline Linux Coach (item 141).** A new **Linux Coach** screen (sidebar, command palette and Learn) explains pasted errors and everyday questions using a local knowledge base of 22 topics: permission denied, command not found, apt/dpkg locks, package not found, disk full, port in use, connection refused, missing files, OOM kills, Python modules, DNS/network, Docker socket permissions, read-only filesystem, display errors, shell syntax errors, segmentation faults, text file busy, and how-tos for installing software, sharing files, updating, sudo, editing files and freeing space. Each answer gives a plain-language meaning, numbered next steps, copyable commands, cautions and a link to Learn. Nothing is sent over the network.
+- **Roadmap for the remaining 140 items.** All 150 upgrades are tracked in [docs/ROADMAP.md](docs/ROADMAP.md) with status (11 shipped in v0.5.0, 5 shipped earlier, 13 partial, 121 planned).
+
+Screenshots from the verified debug build: [first-steps checklist](docs/media/v05-onboarding-checklist.png), [terminal splits](docs/media/v05-terminal-splits.png), [command palette](docs/media/v05-command-palette.png), [Linux Coach](docs/media/v05-linux-coach.png), [Pack variants](docs/media/v05-pack-variants.png), [update settings](docs/media/v05-update-settings.png) and [display mode picker](docs/media/v05-tune-display.png).
+
 ## Self-check, self-repair and content updates
 
 AnyOS is built to keep improving safely after it is installed:
@@ -114,23 +131,25 @@ Workbench is a prebuilt Linux image hosted as a content pack — not assembled b
 | Security lab | 35 MB | 95 MB | Wireshark, Aircrack-ng, John, Hydra, sqlmap |
 | Study & notes | 190 MB | 550 MB | Granule, GoldenDict-ng, Zim, Xournal++ |
 
-Installed pack state is read back from the machine and survives restarts; **Remove** uninstalls only packages the pack installed (never base-image tools or packages another pack still needs). Preview: `docs/media/packs-preview.png`.
+Installed pack state is read back from the machine and survives restarts; **Remove** uninstalls only packages the pack installed (never base-image tools or packages another pack still needs). Since v0.5.0 the seven large packs also offer a **Lite** variant with fewer packages and a smaller download/disk footprint (chosen on the card before install; preview: `docs/media/v05-pack-variants.png`).
 
 ## Also included
 
 - **A verified distro catalog** — 9 entries (7 cloud images and 2 desktop ISOs), all with official checksums and checked URLs in CI. Extra distributions can be added with an `https://` ISO link and checksum.
 - **One-click machines for cloud images** — prepare an image, create an overlay disk, attach a cloud-init seed and boot. On Debian/Ubuntu families, an optional GNOME desktop install is offered with its download size shown first; other distros remain honest console images unless they are desktop ISOs or Workbench.
 - **Apps catalog** — 50+ apps install inside the running machine through apt, dnf, pacman, zypper, apk or xbps, with package-name translation and explicit confirmation before anything is downloaded.
+- **Apps lifecycle (v0.5.0)** - install, update and uninstall from the Apps page; install records live inside the guest, so installed state survives restarts and uninstall removes only packages AnyOS added.
 - **Starter kits** — web, robotics, data, media, game development, server and CS basics for Debian/Ubuntu machines, with a clear warning that they download extra packages.
 - **Shared folders** — `~/AnyOS` inside Linux mirrors a Windows folder. The agent syncs both ways every few seconds, propagates deletions, preserves timestamps and keeps a conflict copy instead of silently overwriting edits. Heavy churn folders are skipped on both sides.
-- **Terminal** — a real login shell inside the machine with a genuinely resizable PTY: resizing the window sends an out-of-band `TIOCSWINSZ` so vim, htop and other full-screen programs get `SIGWINCH` instead of stray `stty` keystrokes.
+- **Terminal** - real login shells with tabs and split panes (v0.5.0); each pane is its own resizable PTY with out-of-band `TIOCSWINSZ` resizing so vim/htop get `SIGWINCH`.
 - **Machine health** — CPU, memory, disk free and uptime come from inside the guest.
 - **Suspend and resume** — closing AnyOS pauses running machines and resumes them next time.
 - **Ports** — per-machine TCP/UDP forwarding from Windows loopback to Linux, live-applied and persistent.
 - **Restore points and full backups** — named in-disk snapshots plus standalone compressed backups in `AnyOS\Backups`, restorable as a new machine.
 - **GPU & CUDA** — native Windows GPU detection, managed CUDA Python environment, GPU test and shared-folder script runner; honest WSL2 guidance for Linux CUDA.
 - **Learn** — an offline-first guide with a goal-based chooser, first-hour tasks, a command reference, glossary and curated reading.
-- **Settings** — account inside new machines, host-aware default RAM/CPU/disk, shared folder, engine, update check.
+- **Linux Coach (v0.5.0)** - offline plain-language explanations for common Linux errors and how-to questions, with copyable commands and safe next steps.
+- **Settings** - account inside new machines, host-aware default RAM/CPU/disk, shared folder, auto-fit resolution, engine, and update channel/preferences (Stable/Beta, check on start, notify, opt-in automatic install).
 - **No telemetry.**
 
 ## Security posture
@@ -144,7 +163,7 @@ Installed pack state is read back from the machine and survives restarts; **Remo
 - Tauri runs with a restrictive CSP and no opener plugin; the custom open command only opens web links and AnyOS-owned folders.
 - QEMU startup errors are captured and WHPX failures fall back to progressively safer modes, then TCG with software rendering.
 - Guest agent authentication uses a constant-time token comparison, with request timeouts and body limits; it binds the QEMU NAT address rather than every interface.
-- Updates are verified with the Tauri minisign public key. The updater only checks when asked in Settings, and only downloads when **Install** is pressed.
+- Updates are verified with the Tauri minisign public key. Update checks (Stable or Beta) read only signed release manifests; payloads are downloaded only when Install is pressed or when the person enables the explicit automatic-install preference.
 
 ## Requirements and honest limits
 
@@ -157,7 +176,7 @@ Installed pack state is read back from the machine and survives restarts; **Remo
 | Internet | Required for first-run setup and optional downloads; not required afterwards |
 | WebView2 | Preinstalled on Windows 11 and most Windows 10 PCs; the installer embeds Microsoft's small bootstrapper if it is missing |
 
-- **GPU/CUDA inside the Linux VM** is not possible through Windows QEMU: the NVIDIA GPU is not passed through. GUI desktops remain software-rendered; CUDA work runs on the host GPU through the GPU & CUDA page, or in WSL2 for Linux+CUDA.
+- **GPU/CUDA inside the Linux VM** is not possible through Windows QEMU: the NVIDIA GPU is not passed through. The default display is reliable software-rendered VNC; Hardware 3D (virgl over the host GPU) is an opt-in preview in Tune (see docs/ROADMAP.md item 76). CUDA work runs on the host GPU through the GPU & CUDA page, or in WSL2 for Linux+CUDA.
 - **Nested KVM** is not available inside the WHPX-accelerated VM. Containers (Podman/Docker) work and are the recommended path; Docker Compose works out of the box via the Docker pack.
 - **Shared folder is a mirror, not a mount.** virtiofs/9p is not available in the Windows QEMU engine; large or churning trees should stay in Linux storage.
 - **Hardware virtualisation (WHPX)** is a Windows feature; AnyOS explains how to enable it and falls back to software emulation if it is unavailable.
@@ -188,16 +207,16 @@ npm run tauri dev
 
 ```powershell
 # 1. Build the Workbench image (Linux host with qemu-system-x86, qemu-utils, cloud-image-utils, openssh-client)
-VERSION=0.4.1 bash scripts/build-workbench.sh
+VERSION=0.5.0 bash scripts/build-workbench.sh
 
 # 2. Package a QEMU runtime + the Workbench image and write bootstrap.json.
 #    -EngineDir points at a portable QEMU runtime folder (qemu-system-x86_64.exe,
 #    qemu-img.exe, DLLs and the share\ firmware/keymap folder).
 powershell -ExecutionPolicy Bypass -File scripts\build-content.ps1 `
-  -Version 0.4.1 `
+  -Version 0.5.0 `
   -EngineDir "C:\Program Files\qemu" `
-  -WorkbenchImage "dist\content-src\anyos-workbench-0.4.1.qcow2" `
-  -BaseUrl "https://github.com/geethudinoyt/AnyOS/releases/download/v0.4.1" `
+  -WorkbenchImage "dist\content-src\anyos-workbench-0.5.0.qcow2" `
+  -BaseUrl "https://github.com/geethudinoyt/AnyOS/releases/download/v0.5.0" `
   -InstallManifest
 ```
 
@@ -219,6 +238,9 @@ anyos/
 │  │  ├─ gpu.rs            GPU detection, pinned uv/CUDA runtime install, GPU test and scripts
 │  │  ├─ packs.rs          Workbench Packs (measured sizes, confirm-first, safe uninstall)
 │  │  ├─ apps.rs           Guest package-manager adapters and app catalog
+│  │  ├─ display.rs        Guest XRandR auto-fit resolution
+│  │  ├─ onboarding.rs     Role starter files and guest checklist install
+│  │  ├─ updates.rs        Stable/Beta app update checks and installs
 │  │  └─ seed.rs           cloud-init NoCloud seed builder
 │  ├─ agent/               Guest agent (Python stdlib, installed into guests)
 │  ├─ catalog.json         Verified distro list
@@ -234,7 +256,7 @@ anyos/
 | Test | Result |
 |---|---|
 | Frontend typecheck + Vite production build | ✅ |
-| Rust unit tests (54) + `clippy --all-targets -- -D warnings` | ✅ |
+| Rust unit tests (62) + `clippy --all-targets -- -D warnings` | ✅ |
 | Catalog URL + checksum validation (9 entries) | ✅ |
 | Guest agent + PTY bridge Python compile | ✅ |
 | Workbench image build + SHA-256 verification | ✅ v0.3.1: Debian 13 + Xfce, 1.78 GiB zstd qcow2, `qemu-img check` clean; v0.4.0 build gated under 2 GiB |
@@ -259,6 +281,16 @@ anyos/
 | Final v0.4.0 Workbench image E2E | ✅ 1,979,891,712 bytes (1.84 GiB, 167.6 MB under 2 GiB), SHA-256 matches `bootstrap.json`; fresh debug-app VM booted WHPX with 8 vCPU / 7.8 GiB RAM / 2 GB swap; Podman, podman-compose, pkg-config, PulseAudio/HDA present; `podman run hello-world` and `podman-compose -f compose.yaml up` both returned "Hello from Docker!" out of the box |
 | Final v0.4.1 Workbench image E2E | ✅ 1,977,226,752 bytes (1.84 GiB, 170.3 MB under 2 GiB), SHA-256 matches `bootstrap.json`; booted through the debug app: Start Here includes the storage note, Podman/podman-compose/pkg-config, PulseAudio + HDA card, 2 GB swap; filling Linux to 2.3 GB free raised the alert and Extend by 10 GB grew 64->74 GB live in 1 s with free rising to 11.7 GB |
 | Clean secondary Windows PC installation test | ⏳ needs a separate test PC |
+| v0.5.0 onboarding checklist E2E | Done: checklist helper installed on Workbench, Desktop icon created, `anyos-welcome` ran in the Xfce session; progress file persisted `share:true` (files in ~/AnyOS) and `restore:true` after a restore point was saved in AnyOS; screenshot `docs/media/v05-onboarding-checklist.png` |
+| v0.5.0 first-open role launcher | Done: first desktop open showed "What do you want to do?"; choosing Code closed the modal, showed a success toast and created hello.py, hello.sh, web/index.html and README.md in the host shared folder (visible to the guest as ~/AnyOS/Starter) |
+| v0.5.0 Apps lifecycle E2E | Done: installed Meld from the Apps page (dialog confirmed, apt output streamed, card Installed, marker `meld.list` = `meld`); Update ran and completed; Uninstall removed meld, its dependencies and the marker, returning the card to Install. Uninstalling base-image Nmap kept `/usr/bin/nmap` and removed only the marker |
+| v0.5.0 Pack Lite/Full variants E2E | Done: 7 large packs show Full/Lite selectors with package chips, sizes and "Install Lite/Full"; selecting Video & streaming Lite showed HandBrake only at 25 MB / 70 MB and installed ghb (`video.list` = `handbrake`, obs-studio and kdenlive absent); Remove removed ghb and the marker |
+| v0.5.0 auto-fit resolution E2E | Done: VNC session fitted guest to 1704x1064 matching the display canvas, and Hardware 3D session fitted guest to 1704x1016; `fit_guest_display` worked without `cvt` using the generated modeline; Settings toggle present |
+| v0.5.0 Terminal tabs and splits E2E | Done: 1 pane -> 2 tabs -> side-by-side split -> stacked panes; 4 independent sessions were created; per-pane cols/rows resized (222 -> 110 side-by-side; 110x15 stacked); each pane printed its own command output; closing a pane and a tab left the other tab's shell and output intact |
+| v0.5.0 command palette E2E | Done: Ctrl+K opened the palette, typing "coach" showed Linux Coach and Enter navigated there; "terminal" showed the running machine action; Quick actions button opens the same palette; Escape/backdrop close works |
+| v0.5.0 Linux Coach E2E | Done: "Permission denied" returned the best-match topic with meaning, 5 steps, 5 copyable commands; apt-lock chip matched the apt lock topic; unknown text returned the no-exact-match guidance; 22 topics available in the browse list |
+| v0.5.0 update channel/preferences E2E | Done: Beta selected + Check returned "latest version (0.5.0). No beta build is published right now, so the Stable channel is checked instead."; Save wrote `update_channel=beta`; after reload Beta stayed selected and the startup check ran (lastCheck timestamp updated); switching to Stable and Check returned "latest version (0.5.0)"; all three preference toggles saved |
+| v0.5.0 display modes (item 76, preview) | Partial: Tune modal shows Auto / Hardware 3D / Compatible; set_vm_gpu_mode persists; Auto starts VNC Live at 1704x1064; Hardware 3D started `virtio-vga-gl` + SDL GL owned window, showed the Xfce desktop and `glamor X acceleration enabled on virgl` in Xorg, but the GL presentation went black/froze after focus/modeset changes, so Auto stays on VNC and Hardware 3D is opt-in with automatic fallback |
 | Auto-update round-trip | ⏳ needs the next release to exist; v0.3.0/v0.3.1 installs can update to v0.4.0 in Settings (same production key) |
 
 ## Published release

@@ -1,11 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Channel } from "@tauri-apps/api/core";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Info, X } from "lucide-react";
 import { TitleBar } from "./components/TitleBar";
 import { Sidebar } from "./components/Sidebar";
+import { CommandPalette } from "./components/CommandPalette";
 import { Library } from "./screens/Library";
 import { Catalog } from "./screens/Catalog";
 import { DistroScreen } from "./screens/Distro";
 import { Learn } from "./screens/Learn";
+import { Coach } from "./screens/Coach";
 import { Apps } from "./screens/Apps";
 import { Packs } from "./screens/Packs";
 import { Gpu } from "./screens/Gpu";
@@ -18,7 +21,7 @@ import { SetupScreen } from "./screens/SetupScreen";
 import { useStore } from "./lib/store";
 import { api } from "./lib/api";
 import { navigate, useRoute } from "./lib/router";
-import type { Distro } from "./types";
+import type { AppUpdateEvent, Distro } from "./types";
 
 export default function App() {
   const ready = useStore((s) => s.ready);
@@ -32,11 +35,76 @@ export default function App() {
   const toasts = useStore((s) => s.toasts);
   const dismissToast = useStore((s) => s.dismissToast);
   const [target, setTarget] = useState<{ distro: Distro; path: string } | null>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const settings = useStore((s) => s.settings);
+  const updateCheckStarted = useRef(false);
   const route = useRoute();
 
   useEffect(() => {
     init();
   }, [init]);
+
+  // Global command palette shortcut. Ctrl+K belongs to a running shell while
+  // the terminal or a desktop is in front, so the palette stays out of there
+  // (the sidebar button still opens it from the app screens).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
+        const st = useStore.getState();
+        if (st.terminalVm || st.displayVm) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setPaletteOpen((open) => !open);
+      }
+    };
+    const onOpen = () => setPaletteOpen(true);
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("anyos:open-palette", onOpen);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("anyos:open-palette", onOpen);
+    };
+  }, []);
+
+  // Startup update check, following the saved preferences. Nothing is
+  // downloaded unless "download and install automatically" is enabled.
+  useEffect(() => {
+    if (!ready || !settings || updateCheckStarted.current) return;
+    updateCheckStarted.current = true;
+    if (!settings.update_check_on_start) return;
+    const key = "anyos.update.lastCheck";
+    const last = Number(localStorage.getItem(key) || "0");
+    if (Date.now() - last < 6 * 3600 * 1000) return;
+    localStorage.setItem(key, String(Date.now()));
+    const channel = settings.update_channel;
+    const notify = settings.update_notify;
+    const autoInstall = settings.update_download_install;
+    api
+      .checkAppUpdate(channel)
+      .then((info) => {
+        if (!info.available || !info.version) return;
+        const version = info.version;
+        if (autoInstall) {
+          useStore.getState().toast(`Downloading AnyOS ${version} update…`, "info");
+          const progress = new Channel<AppUpdateEvent>();
+          api
+            .installAppUpdate(info.channel, progress)
+            .then(() =>
+              useStore
+                .getState()
+                .toast(`AnyOS ${version} installed — AnyOS will restart to finish`, "success"),
+            )
+            .catch((e) => useStore.getState().toast(String(e), "error"));
+        } else if (notify) {
+          useStore
+            .getState()
+            .toast(`AnyOS ${version} is available — open Settings to install it`, "info");
+        }
+      })
+      .catch(() => {
+        /* offline or rate-limited: try again next time */
+      });
+  }, [ready, settings]);
 
   useEffect(() => {
     if (!ready) return;
@@ -125,6 +193,7 @@ export default function App() {
             ))}
           {route.name === "settings" && <Settings />}
           {route.name === "learn" && <Learn />}
+          {route.name === "coach" && <Coach />}
           {route.name === "apps" && <Apps />}
           {route.name === "packs" && <Packs />}
           {route.name === "gpu" && <Gpu />}
@@ -142,6 +211,7 @@ export default function App() {
       {displayVm && <Display id={displayVm} />}
       {terminalVm && <TerminalScreen id={terminalVm} />}
       <StorageAlertModal />
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
 
       <div className="toast-wrap" role="region" aria-label="Notifications" aria-live="polite">
         {toasts.map((t) => (

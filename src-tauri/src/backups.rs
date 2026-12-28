@@ -241,6 +241,7 @@ fn create_inner(id: &str) -> Result<BackupInfo, String> {
             serde_json::to_string_pretty(&meta).map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string())?;
+        crate::onboarding::mark_restore_point_saved(&rec);
         info_for_dir(&dest_dir)
             .ok_or_else(|| "The backup was written but could not be read back.".to_string())
     })();
@@ -357,6 +358,13 @@ fn restore_inner(backup_id: &str) -> Result<String, String> {
             // silently resize a restored Workbench machine on first start.
             auto_tuned: true,
             disk_grow_pending: false,
+            // A restored machine already has its own files; skip the fresh
+            // first-open role launcher.
+            welcome_done: true,
+            role: None,
+            gpu_mode: "auto".into(),
+            gpu_fallback: false,
+            gpu_note: None,
         };
         store::save(&rec).map_err(|e| e.to_string())?;
         Ok(id.clone())

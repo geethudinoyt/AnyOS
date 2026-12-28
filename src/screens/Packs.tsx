@@ -5,7 +5,7 @@ import { Boxes, Check, Download, Loader2, Search, ShieldCheck, Trash2, X } from 
 import { api } from "../lib/api";
 import { useStore } from "../lib/store";
 import { navigate } from "../lib/router";
-import type { Pack, PackEvent } from "../types";
+import type { Pack, PackEvent, PackVariant } from "../types";
 
 type ActionState = "installing" | "uninstalling" | "error" | "remove-error";
 
@@ -18,7 +18,9 @@ function formatMb(mb: number): string {
  * Optional Workbench Packs. The default Workbench stays small enough for the
  * release asset limit; heavier specialist toolchains are installed on demand
  * inside the Linux machine after the person confirms the size and packages.
- * Installed state is read back from the machine, so it survives restarts.
+ * Large packs also offer a smaller "Lite" variant for machines with less free
+ * disk space. Installed state is read back from the machine, so it survives
+ * restarts.
  */
 export function Packs() {
   const vms = useStore((s) => s.vms);
@@ -37,6 +39,7 @@ export function Packs() {
   const [checking, setChecking] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [log, setLog] = useState<{ pack: string; line: string } | null>(null);
+  const [variantByPack, setVariantByPack] = useState<Record<string, string>>({});
 
   const target = vms.find((v) => v.id === vmId);
   const targetRunning = target?.running ?? false;
@@ -89,6 +92,10 @@ export function Packs() {
     [packs],
   );
 
+  function variantOf(pack: Pack): PackVariant {
+    return pack.variants.find((v) => v.id === variantByPack[pack.id]) ?? pack.variants[0];
+  }
+
   const visible = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return packs.filter(
@@ -97,7 +104,8 @@ export function Packs() {
         (!needle ||
           p.name.toLowerCase().includes(needle) ||
           p.blurb.toLowerCase().includes(needle) ||
-          p.packages.some((pkg) => pkg.includes(needle))),
+          p.packages.some((pkg) => pkg.includes(needle)) ||
+          p.variants.some((v) => v.packages.some((pkg) => pkg.includes(needle)))),
     );
   }, [packs, cat, q]);
 
@@ -108,18 +116,36 @@ export function Packs() {
       if (!vmId) toast("Start AnyOS Workbench or an Ubuntu/Debian machine first", "info");
       return;
     }
+    const variant = variantOf(pack);
+    const label = variant.id === "full" ? pack.name : `${pack.name} (${variant.name})`;
+    let spaceNote = "";
+    try {
+      const report = await api.storageReport(vmId);
+      if (report.total_mb > 0) {
+        spaceNote = ` Free space inside Linux right now: ${formatMb(report.free_mb)}.`;
+        if (report.free_mb < variant.disk_mb) {
+          spaceNote +=
+            ` This variant needs about ${formatMb(variant.disk_mb)} — the machine may need more room.` +
+            (pack.variants.length > 1
+              ? ` Try the Lite variant, or let AnyOS extend the disk when space runs low.`
+              : ` AnyOS can offer to extend the disk when space runs low.`);
+        }
+      }
+    } catch {
+      /* storage note is a bonus; install still works without it */
+    }
     const yes = await ask(
-      `Install the “${pack.name}” pack inside ${target?.name ?? "this Linux machine"}?\n\n` +
-        `Download: about ${formatMb(pack.download_mb)}. ` +
-        `Disk space inside Linux after installation: about ${formatMb(pack.disk_mb)}.\n\n` +
-        `Packages: ${pack.packages.join(", ")}\n\n` +
-        `Needs internet inside Linux. Packages already present in the machine are skipped.`,
+      `Install the “${label}” pack inside ${target?.name ?? "this Linux machine"}?\n\n` +
+        `Download: about ${formatMb(variant.download_mb)}. ` +
+        `Disk space inside Linux after installation: about ${formatMb(variant.disk_mb)}.\n\n` +
+        `Packages: ${variant.packages.join(", ")}\n\n` +
+        `Needs internet inside Linux. Packages already present in the machine are skipped.${spaceNote}`,
       { title: "Install Workbench Pack", kind: "info" },
     );
     if (!yes) return;
 
     setState((s) => ({ ...s, [pack.id]: "installing" }));
-    setLog({ pack: pack.name, line: "Starting…" });
+    setLog({ pack: label, line: "Starting…" });
 
     const channel = new Channel<PackEvent>();
     channel.onmessage = (event) => {
@@ -132,19 +158,19 @@ export function Packs() {
             delete next[pack.id];
             return next;
           });
-          toast(`${pack.name} pack is installed inside Linux`, "success");
+          toast(`${label} pack is installed inside Linux`, "success");
           setRefreshKey((k) => k + 1);
         } else {
           setState((s) => ({ ...s, [pack.id]: "error" }));
-          toast(`${pack.name} pack could not be installed`, "error");
+          toast(`${label} pack could not be installed`, "error");
         }
         return;
       }
-      setLog({ pack: pack.name, line: event.line });
+      setLog({ pack: label, line: event.line });
     };
 
     try {
-      await api.installPack(vmId, pack.id, channel);
+      await api.installPack(vmId, pack.id, variant.id, channel);
     } catch (e) {
       setState((s) => ({ ...s, [pack.id]: "error" }));
       toast(String(e), "error");
@@ -281,15 +307,44 @@ export function Packs() {
           const st = state[pack.id];
           const isInstalled = targetRunning && installed.has(pack.id);
           const working = st === "installing" || st === "uninstalling";
+          const variant = variantOf(pack);
+          const hasVariants = pack.variants.length > 1;
+          const label = variant.id === "full" ? pack.name : `${pack.name} (${variant.name})`;
           return (
             <div key={pack.id} className="app-card pack-card">
               <div className="app-card-head">
                 <div className="app-name">{pack.name}</div>
                 <span className="app-cat">{pack.category}</span>
               </div>
-              <div className="app-desc">{pack.blurb}</div>
+              <div className="app-desc">{variant.blurb}</div>
+              {hasVariants && (
+                <div
+                  className="pack-variants"
+                  role="group"
+                  aria-label={`${pack.name} edition`}
+                >
+                  {pack.variants.map((v) => (
+                    <button
+                      key={v.id}
+                      type="button"
+                      className={`pack-variant ${variant.id === v.id ? "active" : ""}`}
+                      aria-pressed={variant.id === v.id}
+                      disabled={working || isInstalled}
+                      onClick={() =>
+                        setVariantByPack((prev) => ({ ...prev, [pack.id]: v.id }))
+                      }
+                      title={`${v.blurb} Download ${formatMb(v.download_mb)}; about ${formatMb(v.disk_mb)} inside Linux.`}
+                    >
+                      <b>{v.name}</b>
+                      <span>
+                        {formatMb(v.download_mb)} · {formatMb(v.disk_mb)} disk
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="pack-packages">
-                {pack.packages.map((pkg) => (
+                {variant.packages.map((pkg) => (
                   <span className="pack-pkg" key={pkg}>
                     {pkg}
                   </span>
@@ -298,9 +353,9 @@ export function Packs() {
               <div className="app-foot">
                 <span
                   className="pack-size"
-                  title={`Measured on Debian 13 Workbench: about ${formatMb(pack.download_mb)} download, about ${formatMb(pack.disk_mb)} used inside Linux.`}
+                  title={`Measured on Debian 13 Workbench: about ${formatMb(variant.download_mb)} download, about ${formatMb(variant.disk_mb)} used inside Linux.`}
                 >
-                  {formatMb(pack.download_mb)} download · {formatMb(pack.disk_mb)} inside Linux
+                  {formatMb(variant.download_mb)} download · {formatMb(variant.disk_mb)} inside Linux
                 </span>
                 {working ? (
                   <button className="btn sm" disabled>
@@ -339,6 +394,8 @@ export function Packs() {
                     className="btn sm"
                     onClick={() => install(pack)}
                     disabled={working || !vmId || checking || busy}
+                    title={`Install ${label}`}
+                    aria-label={`Install ${label}`}
                   >
                     {checking ? (
                       <>
@@ -346,7 +403,7 @@ export function Packs() {
                       </>
                     ) : (
                       <>
-                        <Download size={13} /> Install
+                        <Download size={13} /> Install {hasVariants ? variant.name : ""}
                       </>
                     )}
                   </button>
@@ -369,7 +426,8 @@ export function Packs() {
       <div className="apps-foot-note">
         <ShieldCheck size={14} />
         Packs are installed or removed only after you confirm. They come from the Linux machine's
-        own signed repositories and live inside that machine, never on Windows.
+        own signed repositories and live inside that machine, never on Windows. Larger packs offer
+        a Lite variant for smaller disks.
       </div>
     </div>
   );

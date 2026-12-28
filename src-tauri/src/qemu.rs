@@ -541,6 +541,7 @@ mod win32 {
     pub const SW_SHOW: i32 = 5;
 
     static mut FOUND: isize = 0;
+    static mut FOUND_FALLBACK: isize = 0;
     static mut NEEDLE: *const u8 = std::ptr::null();
     static mut NEEDLE_LEN: usize = 0;
 
@@ -559,14 +560,22 @@ mod win32 {
             let needle = unsafe { std::slice::from_raw_parts(NEEDLE, NEEDLE_LEN) };
             let needle = String::from_utf8_lossy(needle);
             if title.contains(needle.as_ref()) {
-                // SDL keeps a hidden helper window with the same title; only
-                // the visible one is the guest's screen.
+                // SDL creates several windows whose titles contain the machine
+                // name: "QEMU (<name>-0)" is the primary graphical display (the
+                // guest desktop), while "-1" and other windows are text
+                // consoles or hidden helpers. Always pick "-0" when visible so
+                // the app embeds the desktop, never a boot console.
+                let exact = title == format!("QEMU ({needle}-0)");
                 if unsafe { IsWindowVisible(h) } != 0 {
-                    unsafe { FOUND = h as isize };
-                    return 0;
-                }
-                if unsafe { FOUND } == 0 {
-                    unsafe { FOUND = h as isize };
+                    if exact {
+                        unsafe { FOUND = h as isize };
+                        return 0;
+                    }
+                    if unsafe { FOUND_FALLBACK == 0 } {
+                        unsafe { FOUND_FALLBACK = h as isize };
+                    }
+                } else if unsafe { FOUND_FALLBACK == 0 } {
+                    unsafe { FOUND_FALLBACK = h as isize };
                 }
             }
         }
@@ -579,7 +588,11 @@ mod win32 {
             NEEDLE = name.as_ptr();
             NEEDLE_LEN = name.len();
             FOUND = 0;
+            FOUND_FALLBACK = 0;
             EnumWindows(visit, 0);
+            if FOUND == 0 {
+                FOUND = FOUND_FALLBACK;
+            }
             if FOUND == 0 {
                 None
             } else {
@@ -626,6 +639,19 @@ mod win32 {
             }
         }
     }
+}
+
+/// True once the machine's SDL presenter window exists and is visible.
+#[cfg(target_os = "windows")]
+pub fn gl_window_exists(name: &str) -> bool {
+    win32::find(name)
+        .map(|h| unsafe { win32::IsWindowVisible(h) != 0 })
+        .unwrap_or(false)
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn gl_window_exists(_name: &str) -> bool {
+    false
 }
 
 /// Hide and release the GL window for a machine (used when pausing or closing).

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=AnyOS First Steps
+Comment=Guided checklist for your first steps in Linux (shows once)
+Exec=/usr/local/bin/anyos-welcome --once
+Icon=help-browser
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

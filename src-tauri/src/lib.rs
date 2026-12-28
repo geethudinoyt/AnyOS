@@ -3,9 +3,11 @@ mod apps;
 mod backups;
 mod bootstrap;
 mod catalog;
+mod display;
 mod doctor;
 mod gpu;
 mod keys;
+mod onboarding;
 mod packs;
 mod profiles;
 mod qemu;
@@ -15,6 +17,7 @@ mod settings;
 mod storage;
 mod store;
 mod terminal;
+mod updates;
 mod vm;
 mod vnc;
 
@@ -105,10 +108,14 @@ pub fn run() {
             bootstrap::bootstrap_run,
             bootstrap::bootstrap_check_updates,
             bootstrap::bootstrap_install_update,
+            updates::check_app_update,
+            updates::install_app_update,
             doctor::doctor_check,
             doctor::doctor_repair,
             storage::storage_report,
             storage::snooze_storage_alert,
+            onboarding::apply_role_preset,
+            onboarding::skip_welcome,
             gpu::gpu_status,
             gpu::gpu_install_runtime,
             gpu::gpu_test,
@@ -116,7 +123,10 @@ pub fn run() {
             gpu::gpu_run_script,
             gpu::gpu_add_example,
             apps::list_apps,
+            apps::list_installed_apps,
             apps::install_app,
+            apps::update_app,
+            apps::uninstall_app,
             packs::list_packs,
             packs::list_installed_packs,
             packs::install_pack,
@@ -149,7 +159,9 @@ pub fn run() {
             vm::vm_status,
             vm::provision_desktop,
             vm::update_vm_resources,
+            vm::set_vm_gpu_mode,
             vm::extend_vm_storage,
+            display::fit_guest_display,
             vm::add_port_forward,
             vm::remove_port_forward,
             vm::sync_share,

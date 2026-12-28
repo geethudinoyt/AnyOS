@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Cpu, HardDrive, Loader2, MemoryStick, RotateCcw, Save, X } from "lucide-react";
+import { Cpu, HardDrive, Loader2, MemoryStick, Monitor, RotateCcw, Save, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useStore } from "../lib/store";
 import type { HostCapacity, RecommendedResources, Vm } from "../types";
@@ -17,6 +17,7 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
   const [ramGb, setRamGb] = useState(Math.max(1, Math.round(vm.memory_mb / 1024)));
   const [cpus, setCpus] = useState(vm.cpus);
   const [diskGb, setDiskGb] = useState(vm.disk_gb);
+  const [gpuMode, setGpuMode] = useState(vm.gpu_mode || "auto");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -36,6 +37,7 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
   const memChanged = ramGb * 1024 !== vm.memory_mb;
   const cpuChanged = cpus !== vm.cpus;
   const diskChanged = diskGb > vm.disk_gb;
+  const gpuChanged = gpuMode !== (vm.gpu_mode || "auto");
 
   const applyRecommended = () => {
     if (!recommended) return;
@@ -48,11 +50,14 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
     setSaving(true);
     try {
       await api.updateVmResources(vm.id, ramGb * 1024, cpus, diskGb);
+      if (gpuChanged) await api.setVmGpuMode(vm.id, gpuMode);
       await refreshVms();
       if (diskChanged) {
         toast("Disk grown — Linux will expand its filesystem the next time it starts", "success");
-      } else if (running && (memChanged || cpuChanged)) {
-        toast("Saved — stop and start the machine to apply the new memory and processors", "success");
+      } else if (running && (memChanged || cpuChanged || gpuChanged)) {
+        toast("Saved — stop and start the machine to apply the new settings", "success");
+      } else if (gpuChanged) {
+        toast("Display mode saved — it applies the next time the machine starts", "success");
       } else {
         toast("Machine resources updated", "success");
       }
@@ -176,10 +181,60 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
             </div>
           </div>
 
-          {(memChanged || cpuChanged) && running && (
+          <div className="field" style={{ marginTop: 18 }}>
+            <label>
+              <Monitor size={13} style={{ verticalAlign: -2, marginRight: 5 }} />
+              Display &amp; 3D
+            </label>
+            <div className="gpu-mode-grid" role="radiogroup" aria-label="Display mode">
+              {[
+                {
+                  id: "auto",
+                  name: "Auto (software-safe)",
+                  desc: "Software display (VNC): works everywhere, clipboard sharing and auto-fit resolution.",
+                },
+                {
+                  id: "native",
+                  name: "Hardware 3D",
+                  desc: "Native GL window with virgl for faster 3D. Input works inside the desktop; falls back to VNC if it cannot start.",
+                },
+                {
+                  id: "vnc",
+                  name: "Compatible (VNC only)",
+                  desc: "Always use the software display (VNC).",
+                },
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={gpuMode === opt.id}
+                  className={`gpu-mode-option ${gpuMode === opt.id ? "active" : ""}`}
+                  onClick={() => setGpuMode(opt.id)}
+                  disabled={saving}
+                >
+                  <b>{opt.name}</b>
+                  <span>{opt.desc}</span>
+                </button>
+              ))}
+            </div>
+            <div style={{ fontSize: 11.5, color: "var(--text-3)", marginTop: 6 }}>
+              {running
+                ? `Running now with ${vm.use_gl ? "Hardware 3D" : "the software display (VNC)"}. Stop and start the machine to apply a change.`
+                : "Auto keeps the reliable software display as the default. Hardware 3D is an opt-in preview: it renders the Linux desktop with virgl and falls back to VNC when this PC cannot start it."}
+            </div>
+            {vm.gpu_fallback && vm.gpu_note && (
+              <div className="settings-note" style={{ color: "var(--amber)", paddingBottom: 0, marginTop: 8 }}>
+                Hardware 3D could not start on the last attempt, so the machine used the software display.
+                Details: {vm.gpu_note.length > 220 ? `${vm.gpu_note.slice(0, 220)}…` : vm.gpu_note}
+              </div>
+            )}
+          </div>
+
+          {(memChanged || cpuChanged || gpuChanged) && running && (
             <div className="settings-note" style={{ color: "var(--amber)", paddingBottom: 0, marginTop: 12 }}>
-              This machine is running with {Math.round(vm.memory_mb / 1024)} GB and {vm.cpus} vCPU. Stop it and start
-              it again to use the new shape.
+              This machine is still using its current resources and display mode. Stop it and start
+              it again to apply the changes.
             </div>
           )}
         </div>
@@ -191,10 +246,14 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
           <button
             className="btn primary"
             onClick={save}
-            disabled={saving || (!memChanged && !cpuChanged && !diskChanged) || (running && diskChanged)}
+            disabled={
+              saving ||
+              (!memChanged && !cpuChanged && !diskChanged && !gpuChanged) ||
+              (running && diskChanged)
+            }
           >
             {saving ? <Loader2 size={14} className="spin" /> : <Save size={14} />}
-            {saving ? "Applying…" : "Save resources"}
+            {saving ? "Applying…" : "Save changes"}
           </button>
         </div>
       </div>

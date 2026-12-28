@@ -49,6 +49,27 @@ export interface Vm {
   port_forwards: PortForward[];
   auto_tuned: boolean;
   disk_grow_pending: boolean;
+  welcome_done?: boolean;
+  role?: string | null;
+  gpu_mode?: string;
+  gpu_fallback?: boolean;
+  gpu_note?: string | null;
+}
+
+export interface FitResult {
+  applied: boolean;
+  supported: boolean;
+  width: number;
+  height: number;
+  message: string;
+}
+
+export interface RoleResult {
+  role: string;
+  name: string;
+  share_dir: string;
+  created: string[];
+  message: string;
 }
 
 export interface PortForward {
@@ -197,6 +218,15 @@ export interface AppEvent {
   ok: boolean;
 }
 
+export interface PackVariant {
+  id: string;
+  name: string;
+  blurb: string;
+  packages: string[];
+  download_mb: number;
+  disk_mb: number;
+}
+
 export interface Pack {
   id: string;
   name: string;
@@ -205,6 +235,7 @@ export interface Pack {
   packages: string[];
   download_mb: number;
   disk_mb: number;
+  variants: PackVariant[];
 }
 
 export interface PackEvent {
@@ -271,6 +302,11 @@ export interface Settings {
   share_root: string;
   fullscreen_on_open: boolean;
   use_gl_presenter: boolean;
+  auto_fit_resolution: boolean;
+  update_channel: string;
+  update_check_on_start: boolean;
+  update_notify: boolean;
+  update_download_install: boolean;
   defaults_version: number;
   auto_extend_storage: boolean;
 }
@@ -349,4 +385,22 @@ export interface GpuScript {
   vm_name: string;
   rel: string;
   size_bytes: number;
+}
+
+export interface AppUpdateInfo {
+  available: boolean;
+  current_version: string;
+  version: string | null;
+  notes: string | null;
+  date: string | null;
+  channel: string;
+  used_channel: string;
+  note: string | null;
+}
+
+export interface AppUpdateEvent {
+  stage: string;
+  downloaded: number;
+  total: number | null;
+  message: string | null;
 }

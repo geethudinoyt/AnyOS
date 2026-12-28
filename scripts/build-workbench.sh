@@ -10,11 +10,11 @@
 # Requires: qemu-system-x86, qemu-utils, cloud-image-utils, openssh-client,
 #           curl, sha512sum, tar, ssh-keygen, python3
 # Run from the repository root:
-#   VERSION=0.4.1 bash scripts/build-workbench.sh
+#   VERSION=0.5.0 bash scripts/build-workbench.sh
 # Output: dist/content-src/anyos-workbench-${VERSION}.qcow2 (under GitHub's 2 GiB limit)
 set -euo pipefail
 
-VERSION="${VERSION:-0.4.1}"
+VERSION="${VERSION:-0.5.0}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK="${WORK:-$ROOT/dist/workbench-build}"
 OUT="${OUT:-$ROOT/dist/content-src/anyos-workbench-${VERSION}.qcow2}"
@@ -171,7 +171,7 @@ sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recom
   podman podman-compose uidmap passt nftables aardvark-dns pkg-config \
   fonts-dejavu fonts-liberation fonts-noto-color-emoji \
   firefox-esr thunderbird libreoffice libreoffice-gtk3 evince file-roller \
-  git build-essential python3 python3-pip python3-venv python3-numpy \
+  git build-essential python3 python3-tk python3-pip python3-venv python3-numpy \
   python3-matplotlib nodejs npm golang-go gcc g++ gdb cmake make \
   sqlite3 vim nano tmux htop jq ripgrep curl wget unzip zip rsync \
   openssh-client man-db manpages less tree \
@@ -195,6 +195,13 @@ sudo -n install -m 755 "$I/anyos-first-login" /usr/local/bin/anyos-first-login
 sudo -n install -m 644 "$I/anyos-first-login.desktop" /etc/xdg/autostart/anyos-first-login.desktop
 sudo -n install -m 644 "$I/StartHere.txt" "/etc/skel/Desktop/Start Here.txt"
 sudo -n install -m 644 "$I/StartHere.txt" "/etc/skel/Documents/AnyOS Guide.txt"
+# Guided first-steps checklist (Tkinter, offline). --once autostart shows it
+# once; the Desktop/Applications launcher always opens it.
+sudo -n install -m 755 "$I/anyos-welcome.py" /usr/local/bin/anyos-welcome
+sudo -n install -m 644 "$I/anyos-checklist.desktop" /etc/xdg/autostart/anyos-checklist.desktop
+sudo -n install -d -m 755 /usr/local/share/applications
+sudo -n install -m 644 "$I/anyos-checklist-launcher.desktop" /usr/local/share/applications/anyos-checklist.desktop
+sudo -n install -m 755 "$I/anyos-checklist-launcher.desktop" "/etc/skel/Desktop/AnyOS Checklist.desktop"
 # One clean full-width top panel replaces Debian's default two-panel layout,
 # whose bottom dock and status area were clipped inside the AnyOS VM display.
 sudo -n install -m 644 "$I/xfce/xfce4-panel.xml" /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml

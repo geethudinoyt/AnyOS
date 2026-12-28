@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=AnyOS First Steps Checklist
+Comment=Open the guided checklist for your first steps in Linux
+Exec=/usr/local/bin/anyos-welcome
+Icon=help-browser
+Terminal=false
+Categories=Utility;Education;X-XFCE;
+StartupNotify=true

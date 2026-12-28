@@ -12,6 +12,7 @@ import {
   Terminal,
   Boxes,
   Compass,
+  LifeBuoy,
 } from "lucide-react";
 import { useStore } from "../lib/store";
 import { navigate } from "../lib/router";
@@ -214,6 +215,19 @@ export function Learn() {
           <div className="page-title">Learn</div>
           <div className="page-sub">
             Pick a distro with a reason, then learn the parts that carry over to every one
+          </div>
+          <div className="apps-note" style={{ marginTop: 14, marginBottom: 0 }}>
+            <LifeBuoy size={16} />
+            <div>
+              <b>Stuck on an error message?</b>
+              <span>
+                Paste it into Linux Coach for a plain-language explanation and safe next steps.
+                It works offline and never sends your text anywhere.
+              </span>
+            </div>
+            <button className="btn sm" onClick={() => navigate({ name: "coach" })}>
+              Open Linux Coach
+            </button>
           </div>
         </div>
       </div>

@@ -2,12 +2,15 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
   AgentHealth,
   AgentNotices,
+  AppUpdateEvent,
+  AppUpdateInfo,
   BackupInfo,
   BootstrapStatus,
   CreateVmRequest,
   DoctorReport,
   Distro,
   DistroProfile,
+  FitResult,
   GpuEvent,
   GpuRunResult,
   GpuScript,
@@ -22,6 +25,7 @@ import type {
   ResetReport,
   RestorePoint,
   RestorePointInfo,
+  RoleResult,
   StorageExtendResult,
   StorageReport,
   Settings,
@@ -36,6 +40,10 @@ export const api = {
   bootstrapRun: () => invoke<void>("bootstrap_run"),
   bootstrapCheckUpdates: () => invoke<UpdateCheck>("bootstrap_check_updates"),
   bootstrapInstallUpdate: () => invoke<UpdateCheck>("bootstrap_install_update"),
+  checkAppUpdate: (channel?: string) =>
+    invoke<AppUpdateInfo>("check_app_update", { channel: channel ?? null }),
+  installAppUpdate: (channel: string | undefined, onEvent: Channel<AppUpdateEvent>) =>
+    invoke<void>("install_app_update", { channel: channel ?? null, onEvent }),
   doctorCheck: () => invoke<DoctorReport>("doctor_check"),
   doctorRepair: () => invoke<DoctorReport>("doctor_repair"),
   openTarget: (target: string) => invoke<void>("open_target", { target }),
@@ -56,12 +64,21 @@ export const api = {
   backupsFolder: () => invoke<string>("backups_folder"),
   resetAll: (machines: boolean) => invoke<ResetReport>("reset_all", { machines }),
   listApps: () => invoke<AppEntry[]>("list_apps"),
+  listInstalledApps: (id: string) => invoke<string[]>("list_installed_apps", { id }),
   installApp: (id: string, appId: string, onEvent: Channel<AppEvent>) =>
     invoke<void>("install_app", { id, appId, onEvent }),
+  updateApp: (id: string, appId: string, onEvent: Channel<AppEvent>) =>
+    invoke<void>("update_app", { id, appId, onEvent }),
+  uninstallApp: (id: string, appId: string, onEvent: Channel<AppEvent>) =>
+    invoke<void>("uninstall_app", { id, appId, onEvent }),
   listPacks: () => invoke<Pack[]>("list_packs"),
   listInstalledPacks: (id: string) => invoke<string[]>("list_installed_packs", { id }),
-  installPack: (id: string, packId: string, onEvent: Channel<PackEvent>) =>
-    invoke<void>("install_pack", { id, packId, onEvent }),
+  installPack: (
+    id: string,
+    packId: string,
+    variantId: string | null,
+    onEvent: Channel<PackEvent>,
+  ) => invoke<void>("install_pack", { id, packId, variantId, onEvent }),
   uninstallPack: (id: string, packId: string, onEvent: Channel<PackEvent>) =>
     invoke<void>("uninstall_pack", { id, packId, onEvent }),
   hostCapacity: () => invoke<HostCapacity>("host_capacity"),
@@ -87,6 +104,10 @@ export const api = {
   provisionDesktop: (id: string) => invoke<void>("provision_desktop", { id }),
   updateVmResources: (id: string, memoryMb: number, cpus: number, diskGb: number) =>
     invoke<Vm>("update_vm_resources", { id, memoryMb, cpus, diskGb }),
+  setVmGpuMode: (id: string, mode: string) =>
+    invoke<Vm>("set_vm_gpu_mode", { id, mode }),
+  fitGuestDisplay: (id: string, width: number, height: number) =>
+    invoke<FitResult>("fit_guest_display", { id, width, height }),
   syncShare: (id: string, direction: "pull" | "push") =>
     invoke<number>("sync_share", { id, direction }),
   storageReport: (id: string) => invoke<StorageReport>("storage_report", { id }),
@@ -116,6 +137,9 @@ export const api = {
   gpuRunScript: (vmId: string, rel: string) =>
     invoke<GpuRunResult>("gpu_run_script", { vmId, rel }),
   gpuAddExample: () => invoke<GpuScript[]>("gpu_add_example"),
+  applyRolePreset: (id: string, role: string) =>
+    invoke<RoleResult>("apply_role_preset", { id, role }),
+  skipWelcome: (id: string) => invoke<void>("skip_welcome", { id }),
   profiles: () => invoke<DistroProfile[]>("get_profiles"),
   addCustomDistro: (distro: Distro) =>
     invoke<Distro>("add_custom_distro", { distro }),

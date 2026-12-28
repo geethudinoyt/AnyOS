@@ -1,4 +1,4 @@
-import { LayoutGrid, Compass, Cpu, GraduationCap, PackageOpen, Boxes, Settings, Plus } from "lucide-react";
+import { LayoutGrid, Compass, Cpu, GraduationCap, PackageOpen, Boxes, Settings, Plus, LifeBuoy, Search } from "lucide-react";
 import { useStore } from "../lib/store";
 import { navigate, useRoute, type Route } from "../lib/router";
 
@@ -14,6 +14,7 @@ export function Sidebar({ onNew }: { onNew: () => void }) {
     { id: "packs", label: "Packs", icon: Boxes, route: { name: "packs" } },
     { id: "gpu", label: "GPU & CUDA", icon: Cpu, route: { name: "gpu" } },
     { id: "learn", label: "Learn", icon: GraduationCap, route: { name: "learn" } },
+    { id: "coach", label: "Linux Coach", icon: LifeBuoy, route: { name: "coach" } },
     { id: "settings", label: "Settings", icon: Settings, route: { name: "settings" } },
   ];
 
@@ -41,6 +42,15 @@ export function Sidebar({ onNew }: { onNew: () => void }) {
       ))}
 
       <div className="sidebar-foot">
+        <button
+          type="button"
+          className="palette-trigger"
+          onClick={() => window.dispatchEvent(new Event("anyos:open-palette"))}
+          title="Open the command palette (Ctrl+K)"
+          aria-label="Open command palette"
+        >
+          <Search size={13} /> Quick actions <kbd>Ctrl K</kbd>
+        </button>
         <button
           className="qemu-chip"
           style={{ width: "100%", textAlign: "left", cursor: "pointer" }}

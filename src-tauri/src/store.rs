@@ -183,6 +183,22 @@ pub struct VmRecord {
     /// partition and filesystem on the next start.
     #[serde(default)]
     pub disk_grow_pending: bool,
+    /// The first-open "What do you want to do?" launcher has been answered.
+    #[serde(default)]
+    pub welcome_done: bool,
+    /// Role preset picked in the first-open launcher ("learn", "code", ...).
+    #[serde(default)]
+    pub role: Option<String>,
+    /// Display presenter preference: "auto", "native" (hardware GL) or "vnc".
+    #[serde(default)]
+    pub gpu_mode: String,
+    /// The last start tried the native presenter and automatically fell back to
+    /// VNC. In "auto" mode this avoids retrying a broken GL path every boot.
+    #[serde(default)]
+    pub gpu_fallback: bool,
+    /// Why the fallback happened, shown in the machine's tune panel.
+    #[serde(default)]
+    pub gpu_note: Option<String>,
 }
 
 impl VmRecord {

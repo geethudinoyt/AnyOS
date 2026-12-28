@@ -1,6 +1,6 @@
 [package]
 name = "anyos"
-version = "0.4.1"
+version = "0.5.0"
 description = "Run any Linux, beautifully."
 authors = ["AnyOS Contributors"]
 edition = "2021"

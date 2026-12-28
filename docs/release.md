@@ -258,3 +258,20 @@ published 0.3.0 image, the trimmed/recompressed result is 1,907,023,872 bytes (1
 161.3 MiB and leaving 240.5 MB below GitHub's 2 GiB asset limit. A fresh boot from that test image
 reached LightDM/Xfce and showed the Start Here guide. The v0.3.0 published assets remain unchanged;
 the next tagged build picks up the extra headroom.
+
+## v0.5.0 onboarding, apps lifecycle, terminal splits, palette, coach and updates
+
+v0.5.0 delivers the highlighted sprint from the 150-item roadmap: guided first-steps checklist in Workbench plus the
+first-open role launcher and starter files, Apps install/update/uninstall with persisted install records, Full/Lite
+variants for seven large Packs, auto-fit guest resolution, terminal tabs and split panes, a Ctrl+K command palette,
+the offline Linux Coach, and update channel/preferences (Stable/Beta, check on start, notify, opt-in automatic
+install). Per-machine display modes (Auto software-safe VNC default, Hardware 3D opt-in preview, Compatible VNC only)
+replace the old global GL experiment; Hardware 3D verifies the SDL window and falls back to VNC automatically, and is
+documented as a preview because its presentation was unstable after focus/mode changes in testing.
+See `docs/ROADMAP.md` for all 150 upgrades and `docs/PLAN.md` section "v0.5.0" for implementation and E2E evidence.
+
+Version bump: 0.5.0. Release assets (built by the tagged Release workflow):
+- `AnyOS_0.5.0_x64-setup.exe`, `AnyOS_0.5.0_x64_en-US.msi` with `.sig` files
+- `anyos-engine-0.5.0.zip` (repackaged from the v0.4.1 portable QEMU runtime; the engine itself is unchanged)
+- `anyos-workbench-0.5.0.qcow2` (rebuilt Workbench image with `python3-tk` and the checklist helper files; runtime install also upgrades older Workbench machines over SSH)
+- signed `latest.json` and `bootstrap.json`

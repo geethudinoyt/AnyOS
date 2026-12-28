@@ -16,11 +16,15 @@ import {
 import { api } from "../lib/api";
 import { useStore } from "../lib/store";
 import { WinControls } from "../components/WinControls";
+import { RoleWelcomeModal } from "../components/RoleWelcomeModal";
 
 type Status = "connecting" | "connected" | "lost";
 
+let gpuFallbackNotified = new Set<string>();
+
 export function Display({ id }: { id: string }) {
   const target = useRef<HTMLDivElement>(null);
+  const wrap = useRef<HTMLDivElement>(null);
   const glSurface = useRef<HTMLDivElement>(null);
   const rfb = useRef<RFB | null>(null);
   const vm = useStore((s) => s.vms.find((v) => v.id === id));
@@ -30,6 +34,7 @@ export function Display({ id }: { id: string }) {
   const toast = useStore((s) => s.toast);
   const provision = useStore((s) => s.provision[id]);
   const fullscreenOnOpen = useStore((s) => s.settings?.fullscreen_on_open ?? true);
+  const autoFit = useStore((s) => s.settings?.auto_fit_resolution ?? true);
   const [status, setStatus] = useState<Status>("connecting");
   const [full, setFull] = useState(false);
   const [barShown, setBarShown] = useState(true);
@@ -120,6 +125,80 @@ export function Display({ id }: { id: string }) {
 
   // Auto-heal a dropped session a few times before asking the user — but never
   // when the machine itself is gone.
+  // Auto-fit the Linux desktop to the display area with XRandR. Resizes are
+  // debounced; a guest that is still booting or has no XRandR is retried a few
+  // times and then left alone (it keeps its own resolution).
+  useEffect(() => {
+    if (!autoFit || status !== "connected") return;
+    let cancelled = false;
+    let timer: number | undefined;
+    let retry = 0;
+    let lastW = 0;
+    let lastH = 0;
+    let lastSent = 0;
+    let inFlight = false;
+
+    const send = async (force: boolean) => {
+      const el = wrap.current;
+      if (!el || inFlight || cancelled) return;
+      const w = Math.floor(el.clientWidth);
+      const h = Math.floor(el.clientHeight);
+      if (w < 400 || h < 300) return;
+      if (!force && Math.abs(w - lastW) < 8 && Math.abs(h - lastH) < 8) return;
+      if (!force && Date.now() - lastSent < 450) return;
+      lastW = w;
+      lastH = h;
+      lastSent = Date.now();
+      inFlight = true;
+      try {
+        const res = await api.fitGuestDisplay(id, w, h);
+        if (cancelled) return;
+        if (res.supported) {
+          retry = 0;
+        } else if (retry < 10) {
+          // The desktop session may not be up yet; try again shortly.
+          retry += 1;
+          lastW = 0;
+          lastH = 0;
+          timer = window.setTimeout(() => {
+            lastSent = 0;
+            void send(true);
+          }, 2500);
+        }
+      } catch {
+        /* the machine may be stopping */
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    void send(true);
+    const observer = new ResizeObserver(() => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void send(false), 380);
+    });
+    if (wrap.current) observer.observe(wrap.current);
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+      window.clearTimeout(timer);
+    };
+  }, [id, status, autoFit]);
+
+  // Tell the person once when hardware 3D could not start and AnyOS fell back
+  // to the software display.
+  useEffect(() => {
+    if (!vm || vm.use_gl || !vm.gpu_fallback || gpuFallbackNotified.has(vm.id)) return;
+    gpuFallbackNotified.add(vm.id);
+    const key = `anyos.gpu-fallback-${vm.id}`;
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, "1");
+    toast(
+      "Hardware 3D could not start on this PC \u2014 using the software display (VNC) instead.",
+      "info",
+    );
+  }, [vm, toast]);
+
   useEffect(() => {
     if (status !== "lost" || attempt >= 4) return;
     const t = setTimeout(() => {
@@ -238,8 +317,17 @@ export function Display({ id }: { id: string }) {
   // The GL presenter is a native child window, so it has to be told where to
   // sit whenever the layout changes. Attach retries while QEMU is still
   // creating its window on boot.
+  const glBlocked =
+    !!vm && (!vm.welcome_done || provision?.status === "running");
   useEffect(() => {
     if (!gl) return;
+    if (glBlocked) {
+      // A modal or provisioning overlay lives in the app webview; the native
+      // GL window is a separate top-level window above it, so hide the GL
+      // window while an overlay needs to be seen and clicked.
+      api.glDetach(id).catch(() => {});
+      return;
+    }
     let tries = 0;
     let raf = 0;
     let cancelled = false;
@@ -286,7 +374,7 @@ export function Display({ id }: { id: string }) {
       cancelAnimationFrame(raf);
       api.glDetach(id).catch(() => {});
     };
-  }, [gl, id]);
+  }, [gl, id, glBlocked]);
 
   // A machine that was running and then stops did so on purpose (poweroff,
   // reboot, or a crash): say what happened and offer the way back instead of
@@ -396,7 +484,7 @@ export function Display({ id }: { id: string }) {
         )}
       </div>
 
-      <div className="canvas-wrap">
+      <div className="canvas-wrap" ref={wrap}>
         <div ref={target} className="rfb-target" style={gl ? { display: "none" } : undefined} />
         <div ref={glSurface} className="gl-surface" style={gl ? undefined : { display: "none" }} />
         {provision?.status === "running" && (
@@ -413,6 +501,10 @@ export function Display({ id }: { id: string }) {
           <div className="display-hint-toast" role="status" aria-live="polite">
             Top edge: toolbar · Ctrl+Alt+Shift+F fullscreen · Ctrl+Alt+Shift+Q back to AnyOS
           </div>
+        )}
+
+        {vm && !vm.welcome_done && (
+          <RoleWelcomeModal vmId={vm.id} machineName={vm.name} />
         )}
 
         {status === "lost" && attempt >= 4 && (

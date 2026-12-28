@@ -15,6 +15,16 @@ use std::collections::HashSet;
 use tauri::ipc::Channel;
 
 #[derive(Serialize, Clone)]
+pub struct PackVariant {
+    pub id: String,
+    pub name: String,
+    pub blurb: String,
+    pub packages: Vec<String>,
+    pub download_mb: u32,
+    pub disk_mb: u32,
+}
+
+#[derive(Serialize, Clone)]
 pub struct Pack {
     pub id: String,
     pub name: String,
@@ -25,6 +35,9 @@ pub struct Pack {
     pub download_mb: u32,
     /// Approximate additional disk space used inside Linux.
     pub disk_mb: u32,
+    /// Install choices. The first entry is always "full"; larger packs also
+    /// offer a smaller "lite" variant so small disks can install core tools.
+    pub variants: Vec<PackVariant>,
 }
 
 struct PackDef {
@@ -174,6 +187,113 @@ static PACKS: &[PackDef] = &[
     },
 ];
 
+struct LiteVariantDef {
+    pack_id: &'static str,
+    id: &'static str,
+    name: &'static str,
+    blurb: &'static str,
+    download_mb: u32,
+    disk_mb: u32,
+    packages: &'static [&'static str],
+}
+
+static LITE_VARIANTS: &[LiteVariantDef] = &[
+    LiteVariantDef {
+        pack_id: "data-ai",
+        id: "lite",
+        name: "Lite",
+        blurb: "Jupyter Notebook and pandas only - a lighter data toolkit.",
+        download_mb: 105,
+        disk_mb: 680,
+        packages: &["jupyter-notebook", "python3-pandas"],
+    },
+    LiteVariantDef {
+        pack_id: "gamedev",
+        id: "lite",
+        name: "Lite",
+        blurb: "Godot 3 only - skip the C/C++ game development libraries.",
+        download_mb: 30,
+        disk_mb: 100,
+        packages: &["godot3"],
+    },
+    LiteVariantDef {
+        pack_id: "design3d",
+        id: "lite",
+        name: "Lite",
+        blurb: "Blender and OpenSCAD only - 3D art and parametric models without FreeCAD or KiCad.",
+        download_mb: 190,
+        disk_mb: 900,
+        packages: &["blender", "openscad"],
+    },
+    LiteVariantDef {
+        pack_id: "electronics",
+        id: "lite",
+        name: "Lite",
+        blurb: "AVR toolchain, avrdude and serial tools - no Arduino IDE or KiCad.",
+        download_mb: 35,
+        disk_mb: 105,
+        packages: &["avrdude", "gcc-avr", "avr-libc", "python3-serial"],
+    },
+    LiteVariantDef {
+        pack_id: "video",
+        id: "lite",
+        name: "Lite",
+        blurb: "HandBrake only - video conversion without OBS Studio or Kdenlive.",
+        download_mb: 25,
+        disk_mb: 70,
+        packages: &["handbrake"],
+    },
+    LiteVariantDef {
+        pack_id: "server",
+        id: "lite",
+        name: "Lite",
+        blurb: "Podman containers and nginx only - skip PostgreSQL and Redis.",
+        download_mb: 55,
+        disk_mb: 190,
+        packages: &[
+            "podman",
+            "nginx",
+            "uidmap",
+            "passt",
+            "nftables",
+            "aardvark-dns",
+        ],
+    },
+    LiteVariantDef {
+        pack_id: "study",
+        id: "lite",
+        name: "Lite",
+        blurb: "Zim notes and Xournal++ handwriting - no dictionary or flashcards.",
+        download_mb: 70,
+        disk_mb: 230,
+        packages: &["zim", "xournalpp"],
+    },
+];
+
+fn variants_for(def: &PackDef) -> Vec<PackVariant> {
+    let mut variants = vec![PackVariant {
+        id: "full".into(),
+        name: "Full".into(),
+        blurb: def.blurb.to_string(),
+        packages: def.packages.iter().map(|p| p.to_string()).collect(),
+        download_mb: def.download_mb,
+        disk_mb: def.disk_mb,
+    }];
+    for lite in LITE_VARIANTS {
+        if lite.pack_id == def.id {
+            variants.push(PackVariant {
+                id: lite.id.to_string(),
+                name: lite.name.to_string(),
+                blurb: lite.blurb.to_string(),
+                packages: lite.packages.iter().map(|p| (*p).to_string()).collect(),
+                download_mb: lite.download_mb,
+                disk_mb: lite.disk_mb,
+            });
+        }
+    }
+    variants
+}
+
 fn public_pack(def: &PackDef) -> Pack {
     Pack {
         id: def.id.to_string(),
@@ -183,6 +303,7 @@ fn public_pack(def: &PackDef) -> Pack {
         packages: def.packages.iter().map(|p| p.to_string()).collect(),
         download_mb: def.download_mb,
         disk_mb: def.disk_mb,
+        variants: variants_for(def),
     }
 }
 
@@ -358,6 +479,10 @@ echo ANYOS_PACK_DONE
 /// Work out which of a pack's owned packages can safely be removed, keeping
 /// anything another installed pack lists as one of its packages.
 fn removal_plan(pack: &PackDef, installed: &HashSet<String>, owned: &[String]) -> Vec<String> {
+    let allowed: Vec<String> = variants_for(pack)
+        .into_iter()
+        .flat_map(|v| v.packages)
+        .collect();
     let mut keep: HashSet<&str> = HashSet::new();
     for other in PACKS {
         if other.id != pack.id && installed.contains(other.id) {
@@ -368,7 +493,7 @@ fn removal_plan(pack: &PackDef, installed: &HashSet<String>, owned: &[String]) -
     }
     let mut out: Vec<String> = Vec::new();
     for pkg in owned {
-        if pack.packages.contains(&pkg.as_str())
+        if allowed.iter().any(|p| p == pkg)
             && valid_package(pkg)
             && !keep.contains(pkg.as_str())
             && !out.contains(pkg)
@@ -439,24 +564,35 @@ pub fn list_installed_packs(id: String) -> Result<Vec<String>, String> {
 pub fn install_pack(
     id: String,
     pack_id: String,
+    variant_id: Option<String>,
     on_event: Channel<PackEvent>,
 ) -> Result<(), String> {
     let rec = store::load(&id).map_err(|e| e.to_string())?;
     if !vm::record_alive(&rec) {
-        return Err("Start the Linux machine first — packs install inside it.".into());
+        return Err("Start the Linux machine first - packs install inside it.".into());
     }
     let pack = PACKS
         .iter()
         .find(|p| p.id == pack_id)
         .ok_or("Unknown Workbench Pack")?;
-    let packages: Vec<String> = pack.packages.iter().map(|p| p.to_string()).collect();
+    let variants = variants_for(pack);
+    let chosen = match variant_id.as_deref() {
+        None => variants.first(),
+        Some(vid) => variants.iter().find(|v| v.id == vid),
+    }
+    .ok_or("Unknown pack variant")?;
+    let packages: Vec<String> = chosen.packages.clone();
     let user = rec.user();
     let Some(script) = install_script(pack.id, &packages, &user) else {
         return Err("That pack contains an invalid package name.".into());
     };
     let ssh_port = rec.ssh_port;
-    let pack_name = pack.name.to_string();
-    let pack_disk_mb = u64::from(pack.disk_mb);
+    let pack_name = if chosen.id == "full" {
+        pack.name.to_string()
+    } else {
+        format!("{} ({})", pack.name, chosen.name)
+    };
+    let pack_disk_mb = u64::from(chosen.disk_mb);
     let task_vm_id = id.clone();
 
     std::thread::spawn(move || {
@@ -662,6 +798,40 @@ mod tests {
         assert!(!post_install_script("docker", "anyos; rm -rf /").contains("rm -rf"));
         // The Docker pack must not collide with the preinstalled Podman base.
         assert!(!docker.packages.contains(&"podman-docker"));
+    }
+
+    #[test]
+    fn packs_expose_full_and_lite_variants_with_valid_packages() {
+        let mut lite_packs = 0;
+        for p in PACKS {
+            let variants = variants_for(p);
+            let full = variants.first().unwrap();
+            assert_eq!(full.id, "full");
+            assert_eq!(full.packages, public_pack(p).packages);
+            assert_eq!(full.download_mb, p.download_mb);
+            assert_eq!(full.disk_mb, p.disk_mb);
+            let mut ids = HashSet::new();
+            for v in &variants {
+                assert!(ids.insert(v.id.clone()), "duplicate variant in {}", p.id);
+                assert!(v.download_mb > 0 && v.disk_mb >= v.download_mb);
+                assert!(!v.packages.is_empty());
+                for pkg in &v.packages {
+                    assert!(valid_package(pkg), "invalid variant package {pkg}");
+                }
+            }
+            if variants.len() > 1 {
+                lite_packs += 1;
+                assert!(variants.iter().any(|v| v.id == "lite"));
+            }
+        }
+        assert!(lite_packs >= 4);
+        let data = PACKS.iter().find(|p| p.id == "data-ai").unwrap();
+        let lite = variants_for(data)
+            .into_iter()
+            .find(|v| v.id == "lite")
+            .unwrap();
+        assert!(lite.disk_mb < data.disk_mb);
+        assert!(!lite.packages.iter().any(|p| p == "python3-sklearn"));
     }
 
     #[test]

@@ -1042,6 +1042,11 @@ pub fn create_vm_inner(mut req: CreateVmRequest) -> Result<store::VmRecord, Stri
         port_forwards: Vec::new(),
         auto_tuned: false,
         disk_grow_pending: false,
+        welcome_done: false,
+        role: None,
+        gpu_mode: "auto".into(),
+        gpu_fallback: false,
+        gpu_note: None,
     };
     store::save(&rec).map_err(|e| e.to_string())?;
     Ok(rec)
@@ -1241,6 +1246,41 @@ fn display_mode(width: Option<u32>, height: Option<u32>) -> (u32, u32) {
     (((w / 8) * 8) as u32, ((h / 8) * 8) as u32)
 }
 
+fn normalized_gpu_mode(rec: &store::VmRecord) -> String {
+    match rec.gpu_mode.trim().to_ascii_lowercase().as_str() {
+        "native" | "gpu" | "hardware" => "native".into(),
+        "vnc" | "software" | "compat" => "vnc".into(),
+        _ => "auto".into(),
+    }
+}
+
+/// Change how a machine presents its desktop ("auto", "native" or "vnc").
+/// Applies the next time the machine starts; "auto" and "native" fall back to
+/// VNC automatically if hardware 3D cannot start on this PC.
+#[tauri::command]
+pub fn set_vm_gpu_mode(
+    state: State<'_, AppState>,
+    id: String,
+    mode: String,
+) -> Result<VmView, String> {
+    let mut rec = store::load(&id).map_err(|e| e.to_string())?;
+    let mode = match mode.trim().to_ascii_lowercase().as_str() {
+        "native" | "gpu" | "hardware" => "native",
+        "vnc" | "software" | "compat" => "vnc",
+        "auto" => "auto",
+        _ => return Err("Unknown display mode".into()),
+    };
+    if mode != "vnc" {
+        // Asking for auto/native again clears the remembered fallback so the
+        // next start tries hardware 3D once more.
+        rec.gpu_fallback = false;
+        rec.gpu_note = None;
+    }
+    rec.gpu_mode = mode.into();
+    store::save(&rec).map_err(|e| e.to_string())?;
+    Ok(view(rec, &state))
+}
+
 #[tauri::command]
 pub fn start_vm(
     app: tauri::AppHandle,
@@ -1250,17 +1290,20 @@ pub fn start_vm(
     height: Option<u32>,
 ) -> Result<VmView, String> {
     let mut rec = store::load(&id).map_err(|e| e.to_string())?;
-    // The native GL presenter is an experiment, not a shipped path: the window
-    // parents correctly, but ANGLE's D3D swap chain stops presenting once that
-    // window becomes a child, so the screen stays black. Only honour the flag
-    // when a developer asks for it, and fall back to VNC otherwise.
-    let gl_wanted = rec.use_gl && std::env::var("ANYOS_GL_PRESENTER").ok().as_deref() == Some("1");
-    if rec.use_gl != gl_wanted {
-        rec.use_gl = gl_wanted;
-        let _ = store::save(&rec);
-    }
-    // A stale pid or suspended flag from an abrupt exit (the dev watcher kills
-    // the process tree) must not be trusted as a live machine.
+    // Presenter preference for this machine:
+    //   "auto"   - software-safe VNC display (default; works everywhere)
+    //   "native" - try hardware 3D (native SDL/GL window) first, fall back to
+    //              VNC automatically on failure
+    //   "vnc"    - VNC only
+    // The native window is an owned top-level window, not a child. If the GL
+    // context cannot be created or its window never appears, the start loop
+    // below retries with VNC and records why.
+    let gpu_mode = normalized_gpu_mode(&rec);
+    // Auto (the default) and vnc use the software-safe VNC display. Only an
+    // explicit Hardware 3D choice starts the native SDL/GL presenter; if that
+    // cannot start, the loop below falls back to VNC automatically.
+    let want_native = gpu_mode == "native" && cfg!(target_os = "windows"); // A stale pid or suspended flag from an abrupt exit (the dev watcher kills
+                                                                           // the process tree) must not be trusted as a live machine.
     if !record_alive(&rec) && (rec.suspended || rec.pid != 0) {
         rec.suspended = false;
         rec.pid = 0;
@@ -1299,7 +1342,7 @@ pub fn start_vm(
     if !port_available(rec.monitor_port) {
         rec.monitor_port = qemu::free_port();
     }
-    if !rec.use_gl && !port_available(5900 + rec.vnc_display) {
+    if !port_available(5900 + rec.vnc_display) {
         rec.vnc_display = qemu::free_vnc_display();
     }
     let _ = store::save(&rec);
@@ -1371,6 +1414,7 @@ pub fn start_vm(
     let start_log = dir.join("qemu-start.log");
     let (disp_w, disp_h) = display_mode(width, height);
     let vga_mode = format!("virtio-vga,xres={disp_w},yres={disp_h},edid=on");
+    let gl_vga_mode = format!("virtio-vga-gl,xres={disp_w},yres={disp_h},edid=on");
     let disk_opt = escape_drive_path(&disk.display().to_string());
     let seed_opt = rec.seed_path.as_ref().map(|s| escape_drive_path(s));
     let iso_opt = rec.iso_path.as_ref().map(|s| escape_drive_path(s));
@@ -1424,7 +1468,8 @@ pub fn start_vm(
     let build_cmd = |engine: &Path,
                      accel: &str,
                      cpu: &str,
-                     with_audio: bool|
+                     with_audio: bool,
+                     use_gl: bool|
      -> Result<std::process::Command, String> {
         let mut cmd = qemu::hidden_command(&engine.to_path_buf());
         cmd.args([
@@ -1463,11 +1508,7 @@ pub fn start_vm(
             // resolution that matches this screen, instead of the 1280x800 fallback
             // (soft upscaling) or 16:9 on a 16:10 display (black bars).
             "-device",
-            if rec.use_gl {
-                "virtio-vga-gl"
-            } else {
-                &vga_mode
-            },
+            if use_gl { &gl_vga_mode } else { &vga_mode },
             "-serial",
             &format!("file:{}", log.display()),
             "-monitor",
@@ -1482,10 +1523,10 @@ pub fn start_vm(
 
         // Two display paths: the native GL window (embedded in the app, hardware
         // 3D) or the VNC stream (works everywhere and carries clipboard nicely).
-        if rec.use_gl {
+        if use_gl {
             cmd.args(["-display", "sdl,gl=on"]);
-            // SDL defaults to DPI-unaware, and Windows refuses SetParent between
-            // windows with different awareness. Match the app so it can embed.
+            // Match the app's DPI awareness so the SDL window is positioned and
+            // sized in the same physical pixels when it is attached.
             cmd.env("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2");
         } else {
             cmd.args([
@@ -1527,65 +1568,138 @@ pub fn start_vm(
         Ok(cmd)
     };
 
-    let mut child_and_label: Option<(std::process::Child, String, bool)> = None;
+    let mut child_and_label: Option<(std::process::Child, String, bool, bool)> = None;
     let mut last_error = String::new();
+    let mut gl_error: Option<String> = None;
+    // Try the native GL presenter first when selected, then VNC on the same
+    // engine if it cannot start or its SDL window never appears.
+    let presenters: Vec<bool> = if want_native {
+        vec![true, false]
+    } else {
+        vec![false]
+    };
     'engines: for (engine_path, is_previous) in &engine_candidates {
-        // First try with audio (the normal path). Only if every acceleration
-        // mode fails with audio enabled do the same modes get tried without it,
-        // so a PC with no usable output device can still start Linux.
-        for with_audio in [true, false] {
-            for (index, (accel, cpu, label)) in attempts.iter().enumerate() {
-                let mut cmd = build_cmd(engine_path, accel, cpu, with_audio)?;
-                let mut child = match cmd.spawn() {
-                    Ok(c) => c,
-                    Err(e) => {
-                        last_error = format!("Could not start the engine: {e}");
-                        continue;
-                    }
-                };
-                let started = std::time::Instant::now();
-                let mut early_exit = None;
-                while started.elapsed() < std::time::Duration::from_millis(650) {
-                    match child.try_wait() {
-                        Ok(Some(status)) => {
-                            early_exit = Some(status);
-                            break;
+        for use_gl in &presenters {
+            if *use_gl && *is_previous {
+                continue;
+            }
+            // First try with audio (the normal path). Only if every acceleration
+            // mode fails with audio enabled do the same modes get tried without it,
+            // so a PC with no usable output device can still start Linux.
+            'audio: for with_audio in [true, false] {
+                for (index, (accel, cpu, label)) in attempts.iter().enumerate() {
+                    let mut cmd = build_cmd(engine_path, accel, cpu, with_audio, *use_gl)?;
+                    let mut child = match cmd.spawn() {
+                        Ok(c) => c,
+                        Err(e) => {
+                            last_error = format!("Could not start the engine: {e}");
+                            continue;
                         }
-                        Ok(None) => std::thread::sleep(std::time::Duration::from_millis(35)),
-                        Err(_) => break,
+                    };
+                    let started = std::time::Instant::now();
+                    let mut early_exit = None;
+                    while started.elapsed() < std::time::Duration::from_millis(650) {
+                        match child.try_wait() {
+                            Ok(Some(status)) => {
+                                early_exit = Some(status);
+                                break;
+                            }
+                            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(35)),
+                            Err(_) => break,
+                        }
                     }
-                }
-                if let Some(status) = early_exit {
-                    let details = std::fs::read_to_string(&start_log).unwrap_or_default();
-                    last_error = format!(
-                        "{} could not start ({}). {}",
-                        label,
-                        status,
-                        last_lines(&details, 6)
-                    );
-                    if index + 1 < attempts.len() {
-                        continue;
+                    if let Some(status) = early_exit {
+                        let details = std::fs::read_to_string(&start_log).unwrap_or_default();
+                        let what = if *use_gl {
+                            format!("Hardware 3D ({label})")
+                        } else {
+                            label.to_string()
+                        };
+                        last_error = format!(
+                            "{} could not start ({}). {}",
+                            what,
+                            status,
+                            last_lines(&details, 6)
+                        );
+                        if *use_gl {
+                            gl_error = Some(last_error.clone());
+                        }
+                        if index + 1 < attempts.len() {
+                            continue;
+                        }
+                        // This engine exhausted every startup mode for this audio
+                        // setting. Try without audio, or the previous runtime.
+                        break;
                     }
-                    // This engine exhausted every startup mode for this audio
-                    // setting. Try without audio, or the previous runtime.
-                    break;
+                    if *use_gl {
+                        // A GL window that never appears means the host GL path
+                        // failed even though the process is alive. Stop it and
+                        // move on to the VNC fallback instead of leaving a
+                        // machine running with no visible screen.
+                        let mut appeared = false;
+                        for _ in 0..25 {
+                            if qemu::gl_window_exists(&rec.name) {
+                                appeared = true;
+                                break;
+                            }
+                            std::thread::sleep(std::time::Duration::from_millis(80));
+                        }
+                        if !appeared {
+                            let _ = child.kill();
+                            let _ = child.wait();
+                            let details = std::fs::read_to_string(&start_log).unwrap_or_default();
+                            last_error = format!(
+                                "Hardware 3D could not open its window. {}",
+                                last_lines(&details, 3)
+                            );
+                            gl_error = Some(last_error.clone());
+                            break 'audio;
+                        }
+                    }
+                    let mut final_label = if *is_previous {
+                        format!("{label} (previous engine)")
+                    } else {
+                        label.to_string()
+                    };
+                    if !with_audio {
+                        final_label.push_str(" (no audio)");
+                    }
+                    child_and_label = Some((child, final_label, with_audio, *use_gl));
+                    break 'engines;
                 }
-                let mut final_label = if *is_previous {
-                    format!("{label} (previous engine)")
-                } else {
-                    label.to_string()
-                };
-                if !with_audio {
-                    final_label.push_str(" (no audio)");
-                }
-                child_and_label = Some((child, final_label, with_audio));
-                break 'engines;
             }
         }
     }
-    let Some((child, startup_mode, audio_enabled)) = child_and_label else {
-        return Err(format!("The Linux engine could not start. {last_error}"));
+    let Some((child, startup_mode, audio_enabled, used_gl)) = child_and_label else {
+        let gl_hint = if want_native && gl_error.is_some() {
+            " Hardware 3D could not start either."
+        } else {
+            ""
+        };
+        return Err(format!(
+            "The Linux engine could not start. {last_error}{gl_hint}"
+        ));
     };
+    if used_gl {
+        rec.use_gl = true;
+        rec.gpu_fallback = false;
+        rec.gpu_note = None;
+    } else {
+        rec.use_gl = false;
+        if want_native && gl_error.is_some() {
+            rec.gpu_fallback = true;
+            rec.gpu_note = gl_error.clone();
+        } else if gpu_mode == "vnc" {
+            rec.gpu_fallback = false;
+            rec.gpu_note = None;
+        }
+    }
+    if !used_gl && want_native && gl_error.is_some() {
+        let _ = std::fs::write(
+            dir.join("startup-mode.txt"),
+            "Hardware 3D could not start on this PC; the machine is using the software display (VNC) instead.",
+        );
+    }
     if !audio_enabled {
         let _ = std::fs::write(
             dir.join("startup-mode.txt"),
@@ -1677,6 +1791,15 @@ pub fn start_vm(
     if wants_apt {
         let swap_user = user.clone();
         std::thread::spawn(move || ensure_swap(ssh_port, &swap_user));
+    }
+
+    // First-steps checklist helper: installed/updated over SSH so existing
+    // Workbench images get it too (it skips quietly without Tkinter).
+    if wants_apt {
+        let checklist_user = user.clone();
+        std::thread::spawn(move || {
+            crate::onboarding::install_guest_checklist(ssh_port, &checklist_user);
+        });
     }
 
     // Disk growth: after qemu-img resize while stopped, expand the guest's

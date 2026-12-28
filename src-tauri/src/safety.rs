@@ -144,6 +144,7 @@ pub fn create_restore_point(
         n += 1;
     }
     img(&disk, &["snapshot", "-c", &tag])?;
+    crate::onboarding::mark_restore_point_saved(&rec);
     list_restore_points_for(&rec)
 }
 
@@ -247,6 +248,7 @@ pub fn save_restore_point(id: String) -> Result<RestorePoint, String> {
     let disk = store::vm_dir(&id).join("disk.qcow2");
     let _ = img(&disk, &["snapshot", "-d", TAG]);
     img(&disk, &["snapshot", "-c", TAG])?;
+    crate::onboarding::mark_restore_point_saved(&rec);
     restore_point(id)
 }
 

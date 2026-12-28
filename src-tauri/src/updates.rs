@@ -1,0 +1,321 @@
+//! App update checks and installs with a Stable / Beta channel choice.
+//!
+//! * Stable uses the signed `latest.json` published with the latest stable
+//!   GitHub release (the same manifest Tauri's updater uses).
+//! * Beta looks for the newest GitHub prerelease that ships a `latest.json`
+//!   manifest and checks that. When no prerelease is published, Beta falls
+//!   back to Stable and says so in the result.
+//!
+//! Every manifest and installer is verified by the production updater public
+//! key configured in tauri.conf.json; nothing unsigned can be installed.
+//! Checking only fetches small JSON manifests. Payloads are downloaded only
+//! when the person presses Install or turns on automatic installs.
+
+use crate::settings::Settings;
+use serde::Serialize;
+use std::time::Duration;
+use tauri::ipc::Channel;
+use tauri_plugin_updater::{Update, UpdaterExt};
+use url::Url;
+
+const STABLE_ENDPOINT: &str =
+    "https://github.com/geethudinoyt/AnyOS/releases/latest/download/latest.json";
+const RELEASES_API: &str = "https://api.github.com/repos/geethudinoyt/AnyOS/releases?per_page=15";
+
+#[derive(Serialize, Clone, Debug)]
+pub struct AppUpdateInfo {
+    pub available: bool,
+    pub current_version: String,
+    pub version: Option<String>,
+    pub notes: Option<String>,
+    pub date: Option<String>,
+    /// What the person asked for: "stable" or "beta".
+    pub channel: String,
+    /// What was actually checked: "stable" or "beta".
+    pub used_channel: String,
+    pub note: Option<String>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct AppUpdateEvent {
+    pub stage: String,
+    pub downloaded: u64,
+    pub total: Option<u64>,
+    pub message: Option<String>,
+}
+
+pub fn normalize_channel(requested: Option<&str>, settings: &Settings) -> String {
+    match requested
+        .unwrap_or(settings.update_channel.as_str())
+        .trim()
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "beta" => "beta".into(),
+        _ => "stable".into(),
+    }
+}
+
+/// A prerelease's `latest.json` URL, when one has been published.
+fn prerelease_manifest(releases: &[serde_json::Value]) -> Option<String> {
+    for rel in releases {
+        if rel.get("prerelease").and_then(|v| v.as_bool()) != Some(true) {
+            continue;
+        }
+        if rel.get("draft").and_then(|v| v.as_bool()) == Some(true) {
+            continue;
+        }
+        let manifest = rel
+            .get("assets")
+            .and_then(|a| a.as_array())
+            .and_then(|assets| {
+                assets.iter().find_map(|asset| {
+                    let name = asset.get("name").and_then(|n| n.as_str())?;
+                    if name != "latest.json" {
+                        return None;
+                    }
+                    asset
+                        .get("browser_download_url")
+                        .and_then(|u| u.as_str())
+                        .map(str::to_string)
+                })
+            });
+        if manifest.is_some() {
+            return manifest;
+        }
+    }
+    None
+}
+
+async fn beta_manifest_url() -> Option<String> {
+    let client = reqwest::Client::builder()
+        .user_agent("AnyOS-Updater")
+        .timeout(Duration::from_secs(12))
+        .build()
+        .ok()?;
+    let releases: Vec<serde_json::Value> = client
+        .get(RELEASES_API)
+        .send()
+        .await
+        .ok()?
+        .error_for_status()
+        .ok()?
+        .json()
+        .await
+        .ok()?;
+    prerelease_manifest(&releases)
+}
+
+struct ChannelPlan {
+    endpoints: Vec<String>,
+    used_channel: String,
+    note: Option<String>,
+}
+
+async fn plan_channel(requested: &str) -> ChannelPlan {
+    if requested == "beta" {
+        if let Some(beta) = beta_manifest_url().await {
+            return ChannelPlan {
+                endpoints: vec![beta, STABLE_ENDPOINT.to_string()],
+                used_channel: "beta".into(),
+                note: None,
+            };
+        }
+        return ChannelPlan {
+            endpoints: vec![STABLE_ENDPOINT.to_string()],
+            used_channel: "stable".into(),
+            note: Some(
+                "No beta build is published right now, so the Stable channel is checked instead."
+                    .into(),
+            ),
+        };
+    }
+    ChannelPlan {
+        endpoints: vec![STABLE_ENDPOINT.to_string()],
+        used_channel: "stable".into(),
+        note: None,
+    }
+}
+
+async fn find_update(
+    app: &tauri::AppHandle,
+    requested: &str,
+) -> Result<(Option<Update>, ChannelPlan), String> {
+    let plan = plan_channel(requested).await;
+    let mut urls = Vec::new();
+    for raw in &plan.endpoints {
+        let url: Url = raw
+            .parse()
+            .map_err(|e| format!("Invalid update address: {e}"))?;
+        urls.push(url);
+    }
+    let updater = app
+        .updater_builder()
+        .endpoints(urls)
+        .map_err(|e| e.to_string())?
+        .build()
+        .map_err(|e| e.to_string())?;
+    let found = updater
+        .check()
+        .await
+        .map_err(|e| format!("Could not reach the update server: {e}"))?;
+    Ok((found, plan))
+}
+
+/// Check the selected channel without downloading anything.
+#[tauri::command]
+pub async fn check_app_update(
+    app: tauri::AppHandle,
+    channel: Option<String>,
+) -> Result<AppUpdateInfo, String> {
+    let settings = Settings::load();
+    let requested = normalize_channel(channel.as_deref(), &settings);
+    let current = app.package_info().version.to_string();
+    let (found, plan) = find_update(&app, &requested).await?;
+    Ok(match found {
+        Some(update) => AppUpdateInfo {
+            available: true,
+            current_version: current,
+            version: Some(update.version.clone()),
+            notes: update.body.clone(),
+            date: update.date.map(|d| d.to_string()),
+            channel: requested,
+            used_channel: plan.used_channel,
+            note: plan.note,
+        },
+        None => AppUpdateInfo {
+            available: false,
+            current_version: current,
+            version: None,
+            notes: None,
+            date: None,
+            channel: requested,
+            used_channel: plan.used_channel,
+            note: plan.note,
+        },
+    })
+}
+
+/// Download and install the update for the selected channel. Streams progress
+/// over `on_event`. On Windows the updater installer closes and relaunches the
+/// app when the install completes.
+#[tauri::command]
+pub async fn install_app_update(
+    app: tauri::AppHandle,
+    channel: Option<String>,
+    on_event: Channel<AppUpdateEvent>,
+) -> Result<(), String> {
+    let settings = Settings::load();
+    let requested = normalize_channel(channel.as_deref(), &settings);
+    let progress = |stage: &str, downloaded: u64, total: Option<u64>, message: Option<String>| {
+        let _ = on_event.send(AppUpdateEvent {
+            stage: stage.to_string(),
+            downloaded,
+            total,
+            message,
+        });
+    };
+    progress("checking", 0, None, None);
+    let (found, plan) = find_update(&app, &requested).await?;
+    let Some(update) = found else {
+        let message = plan
+            .note
+            .clone()
+            .unwrap_or_else(|| "You are already on the latest version.".into());
+        return Err(message);
+    };
+    let version = update.version.clone();
+    let downloaded = std::sync::atomic::AtomicU64::new(0);
+    progress(
+        "downloading",
+        0,
+        None,
+        Some(format!("Downloading AnyOS {version}...")),
+    );
+    let result = update
+        .download_and_install(
+            |chunk_len, total| {
+                let now = downloaded
+                    .fetch_add(chunk_len as u64, std::sync::atomic::Ordering::Relaxed)
+                    + chunk_len as u64;
+                progress("downloading", now, total, None);
+            },
+            || {
+                progress(
+                    "installing",
+                    downloaded.load(std::sync::atomic::Ordering::Relaxed),
+                    None,
+                    Some("Verified. Installing the update...".into()),
+                );
+            },
+        )
+        .await;
+    let total_downloaded = downloaded.load(std::sync::atomic::Ordering::Relaxed);
+    match result {
+        Ok(()) => {
+            progress(
+                "installed",
+                total_downloaded,
+                None,
+                Some(format!("AnyOS {version} installed.")),
+            );
+            Ok(())
+        }
+        Err(e) => {
+            let message = format!("The update could not be installed: {e}");
+            progress("error", total_downloaded, None, Some(message.clone()));
+            Err(message)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn release(prerelease: bool, draft: bool, asset: Option<&str>) -> serde_json::Value {
+        let assets = asset
+            .map(|url| {
+                vec![serde_json::json!({ "name": "latest.json", "browser_download_url": url })]
+            })
+            .unwrap_or_default();
+        serde_json::json!({ "prerelease": prerelease, "draft": draft, "assets": assets })
+    }
+
+    #[test]
+    fn channel_defaults_to_settings_and_accepts_explicit_override() {
+        let settings = Settings::default();
+        assert_eq!(normalize_channel(None, &settings), "stable");
+        assert_eq!(normalize_channel(Some("BETA"), &settings), "beta");
+        assert_eq!(normalize_channel(Some("nightly"), &settings), "stable");
+        let mut beta = settings.clone();
+        beta.update_channel = "beta".into();
+        assert_eq!(normalize_channel(None, &beta), "beta");
+        assert_eq!(normalize_channel(Some("stable"), &beta), "stable");
+    }
+
+    #[test]
+    fn prerelease_manifest_only_picks_beta_releases_with_a_manifest() {
+        let releases = vec![
+            release(
+                false,
+                false,
+                Some("https://example.test/stable/latest.json"),
+            ),
+            release(true, true, Some("https://example.test/draft/latest.json")),
+            release(true, false, None),
+            release(true, false, Some("https://example.test/beta/latest.json")),
+            release(true, false, Some("https://example.test/older/latest.json")),
+        ];
+        assert_eq!(
+            prerelease_manifest(&releases).as_deref(),
+            Some("https://example.test/beta/latest.json")
+        );
+        let stable_only = vec![release(
+            false,
+            false,
+            Some("https://example.test/stable/latest.json"),
+        )];
+        assert_eq!(prerelease_manifest(&stable_only), None);
+    }
+}

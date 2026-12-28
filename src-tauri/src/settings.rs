@@ -16,11 +16,26 @@ pub struct Settings {
     /// Open a machine's display fullscreen, the way a PC boots to its desktop.
     #[serde(default = "default_fullscreen")]
     pub fullscreen_on_open: bool,
-    /// Present the desktop through a native GL window (virgl) instead of VNC.
-    /// Experimental: faster 3D, but the toolbar stays visible and the guest
-    /// window is embedded rather than streamed.
+    /// Legacy global switch kept so old settings files still parse. The
+    /// presenter is now chosen per machine (`gpu_mode` on each machine).
     #[serde(default)]
     pub use_gl_presenter: bool,
+    /// Resize the Linux desktop to match the AnyOS display area via XRandR.
+    #[serde(default = "default_true")]
+    pub auto_fit_resolution: bool,
+    /// Update channel: "stable" or "beta" (prerelease builds).
+    #[serde(default = "default_channel")]
+    pub update_channel: String,
+    /// Check for AnyOS updates when the app starts.
+    #[serde(default = "default_true")]
+    pub update_check_on_start: bool,
+    /// Show a notification when an update is available.
+    #[serde(default = "default_true")]
+    pub update_notify: bool,
+    /// Download and install updates automatically once found. Off by default:
+    /// installing an update closes and restarts the app, so it stays opt-in.
+    #[serde(default)]
+    pub update_download_install: bool,
     /// Schema of the default-resource migration. Older installs carried the
     /// 4 GB / 4 vCPU / 20 GB defaults; version 1 replaces untouched defaults
     /// with values sized for the PC.
@@ -37,6 +52,14 @@ fn default_fullscreen() -> bool {
     true
 }
 
+fn default_true() -> bool {
+    true
+}
+
+fn default_channel() -> String {
+    "stable".into()
+}
+
 impl Default for Settings {
     fn default() -> Self {
         let recommended = crate::qemu::recommended_resources();
@@ -49,6 +72,11 @@ impl Default for Settings {
             share_root: String::new(),
             fullscreen_on_open: true,
             use_gl_presenter: false,
+            auto_fit_resolution: true,
+            update_channel: "stable".into(),
+            update_check_on_start: true,
+            update_notify: true,
+            update_download_install: false,
             defaults_version: 1,
             auto_extend_storage: false,
         }
@@ -170,6 +198,10 @@ pub fn save_settings(settings: Settings) -> Result<Settings, String> {
     clean.default_cpus = clean.default_cpus.clamp(1, 32);
     clean.default_disk_gb = clean.default_disk_gb.clamp(8, 512);
     clean.defaults_version = clean.defaults_version.max(1);
+    clean.update_channel = match clean.update_channel.trim().to_ascii_lowercase().as_str() {
+        "beta" => "beta".into(),
+        _ => "stable".into(),
+    };
     clean.save().map_err(|e| e.to_string())?;
     Ok(clean)
 }

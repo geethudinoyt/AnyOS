@@ -1,7 +1,7 @@
 # Builds latest.json for the AnyOS updater from Tauri's bundle output.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\make-latest.ps1 `
-#       -Version 0.4.1 -BundleDir src-tauri\target\release\bundle -OutFile release\latest.json
+#       -Version 0.5.0 -BundleDir src-tauri\target\release\bundle -OutFile release\latest.json
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$Version,

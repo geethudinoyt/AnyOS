@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
-import { check, type Update } from "@tauri-apps/plugin-updater";
+import { Channel } from "@tauri-apps/api/core";
 import {
   CheckCircle2,
   Cpu,
@@ -18,7 +18,13 @@ import {
 import { useStore } from "../lib/store";
 import { navigate } from "../lib/router";
 import { api } from "../lib/api";
-import type { HostCapacity, RecommendedResources, Settings as AppSettings } from "../types";
+import type {
+  AppUpdateEvent,
+  AppUpdateInfo,
+  HostCapacity,
+  RecommendedResources,
+  Settings as AppSettings,
+} from "../types";
 import { SelfCare } from "../components/SelfCare";
 
 export function Settings() {
@@ -65,9 +71,10 @@ export function Settings() {
       setResetting(false);
     }
   };
-  const [available, setAvailable] = useState<Update | null>(null);
+  const [available, setAvailable] = useState<AppUpdateInfo | null>(null);
   const [note, setNote] = useState("Check for a newer build.");
   const [updatePct, setUpdatePct] = useState<number | null>(null);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
 
   useEffect(() => setForm(settings), [settings]);
 
@@ -86,43 +93,60 @@ export function Settings() {
   const checkUpdates = async () => {
     setChecking(true);
     setAvailable(null);
-    setNote("Checking…");
+    setUpdatePct(null);
+    const channel = form?.update_channel ?? settings?.update_channel ?? "stable";
+    const channelLabel = channel === "beta" ? "Beta" : "Stable";
+    setNote(`Checking the ${channelLabel} channel…`);
     try {
-      const found = await check();
-      if (found) {
+      const found = await api.checkAppUpdate(channel);
+      const channelNote = found.note ? ` ${found.note}` : "";
+      if (found.available && found.version) {
         setAvailable(found);
-        setNote(`Version ${found.version} is available.`);
+        setNote(
+          `Version ${found.version} is available on ${found.used_channel === "beta" ? "Beta" : "Stable"}.${channelNote}`,
+        );
       } else {
-        setNote("You're on the latest version.");
+        setNote(`You're on the latest version (${found.current_version}).${channelNote}`);
       }
     } catch (e) {
-      setNote(`Could not reach the update server — ${String(e).slice(0, 120)}`);
+      setNote(`Could not reach the update server — ${String(e).slice(0, 160)}`);
     } finally {
       setChecking(false);
     }
   };
 
   const installUpdate = async () => {
-    if (!available) return;
+    if (!available || !available.version || installingUpdate) return;
+    setInstallingUpdate(true);
+    setUpdatePct(0);
+    setNote(`Downloading AnyOS ${available.version}…`);
+    let total = 0;
+    let done = 0;
+    const channel = new Channel<AppUpdateEvent>();
+    channel.onmessage = (event) => {
+      if (event.stage === "downloading") {
+        done = event.downloaded;
+        total = event.total ?? total;
+        if (total > 0) setUpdatePct(Math.min(100, (done / total) * 100));
+      } else if (event.stage === "installing") {
+        setUpdatePct(100);
+        setNote("Downloaded and verified. Installing the update…");
+      } else if (event.stage === "installed") {
+        setUpdatePct(100);
+        setNote(`AnyOS ${available.version} installed. AnyOS will restart to finish.`);
+      } else if (event.stage === "error") {
+        setNote(event.message ?? "The update could not be installed.");
+      }
+    };
     try {
-      let total = 0;
-      let done = 0;
-      setUpdatePct(0);
-      await available.downloadAndInstall((event) => {
-        if (event.event === "Started") {
-          total = event.data.contentLength ?? 0;
-        } else if (event.event === "Progress") {
-          done += event.data.chunkLength;
-          setUpdatePct(total > 0 ? Math.min(100, (done / total) * 100) : 0);
-        } else if (event.event === "Finished") {
-          setUpdatePct(100);
-          setNote("Installed — restart AnyOS to finish.");
-        }
-      });
-      setNote("Installed — restart AnyOS to finish.");
+      await api.installAppUpdate(available.channel, channel);
+      setNote(`AnyOS ${available.version} installed. AnyOS will restart to finish.`);
     } catch (e) {
       setUpdatePct(null);
+      setNote(String(e).slice(0, 200));
       toast(String(e), "error");
+    } finally {
+      setInstallingUpdate(false);
     }
   };
 
@@ -335,14 +359,33 @@ export function Settings() {
             </div>
             <div className="settings-row">
               <div className="settings-label">
-                <div className="k">3D &amp; CUDA</div>
+                <div className="k">Fit desktop to window</div>
                 <div className="s">
-                  The Linux desktop stays software-rendered inside the VM. For GPU compute and
-                  CUDA, open GPU &amp; CUDA in the sidebar ? it runs natively on this PC&apos;s
-                  NVIDIA GPU in a managed environment. CUDA inside Linux itself needs WSL2.
+                  When the AnyOS display changes size or enters fullscreen, ask Linux to switch
+                  its desktop resolution to match (XRandR). Guests without XRandR keep their own
+                  resolution. Per-machine display and 3D modes are in Tune on each machine.
                 </div>
               </div>
-              <span className="status-pill">GPU &amp; CUDA page</span>
+              <input
+                className="settings-check"
+                aria-label="Fit the guest desktop resolution to the display window"
+                type="checkbox"
+                checked={form.auto_fit_resolution}
+                onChange={(e) => set("auto_fit_resolution", e.target.checked)}
+              />
+            </div>
+            <div className="settings-row">
+              <div className="settings-label">
+                <div className="k">3D &amp; CUDA</div>
+                <div className="s">
+                  Each machine can use Hardware 3D (a native GL window with virgl) or the
+                  software display (VNC), chosen in Tune on its card; Hardware 3D falls back to
+                  VNC automatically when this PC cannot start it. For GPU compute and CUDA,
+                  open GPU &amp; CUDA in the sidebar — it runs natively on this PC&apos;s NVIDIA
+                  GPU in a managed environment.
+                </div>
+              </div>
+              <span className="status-pill">Per machine in Tune</span>
             </div>
           </div>
 
@@ -513,8 +556,87 @@ export function Settings() {
           <div className="card settings-card">
             <div className="settings-row">
               <div className="settings-label">
-                <div className="k">AnyOS {version || "0.4.1"}</div>
-                <div className="s">{note}</div>
+                <div className="k">Update channel</div>
+                <div className="s">
+                  Stable gets finished releases. Beta also offers prerelease builds when one is
+                  published; if no beta is available, Stable is checked. Choose where updates
+                  come from, then Save changes.
+                </div>
+              </div>
+              <div className="segmented" role="radiogroup" aria-label="Update channel">
+                {(["stable", "beta"] as const).map((ch) => (
+                  <button
+                    key={ch}
+                    type="button"
+                    role="radio"
+                    aria-checked={form.update_channel === ch}
+                    className={`segmented-btn ${form.update_channel === ch ? "active" : ""}`}
+                    onClick={() => set("update_channel", ch)}
+                  >
+                    {ch === "stable" ? "Stable" : "Beta"}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="settings-row">
+              <div className="settings-label">
+                <div className="k">Check when AnyOS starts</div>
+                <div className="s">
+                  Look for a newer AnyOS build in the background at most every few hours. This
+                  only reads a small release manifest — no machine data is sent.
+                </div>
+              </div>
+              <input
+                className="settings-check"
+                aria-label="Check for updates when AnyOS starts"
+                type="checkbox"
+                checked={form.update_check_on_start}
+                onChange={(e) => set("update_check_on_start", e.target.checked)}
+              />
+            </div>
+            <div className="settings-row">
+              <div className="settings-label">
+                <div className="k">Notify me about updates</div>
+                <div className="s">
+                  Show a notification when a new version is found. Turn off to check silently.
+                </div>
+              </div>
+              <input
+                className="settings-check"
+                aria-label="Notify when an update is available"
+                type="checkbox"
+                checked={form.update_notify}
+                onChange={(e) => set("update_notify", e.target.checked)}
+              />
+            </div>
+            <div className="settings-row">
+              <div className="settings-label">
+                <div className="k">Download and install automatically</div>
+                <div className="s">
+                  When an update is found, download it, verify the signature and install it
+                  without asking. AnyOS closes and reopens to finish. Off by default — when off,
+                  nothing is downloaded until you press Install.
+                </div>
+              </div>
+              <input
+                className="settings-check"
+                aria-label="Download and install updates automatically"
+                type="checkbox"
+                checked={form.update_download_install}
+                onChange={(e) => set("update_download_install", e.target.checked)}
+              />
+            </div>
+            <div className="settings-row">
+              <div className="settings-label">
+                <div className="k">AnyOS {version || "0.5.0"}</div>
+                <div className="s" role="status" aria-live="polite">
+                  {note}
+                  {available?.notes && (
+                    <div style={{ marginTop: 6, whiteSpace: "pre-wrap" }}>
+                      {available.notes.slice(0, 400)}
+                    </div>
+                  )}
+                </div>
                 {updatePct !== null && (
                   <div
                     className="progress"
@@ -530,19 +652,33 @@ export function Settings() {
                 )}
               </div>
               {available ? (
-                <button className="btn sm primary" onClick={installUpdate}>
-                  Install {available.version}
+                <button
+                  className="btn sm primary"
+                  onClick={installUpdate}
+                  disabled={installingUpdate}
+                >
+                  {installingUpdate ? (
+                    <RefreshCw size={14} className="spin" />
+                  ) : (
+                    <ShieldCheck size={14} />
+                  )}
+                  {installingUpdate ? "Installing…" : `Install ${available.version}`}
                 </button>
               ) : (
-                <button className="btn sm" onClick={checkUpdates} disabled={checking}>
+                <button
+                  className="btn sm"
+                  onClick={checkUpdates}
+                  disabled={checking}
+                  aria-label="Check for updates"
+                >
                   {checking ? <RefreshCw size={14} className="spin" /> : <RefreshCw size={14} />}
                   Check
                 </button>
               )}
             </div>
             <div className="settings-note" style={{ paddingBottom: 16 }}>
-              Updates are signed with a minisign key; AnyOS refuses anything that does not
-              verify. Nothing is downloaded until you press Install.
+              Updates are signed and verified against AnyOS's update key; anything that does not
+              verify is refused. The Check button uses the channel selected above.
             </div>
           </div>
 
@@ -550,7 +686,7 @@ export function Settings() {
             <button className="btn primary" onClick={save} disabled={!dirty || saving}>
               <Save size={15} /> {saving ? "Saving…" : dirty ? "Save changes" : "Saved"}
             </button>
-            <span className="version">AnyOS {version || "0.4.1"}</span>
+            <span className="version">AnyOS {version || "0.5.0"}</span>
           </div>
 
           <SelfCare />
