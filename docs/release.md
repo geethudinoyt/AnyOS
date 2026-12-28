@@ -329,3 +329,7 @@ CI run `52360409679` passed and Release workflow run `52360428401` succeeded (Wo
 | `anyos-workbench-0.6.0.qcow2` | 1,976,520,704 bytes (1.84 GiB) | `08e8dad71223368741d8be0237ba393318a1149b471ccbaf3432f7d76b9ba1a7` |
 
 Public bootstrap.json and latest.json report 0.6.0 with matching hashes/notes; all asset URLs return HTTP 200 with matching lengths. Release body updated with the v0.6.0 highlights.
+
+## v0.7.0 graphics, power & responsiveness
+
+Version 0.7.0 ships the next roadmap batch (11 items): Low/Balanced/High performance modes in Tune; a reliable opt-in Hardware 3D (virgl) presenter with automatic VNC fallback; "What can this PC run?" per-app GPU guidance on the GPU & CUDA page; automatic idle suspend/resume with a Keep-running-while-away switch; pause on battery and resume on AC; quiet mode (also with Windows Battery Saver); a host CPU load guard; optional Workbench preload at launch; a Linux volume/mute popover in the desktop toolbar; remembered window size and position; and a restore-point retention policy. See `docs/ROADMAP.md` (11 shipped v0.7.0, 10 v0.6.0, 15 v0.5.1, 11 v0.5.0, 5 earlier, 13 partial, 85 planned) and `docs/PLAN.md` section "v0.7.0" for E2E evidence.

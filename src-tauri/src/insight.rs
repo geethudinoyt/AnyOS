@@ -335,6 +335,12 @@ mod host {
     }
 }
 
+/// Whole-PC CPU usage in percent (0-100). Shared with the power watcher's
+/// host-load guard. The first call takes a short second reading.
+pub fn host_cpu_percent() -> f32 {
+    host::host_cpu_percent()
+}
+
 #[cfg(not(target_os = "windows"))]
 mod host {
     use std::path::Path;

@@ -204,6 +204,24 @@ pub struct VmRecord {
     /// and the software display only. Cleared when the machine stops.
     #[serde(default)]
     pub safe_mode: bool,
+    /// Graphics quality preset: "low", "balanced" (default) or "high". High
+    /// prefers Hardware 3D and enables guest compositing; Low caps the fitted
+    /// desktop at 1280x800 and keeps composition off.
+    #[serde(default)]
+    pub perf_mode: String,
+    /// Why AnyOS paused this machine automatically: "idle" or "battery".
+    /// Manual pauses leave this empty and are never auto-resumed.
+    #[serde(default)]
+    pub suspend_reason: Option<String>,
+}
+
+/// Canonical performance-mode name for records and settings.
+pub fn normalized_perf_mode(mode: &str) -> &'static str {
+    match mode.trim().to_ascii_lowercase().as_str() {
+        "low" => "low",
+        "high" => "high",
+        _ => "balanced",
+    }
 }
 
 impl VmRecord {

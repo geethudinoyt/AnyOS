@@ -42,6 +42,7 @@ export function BackupsModal({ vmId, onClose }: { vmId?: string | null; onClose:
   const vm = useStore((s) => (vmId ? s.vms.find((v) => v.id === vmId) : undefined));
   const refreshVms = useStore((s) => s.refreshVms);
   const toast = useStore((s) => s.toast);
+  const pointsKeep = useStore((s) => s.settings?.restore_points_keep ?? 0);
 
   const [points, setPoints] = useState<RestorePointInfo[]>([]);
   const [backups, setBackups] = useState<BackupInfo[]>([]);
@@ -302,6 +303,13 @@ export function BackupsModal({ vmId, onClose }: { vmId?: string | null; onClose:
                 trying something new. They are removed if the machine is deleted — use a full
                 backup below for something that must survive.
               </div>
+              {pointsKeep > 0 && (
+                <div style={{ ...labelStyle, marginTop: 6 }}>
+                  Retention is on: the newest {pointsKeep} restore point{pointsKeep === 1 ? "" : "s"}{" "}
+                  {pointsKeep === 1 ? "is" : "are"} kept and older ones are removed automatically
+                  when you save a new one (Settings → Power &amp; performance).
+                </div>
+              )}
 
               {running && (
                 <div className="settings-note" style={{ color: "var(--amber)", paddingBottom: 0, marginTop: 8 }}>

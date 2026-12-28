@@ -46,6 +46,42 @@ pub struct Settings {
     /// is a notification the person approves.
     #[serde(default)]
     pub auto_extend_storage: bool,
+    /// Pause running machines automatically after the AnyOS window has been
+    /// in the background (or minimised) for a while, and resume them when the
+    /// person comes back.
+    #[serde(default = "default_true")]
+    pub auto_suspend_idle: bool,
+    /// Minutes away before automatic idle suspend engages (1-120).
+    #[serde(default = "default_idle_minutes")]
+    pub idle_suspend_minutes: u32,
+    /// Never suspend machines while away; keep them running in the background.
+    #[serde(default)]
+    pub keep_running_while_away: bool,
+    /// Pause running machines while this PC is on battery power and resume
+    /// them when the charger is connected again. Off by default.
+    #[serde(default)]
+    pub pause_on_battery: bool,
+    /// Lower Linux machine priority when Windows itself is under heavy CPU
+    /// load from other apps, and restore it when things calm down.
+    #[serde(default = "default_true")]
+    pub host_load_guard: bool,
+    /// Quiet mode: run Linux machines at below-normal priority (it also
+    /// engages automatically while Windows Battery Saver is on).
+    #[serde(default)]
+    pub quiet_mode: bool,
+    /// Start the default Workbench machine when AnyOS launches so opening it
+    /// is instant. Off by default; nothing starts in the background unless
+    /// this is enabled.
+    #[serde(default)]
+    pub preload_workbench: bool,
+    /// Keep only the newest N restore points per machine when a new one is
+    /// saved (0 = keep them all).
+    #[serde(default)]
+    pub restore_points_keep: u32,
+}
+
+fn default_idle_minutes() -> u32 {
+    10
 }
 
 fn default_fullscreen() -> bool {
@@ -79,6 +115,14 @@ impl Default for Settings {
             update_download_install: false,
             defaults_version: 1,
             auto_extend_storage: false,
+            auto_suspend_idle: true,
+            idle_suspend_minutes: 10,
+            keep_running_while_away: false,
+            pause_on_battery: false,
+            host_load_guard: true,
+            quiet_mode: false,
+            preload_workbench: false,
+            restore_points_keep: 0,
         }
     }
 }
@@ -202,6 +246,8 @@ pub fn save_settings(settings: Settings) -> Result<Settings, String> {
         "beta" => "beta".into(),
         _ => "stable".into(),
     };
+    clean.idle_suspend_minutes = clean.idle_suspend_minutes.clamp(1, 120);
+    clean.restore_points_keep = clean.restore_points_keep.min(50);
     clean.save().map_err(|e| e.to_string())?;
     Ok(clean)
 }

@@ -2004,3 +2004,48 @@ select.input option { background: #1a1a1d; color: var(--text); }
   .insight-stats { grid-template-columns: 1fr; }
   .selftest-repair-grid { grid-template-columns: 1fr; }
 }
+
+/* ─────────────────────────────  v0.7.0: graphics, power & responsiveness  ───────────────────────────── */
+/* GPU page: "What can this PC run?" guidance cards */
+.guidance-intro { font-size: 12px; line-height: 1.55; color: var(--text-2); margin-bottom: 10px; }
+.guidance-list { display: flex; flex-direction: column; gap: 8px; }
+.guidance-item {
+  padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border);
+  background: var(--surface); display: flex; flex-direction: column; gap: 6px; min-width: 0;
+}
+.guidance-item.great { border-left: 3px solid var(--green); }
+.guidance-item.good { border-left: 3px solid #6f9cf5; }
+.guidance-item.limited { border-left: 3px solid var(--amber); }
+.guidance-item.not-recommended { border-left: 3px solid var(--red); }
+.guidance-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.guidance-namebox { min-width: 0; flex: 1 1 240px; }
+.guidance-namebox b { display: block; font-size: 12.5px; font-weight: 600; color: var(--text); }
+.guidance-namebox span { display: block; font-size: 11px; color: var(--text-3); margin-top: 1px; line-height: 1.45; }
+.guidance-chip {
+  flex: none; font-size: 10.5px; font-weight: 620; padding: 3px 9px; border-radius: 999px;
+  white-space: nowrap; border: 1px solid var(--border); color: var(--text-2);
+}
+.guidance-chip.great { color: #86efac; border-color: rgba(74, 222, 128, 0.3); background: rgba(74, 222, 128, 0.08); }
+.guidance-chip.good { color: #b8c9ff; border-color: rgba(111, 156, 245, 0.3); background: rgba(111, 156, 245, 0.08); }
+.guidance-chip.limited { color: #fcd34d; border-color: rgba(251, 191, 36, 0.3); background: rgba(251, 191, 36, 0.06); }
+.guidance-chip.not-recommended { color: #fca5a5; border-color: rgba(248, 113, 113, 0.3); background: rgba(248, 113, 113, 0.07); }
+.guidance-detail { font-size: 11.5px; line-height: 1.55; color: var(--text-2); }
+.guidance-steps { margin: 0; padding-left: 18px; font-size: 11px; line-height: 1.6; color: var(--text-3); }
+
+/* Display toolbar: guest sound popover */
+.audio-wrap { position: relative; display: inline-flex; }
+.audio-pop {
+  position: absolute; top: calc(100% + 8px); right: 0; width: 256px;
+  padding: 11px 12px; border-radius: 12px; border: 1px solid var(--border-strong);
+  background: #17171a; box-shadow: var(--shadow-lg); display: flex; flex-direction: column; gap: 9px; z-index: 45;
+  -webkit-app-region: no-drag;
+}
+.audio-pop-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.audio-pop-head b { font-size: 12px; font-weight: 600; }
+.audio-pop-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.audio-value { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text-2); }
+.audio-pop-note { font-size: 10.5px; line-height: 1.5; color: var(--text-3); }
+.audio-pop .range { width: 100%; }
+
+/* Settings selects (away timeout, restore-point retention) */
+select.settings-input { height: 36px; padding: 0 8px; }

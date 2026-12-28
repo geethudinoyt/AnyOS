@@ -13,11 +13,15 @@ import {
   Clipboard,
   TerminalSquare,
   ShieldAlert,
+  Volume2,
+  VolumeX,
+  X,
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useStore } from "../lib/store";
 import { WinControls } from "../components/WinControls";
 import { RoleWelcomeModal } from "../components/RoleWelcomeModal";
+import type { GuestAudio } from "../types";
 
 type Status = "connecting" | "connected" | "lost";
 
@@ -47,6 +51,73 @@ export function Display({ id }: { id: string }) {
   const win = useMemo(() => getCurrentWindow(), []);
   const [attempt, setAttempt] = useState(0);
   const [session, setSession] = useState<string | null>(null);
+
+  // Guest volume/mute popover (item 48). The controls drive PulseAudio inside
+  // Linux over SSH, so they work for VNC and the Hardware 3D presenter alike.
+  const [audioOpen, setAudioOpen] = useState(false);
+  const [audio, setAudio] = useState<GuestAudio | null>(null);
+  const [audioBusy, setAudioBusy] = useState(false);
+  const audioWrapRef = useRef<HTMLDivElement>(null);
+  const audioSaveTimer = useRef<number | undefined>(undefined);
+
+  const loadAudio = useCallback(async () => {
+    try {
+      setAudio(await api.guestAudioStatus(id));
+    } catch (e) {
+      setAudio({ available: false, volume: 0, muted: false, message: String(e) });
+    }
+  }, [id]);
+
+  const toggleAudio = () => {
+    setAudioOpen((open) => {
+      const next = !open;
+      if (next) {
+        setAudio(null);
+        void loadAudio();
+      }
+      return next;
+    });
+  };
+
+  const applyMute = async () => {
+    if (!audio || !audio.available || audioBusy) return;
+    setAudioBusy(true);
+    try {
+      const res = await api.setGuestAudio(id, null, !audio.muted);
+      setAudio(res);
+      if (!res.available && res.message) toast(res.message, "error");
+    } catch (e) {
+      toast(String(e), "error");
+    } finally {
+      setAudioBusy(false);
+    }
+  };
+
+  const applyVolume = (value: number) => {
+    setAudio((a) => (a ? { ...a, volume: value } : a));
+    window.clearTimeout(audioSaveTimer.current);
+    audioSaveTimer.current = window.setTimeout(async () => {
+      try {
+        const res = await api.setGuestAudio(id, value, null);
+        setAudio(res);
+      } catch (e) {
+        toast(String(e), "error");
+      }
+    }, 220);
+  };
+
+  useEffect(() => {
+    if (!audioOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (audioWrapRef.current && !audioWrapRef.current.contains(e.target as Node)) {
+        setAudioOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", onDown, true);
+    return () => window.removeEventListener("mousedown", onDown, true);
+  }, [audioOpen]);
+
+  useEffect(() => () => window.clearTimeout(audioSaveTimer.current), []);
 
   useEffect(() => {
     if (gl) {
@@ -369,10 +440,18 @@ export function Display({ id }: { id: string }) {
       });
     };
     window.addEventListener("resize", onResize);
+    // QEMU's SDL window resizes itself whenever the guest changes resolution
+    // (auto-fit) and briefly shrinks to the framebuffer size. Re-assert the
+    // display area on a short cadence so the desktop always fills it.
+    const fitTimer = window.setInterval(() => {
+      const box = rect();
+      if (box) api.glFit(id, box.x, box.y, box.w, box.h).catch(() => {});
+    }, 600);
     return () => {
       cancelled = true;
       window.removeEventListener("resize", onResize);
       cancelAnimationFrame(raf);
+      window.clearInterval(fitTimer);
       api.glDetach(id).catch(() => {});
     };
   }, [gl, id, glBlocked]);
@@ -451,6 +530,68 @@ export function Display({ id }: { id: string }) {
             <Clipboard size={15} />
           </button>
         )}
+        <div className="audio-wrap" ref={audioWrapRef}>
+          <button
+            className="btn sm ghost"
+            onClick={toggleAudio}
+            title="Machine sound — volume and mute"
+            aria-label="Machine sound volume and mute"
+            aria-expanded={audioOpen}
+          >
+            {audio?.available && audio.muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+          </button>
+          {audioOpen && (
+            <div className="audio-pop" role="dialog" aria-label="Machine sound">
+              <div className="audio-pop-head">
+                <b>Machine sound</b>
+                <button
+                  className="btn sm ghost"
+                  onClick={() => setAudioOpen(false)}
+                  aria-label="Close sound controls"
+                >
+                  <X size={13} />
+                </button>
+              </div>
+              {!audio ? (
+                <div className="audio-pop-note">Reading the volume…</div>
+              ) : !audio.available ? (
+                <div className="audio-pop-note">
+                  {audio.message || "Sound controls are not available in this machine."}
+                </div>
+              ) : (
+                <>
+                  <div className="audio-pop-row">
+                    <button
+                      className="btn sm"
+                      onClick={() => void applyMute()}
+                      aria-pressed={audio.muted}
+                      aria-label={audio.muted ? "Unmute machine sound" : "Mute machine sound"}
+                      disabled={audioBusy}
+                    >
+                      {audio.muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+                      {audio.muted ? "Muted" : "Sound on"}
+                    </button>
+                    <span className="audio-value">{audio.volume}%</span>
+                  </div>
+                  <input
+                    className="range"
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={audio.volume}
+                    aria-label="Machine volume"
+                    disabled={audio.muted}
+                    onChange={(e) => applyVolume(Number(e.target.value))}
+                  />
+                  <div className="audio-pop-note">
+                    Controls the Linux default output (PulseAudio): videos, music and app sounds.
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </div>
         <button
           className="btn sm ghost"
           onClick={() => rfb.current?.sendCtrlAltDel()}

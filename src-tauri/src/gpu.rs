@@ -724,6 +724,293 @@ pub fn gpu_add_example() -> Result<Vec<GpuScript>, String> {
     Ok(list_scripts_inner())
 }
 
+// ---------------------------------------------------------------------------
+// "What can this PC run?" - per-app GPU guidance (item 77)
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct AppGuidance {
+    pub id: String,
+    pub name: String,
+    pub blurb: String,
+    /// great | good | limited | not-recommended
+    pub verdict: String,
+    pub verdict_label: String,
+    pub where_to_run: String,
+    pub detail: String,
+    pub steps: Vec<String>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct GpuGuidance {
+    pub gpu_detected: bool,
+    pub gpu_name: Option<String>,
+    pub vram_mb: Option<u64>,
+    pub cuda_version: Option<String>,
+    pub host_cpus: u32,
+    pub host_memory_mb: u64,
+    pub apps: Vec<AppGuidance>,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn guidance(
+    id: &str,
+    name: &str,
+    blurb: &str,
+    verdict: &str,
+    verdict_label: &str,
+    where_to_run: &str,
+    detail: String,
+    steps: &[&str],
+) -> AppGuidance {
+    AppGuidance {
+        id: id.into(),
+        name: name.into(),
+        blurb: blurb.into(),
+        verdict: verdict.into(),
+        verdict_label: verdict_label.into(),
+        where_to_run: where_to_run.into(),
+        detail,
+        steps: steps.iter().map(|s| s.to_string()).collect(),
+    }
+}
+
+/// Per-application advice built from what is really on this PC: whether an
+/// NVIDIA GPU was detected, how much VRAM it has, the driver's CUDA version
+/// and the host's CPU count. Pure so every branch is unit-tested.
+pub fn guidance_for(
+    gpu_name: Option<&str>,
+    vram_mb: Option<u64>,
+    cuda_version: Option<&str>,
+    host_cpus: u32,
+) -> Vec<AppGuidance> {
+    let gpu = gpu_name.unwrap_or("").trim();
+    let has_gpu = !gpu.is_empty();
+    let gpu_label = if has_gpu {
+        gpu.to_string()
+    } else {
+        "the GPU".to_string()
+    };
+    let vram_gb = vram_mb.unwrap_or(0) as f64 / 1024.0;
+    let cuda = cuda_version.filter(|c| !c.trim().is_empty());
+    let mut apps = Vec::new();
+
+    // AI & machine learning
+    apps.push(if has_gpu && cuda.is_some() {
+        guidance(
+            "cuda-ml",
+            "AI & machine learning (PyTorch, CuPy)",
+            "GPU compute with CUDA",
+            "great",
+            "Great on Windows",
+            "Windows host — GPU & CUDA page",
+            format!(
+                "{gpu_label} with CUDA {} runs natively on Windows through the managed CUDA Python environment. The GPU cannot be passed into the Linux machine, so run GPU notebooks from the Windows side, or use WSL2 for Linux + CUDA.",
+                cuda.unwrap_or("")
+            ),
+            &[
+                "Install the managed CUDA runtime above (one click, about 300 MB).",
+                "Run the GPU test to confirm CuPy sees the card.",
+                "Put .py scripts in a machine's shared folder and run them here, or use WSL2 for Linux-only tooling.",
+            ],
+        )
+    } else if has_gpu {
+        guidance(
+            "cuda-ml",
+            "AI & machine learning (PyTorch, CuPy)",
+            "GPU compute with CUDA",
+            "good",
+            "GPU found, CUDA missing",
+            "Windows host — GPU & CUDA page",
+            format!(
+                "{gpu_label} is present, but Windows did not report a usable CUDA version. Update the NVIDIA driver so CUDA work can run on the card."
+            ),
+            &[
+                "Install the latest NVIDIA driver for this PC.",
+                "Press Rescan above; the CUDA version should appear.",
+            ],
+        )
+    } else {
+        guidance(
+            "cuda-ml",
+            "AI & machine learning (PyTorch, CuPy)",
+            "GPU compute with CUDA",
+            "limited",
+            "CPU only",
+            "AnyOS Linux or Windows (CPU)",
+            "No NVIDIA GPU was found, so CUDA is unavailable. CPU training and inference still work in AnyOS Linux with enough vCPU and RAM (use High performance mode).".into(),
+            &[
+                "Use High performance mode in Tune for more cores and memory.",
+                "Small models train fine on the CPU; larger ones need a CUDA GPU.",
+            ],
+        )
+    });
+
+    // Blender / 3D
+    apps.push(if has_gpu && vram_gb >= 6.0 {
+        guidance(
+            "blender",
+            "Blender (3D modelling & rendering)",
+            "Cycles renders, viewport, sculpting",
+            "good",
+            "Best on Windows",
+            "Windows host for GPU rendering; AnyOS Linux for learning",
+            format!(
+                "{gpu_label} ({vram_gb:.0} GB VRAM) handles Cycles GPU rendering and the Eevee/Workbench viewports on Windows. Inside AnyOS Linux there is no GPU passthrough: renders use the CPU and the viewport is software-rendered on the VNC display."
+            ),
+            &[
+                "Install Blender on Windows for GPU-accelerated rendering.",
+                "In AnyOS Linux pick High performance mode (more vCPU and RAM) for CPU renders; Hardware 3D is an opt-in preview in Tune for viewport OpenGL.",
+                "Keep .blend files in a shared folder to use them on both sides.",
+            ],
+        )
+    } else if has_gpu {
+        guidance(
+            "blender",
+            "Blender (3D modelling & rendering)",
+            "Cycles renders, viewport, sculpting",
+            "limited",
+            "Small scenes only on GPU",
+            "Windows host; AnyOS Linux teaches the basics",
+            format!(
+                "{gpu_label} has about {vram_gb:.1} GB of VRAM, which is tight for Cycles GPU rendering of real scenes. CPU rendering inside AnyOS Linux works for small models."
+            ),
+            &[
+                "Keep scenes small for GPU renders, or render on the CPU inside Linux.",
+                "Use High performance mode in Tune for more CPU cores and RAM.",
+            ],
+        )
+    } else {
+        guidance(
+            "blender",
+            "Blender (3D modelling & rendering)",
+            "Cycles renders, viewport, sculpting",
+            "limited",
+            "CPU rendering only",
+            "AnyOS Linux (CPU)",
+            "Without a supported GPU Blender renders on the CPU. AnyOS Linux runs Blender from the 3D, CAD & PCB pack; expect slower renders — use High performance mode.".into(),
+            &[
+                "Install the 3D, CAD & PCB design pack.",
+                "Enable High performance mode for more vCPU and memory.",
+            ],
+        )
+    });
+
+    // CAD & PCB
+    apps.push(guidance(
+        "cad",
+        "FreeCAD, KiCad & OpenSCAD (CAD / PCB)",
+        "2D schematics, 3D previews, PCB routing",
+        if host_cpus >= 4 { "good" } else { "limited" },
+        if host_cpus >= 4 {
+            "Good in AnyOS Linux"
+        } else {
+            "Workable — few CPU threads"
+        },
+        "AnyOS Linux — 3D, CAD & PCB pack",
+        format!(
+            "These tools lean on the CPU more than the GPU and run well inside AnyOS Linux. 3D previews are software-rendered on the normal display; High performance mode adds CPU cores and turns on guest compositing, and Hardware 3D (preview) can help large 3D previews. This PC has {host_cpus} threads."
+        ),
+        &[
+            "Install the 3D, CAD & PCB design pack (Lite if disk space is tight).",
+            "Pick High performance mode in Tune for big assemblies.",
+            "Keep projects in ~/projects inside Linux, not in the shared folder.",
+        ],
+    ));
+
+    // Games
+    apps.push(if has_gpu {
+        guidance(
+            "gaming",
+            "3D games & Steam",
+            "GPU-accelerated games",
+            "not-recommended",
+            "Play on Windows",
+            "Windows host",
+            format!(
+                "{gpu_label} is not available inside AnyOS Linux (no GPU passthrough), and software rendering is far too slow for modern 3D games. Play them natively on Windows; light 2D/indie games and retro emulators run fine in Linux."
+            ),
+            &[
+                "Play 3D titles on Windows where the GPU works.",
+                "In AnyOS Linux stick to 2D games, retro emulators and lightweight titles.",
+            ],
+        )
+    } else {
+        guidance(
+            "gaming",
+            "3D games & Steam",
+            "GPU-accelerated games",
+            "not-recommended",
+            "Light 2D games only",
+            "Windows host for 3D games",
+            "There is no GPU acceleration inside AnyOS Linux. Light 2D games, puzzles and emulators are fine; 3D games should run on Windows.".into(),
+            &["Use AnyOS Linux for 2D games and retro emulators."],
+        )
+    });
+
+    // Video
+    apps.push(guidance(
+        "video",
+        "Video editing & encoding (Kdenlive, HandBrake)",
+        "Cutting, transcoding, screen recording",
+        if host_cpus >= 4 { "good" } else { "limited" },
+        if host_cpus >= 4 {
+            "Good in AnyOS Linux (CPU)"
+        } else {
+            "Slow — few CPU threads"
+        },
+        "AnyOS Linux — Video & streaming pack",
+        format!(
+            "Editing and encoding run on the CPU inside Linux, and {host_cpus} threads handle 1080p projects well. GPU encoders (NVENC) are only available to Windows apps{}.",
+            if has_gpu {
+                format!(" on {gpu_label}")
+            } else {
+                String::new()
+            }
+        ),
+        &[
+            "Install the Video & streaming pack (Lite gives you HandBrake).",
+            "Use High performance mode for faster exports.",
+            "For NVENC exports, run HandBrake on Windows.",
+        ],
+    ));
+
+    // Everyday work
+    apps.push(guidance(
+        "everyday",
+        "Browsing, office, coding & study",
+        "Firefox, LibreOffice, VS Code, terminals",
+        "great",
+        "Great in AnyOS Linux",
+        "AnyOS Linux",
+        "These are light on graphics and feel smooth with the software display. Balanced or High performance mode gives browsers, IDEs and compilers plenty of room.".into(),
+        &["Open Workbench and start using it right away — nothing else to install."],
+    ));
+
+    apps
+}
+
+/// "What can this PC run?" — per-app verdicts and steps for the GPU page.
+#[tauri::command]
+pub fn gpu_app_guidance() -> GpuGuidance {
+    let status = current_status();
+    let cap = qemu::host_capacity();
+    GpuGuidance {
+        gpu_detected: status.detected,
+        gpu_name: status.name.clone(),
+        vram_mb: status.memory_mb,
+        cuda_version: status.cuda_version.clone(),
+        host_cpus: cap.cpus,
+        host_memory_mb: cap.memory_mb,
+        apps: guidance_for(
+            status.name.as_deref(),
+            status.memory_mb,
+            status.cuda_version.as_deref(),
+            cap.cpus,
+        ),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -768,5 +1055,45 @@ mod tests {
         assert!(parse_test_ok("noise\n{\"ok\": true, \"device\": \"RTX\"}\n") == Some(true));
         assert_eq!(parse_test_ok("{\"ok\": false}"), Some(false));
         assert_eq!(parse_test_ok("plain output"), None);
+    }
+
+    #[test]
+    fn app_guidance_follows_the_hardware_actually_detected() {
+        let with_gpu = guidance_for(
+            Some("NVIDIA GeForce RTX 4060 Laptop GPU"),
+            Some(8 * 1024),
+            Some("13.5"),
+            32,
+        );
+        let get = |id: &str| with_gpu.iter().find(|a| a.id == id).unwrap().clone();
+        assert_eq!(get("cuda-ml").verdict, "great");
+        assert!(get("cuda-ml").detail.contains("RTX 4060"));
+        assert!(get("cuda-ml").detail.contains("13.5"));
+        assert_eq!(get("blender").verdict, "good");
+        assert_eq!(get("cad").verdict, "good");
+        assert_eq!(get("gaming").verdict, "not-recommended");
+        assert!(get("gaming").where_to_run.contains("Windows"));
+        assert_eq!(get("everyday").verdict, "great");
+        assert_eq!(with_gpu.len(), 6);
+
+        // Small VRAM card: Blender becomes limited; missing CUDA is flagged.
+        let small = guidance_for(Some("GTX 1650"), Some(4 * 1024), None, 4);
+        let small_blender = small.iter().find(|a| a.id == "blender").unwrap();
+        assert_eq!(small_blender.verdict, "limited");
+        let small_ml = small.iter().find(|a| a.id == "cuda-ml").unwrap();
+        assert_eq!(small_ml.verdict, "good");
+        assert_eq!(small_ml.verdict_label, "GPU found, CUDA missing");
+
+        // No GPU at all: CPU-only guidance, still useful.
+        let none = guidance_for(None, None, None, 2);
+        let ml = none.iter().find(|a| a.id == "cuda-ml").unwrap();
+        assert_eq!(ml.verdict, "limited");
+        assert!(ml.where_to_run.contains("CPU"));
+        let cad = none.iter().find(|a| a.id == "cad").unwrap();
+        assert_eq!(cad.verdict, "limited");
+        let blender = none.iter().find(|a| a.id == "blender").unwrap();
+        assert!(blender.detail.contains("CPU"));
+        let gaming = none.iter().find(|a| a.id == "gaming").unwrap();
+        assert_eq!(gaming.verdict_label, "Light 2D games only");
     }
 }

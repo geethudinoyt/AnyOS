@@ -1,15 +1,32 @@
 # AnyOS roadmap: the 150 upgrades
 
-Status as of AnyOS **v0.6.0**. Every item from the 150-upgrade list is tracked here; items without a status in the table below are **Planned** (not implemented yet). A tickable working copy of all 150 items is in [BUILD_LIST.md](../BUILD_LIST.md).
+Status as of AnyOS **v0.7.0**. Every item from the 150-upgrade list is tracked here; items without a status in the table below are **Planned** (not implemented yet). A tickable working copy of all 150 items is in [BUILD_LIST.md](../BUILD_LIST.md).
 
 ## Legend
 
-- **Shipped v0.6.0** - implemented and verified in this release (machine insights, self-test & repair, health badges and Safe mode).
+- **Shipped v0.7.0** - implemented and verified in this release (graphics, power & responsiveness: Performance modes, Hardware 3D fixes, GPU guidance, idle/battery pausing, quiet mode, load guard, preload, audio, window memory, retention).
+- **Shipped v0.6.0** - machine insights, self-test & repair, health badges and Safe mode.
 - **Shipped v0.5.1** - care, privacy and daily-use polish.
 - **Shipped v0.5.0** - onboarding, apps lifecycle, Pack variants, auto-fit, terminal tabs/splits, palette, Coach and updates.
 - **Shipped earlier** - already delivered in v0.3.x or v0.4.x.
 - **Partial** - a useful part is shipped; the remaining part is still planned.
 - **Planned** - not implemented yet; kept on the backlog.
+
+## v0.7.0 batch (11 shipped)
+
+| # | Upgrade | Status | What shipped |
+| --- | --- | --- | --- |
+| 48 | Audio output from guest to Windows with a volume/mute control. | **Shipped v0.7.0** | The desktop toolbar has a **Machine sound** popover (volume 0-100 % in 5 % steps + mute) that drives PulseAudio inside Linux over the existing SSH channel (`guest_audio_status` / `set_guest_audio`); guests without PulseAudio get a plain note. Verified live: 75 %/unmuted read, set 40 %, muted/unmuted, UI slider to 60 % reflected in the backend, restored to 75 %. |
+| 51 | Seamless/fullscreen toggle with remembered window size and position. | **Shipped v0.7.0** | The AnyOS window remembers its size and position in logical pixels (`anyos.window.bounds`, debounced on resize/move) and restores them at launch, clamped to the current monitor so a window from a second screen never reopens off-screen; the fullscreen toggle (Ctrl+Alt+Shift+F) is unchanged. Verified: moved to 1500x900 at (160,110), stored `{w:985,h:591,x:107,y:73}`, relaunched to (161,110,1500,900); off-screen (5000,4000) clamped on-screen with 200x120 px reachable; window permissions added to the Tauri capability. |
+| 76 | ? Native GPU/3D presenter (GL/Vulkan) with per-VM GPU mode and software fallback. | **Shipped v0.7.0** | Root causes of the old "black/frozen" Hardware 3D preview fixed: (1) AnyOS now always picks the real `QEMU (<machine>-0)` window ? before, once the first-open dialog had hidden it, the visible `-1` text console was embedded instead; (2) SDL DPI scaling is disabled so the GL window is in physical pixels and maps 1:1 to the display area; (3) `gl_fit` re-asserts the window geometry every 600 ms so the desktop fills the area after SDL self-resizes (modesets); (4) extra SDL helper windows are hidden. Verified on the RTX 4060 laptop: desktop fills the full 2560x1535 area at 1704x1016, survives a modeset to 1280x800, two focus-away/back cycles and still repaints (a magenta Tk window launched in the guest appeared); automatic VNC fallback stays. Hardware 3D remains opt-in (chosen in Tune or via High performance mode); software VNC stays the default for clipboard sharing. |
+| 77 | GPU compatibility check with per-app guidance (Blender, CAD, games). | **Shipped v0.7.0** | The GPU & CUDA page has a **What can this PC run?** card built from the detected GPU, VRAM, driver CUDA version and host CPU count: AI/ML (CUDA), Blender, FreeCAD/KiCad/OpenSCAD, 3D games/Steam, video editing and everyday work each get a verdict (great / good / limited / not recommended), where to run it, a plain explanation and numbered steps. Verified with the real RTX 4060 Laptop GPU (8 GB, CUDA 13.5, 32 threads): cuda-ml great, Blender good, CAD good, gaming not recommended (play on Windows), video good, everyday great. |
+| 78 | Performance modes: Low / Balanced / High graphics quality. | **Shipped v0.7.0** | Tune has a Performance mode picker that fills in a CPU/RAM preset for this PC (Low: up to 2 vCPU and 4 GB, Balanced: host recommendation, High: up to 8 vCPU and 12 GB) and applies graphics policy at start: Low caps auto-fit at a 1280x800 pixel budget and keeps guest compositing off; Balanced keeps VNC and compositing off; High enables Xfce compositing in the guest and, when Display & 3D is Auto, starts Hardware 3D with VNC fallback. Verified live: Low 3 GB/2 vCPU, VNC, compositing false, 1900x1080 fitted to 1336x760; High 12 GB/8 vCPU, Hardware 3D active, compositing true, fitted to 1896x1080; Balanced 8 GB/8 vCPU, VNC, compositing false, fitted to 1896x1080. |
+| 82 | Automatic idle suspend/resume, with "keep running while I'm away" toggle. | **Shipped v0.7.0** | A background power watcher (every 2.5 s) pauses running machines with `suspend_reason="idle"` when the AnyOS window has been minimised or in the background for the configured timeout (default 10 min, 1-120), and resumes exactly those machines when AnyOS is back in front; a manual pause is never auto-resumed. Settings ? Power & performance has the switch, timeout and **Keep running while I'm away**. Verified: minimised ? paused with reason idle; brought AnyOS back ? resumed within seconds, agent health ok; keep-running enabled ? stayed running 80 s away; manual pause stayed paused while present. |
+| 83 | Power-aware behavior: pause VMs on battery/low power and resume on AC. | **Shipped v0.7.0** | Settings ? Power & performance shows the live power source (Win32 `GetSystemPowerStatus`: AC/battery, percent, charging, Battery Saver) and a **Pause on battery power** switch; on battery the watcher pauses running machines with `suspend_reason="battery"` (toast notice) and resumes them when the charger returns. Desktops without a battery are unaffected. Verified with the debug-only fake power source (`fake-power.txt`): battery ? paused in 2.0 s with the battery toast; AC ? resumed in 2.0 s with the charger toast and healthy agent; toggle off ? not paused. Real Windows status read as "Plugged in" on this laptop. |
+| 85 | Optional background preload of the default Workbench at app launch. | **Shipped v0.7.0** | Settings ? Power & performance ? **Preload Workbench when AnyOS starts** (off by default): at launch the default Workbench machine starts in the background without opening the desktop. Verified: with the switch on, the machine was running without any click and **Open** attached to the already-running desktop in 0.6 s; switch reset to off afterwards. |
+| 89 | Snapshot thinning/retention policy. | **Shipped v0.7.0** | Settings ? Power & performance ? **Restore points to keep** (Keep all / newest 1, 2, 3, 5, 10): saving a new restore point removes older automatically created points beyond the limit (the legacy "anyos-restore" point is never pruned) and records `restore.prune` in the local audit log; the Backups dialog shows the policy. Verified: keep newest 2, created four named points ? only the newest two remained in the UI, in `qemu-img snapshot -l` and on disk; two prune audit entries. |
+| 93 | Host CPU load awareness to avoid saturating Windows. | **Shipped v0.7.0** | The power watcher samples whole-PC CPU (`GetSystemTimes`); when other apps hold it at 85 %+ for five samples (~12 s) it lowers running engines to below-normal priority and says so, and restores above-normal after five calm samples below 65 %; the **Host-load guard** switch lives in Settings. Verified with a deliberate 27-worker host CPU hog: lowered to below-normal at 14.4 s with the toast "Windows is busy (86% CPU) ? Linux machines were lowered in priority?", restored to above-normal 12 s after the hog ended with the restore toast; the machine stayed running and healthy. |
+| 95 | Battery/thermal-aware "quiet mode" for VM workloads. | **Shipped v0.7.0** | **Quiet mode** (Settings ? Power & performance) runs Linux engines at below-normal priority to keep the laptop cooler and quieter; it also engages automatically while Windows Battery Saver is on, and new engines start below-normal when it is active. Verified: quiet mode on ? QEMU priority below-normal in 0.8 s, off ? above-normal in 2.4 s; Battery Saver (fake power "saver") lowered it in 2.4 s without pausing the machine and restored it when off. |
 
 ## v0.6.0 batch (10 shipped)
 
@@ -153,10 +170,10 @@ Status as of AnyOS **v0.6.0**. Every item from the 150-upgrade list is tracked h
 | 45 | Live disk growth for Linux guests, expanding partitions and filesystems through the agent. | Shipped earlier |
 | 46 | Drag-and-drop files onto a VM card to copy them into the machine. | Planned |
 | 47 | USB passthrough with a clear device picker. | Planned |
-| 48 | Audio output from guest to Windows with a volume/mute control. | Partial |
+| 48 | Audio output from guest to Windows with a volume/mute control. | Shipped v0.7.0 | Desktop toolbar Machine sound popover: volume 0-100 % + mute over SSH/PulseAudio (`guest_audio_status`/`set_guest_audio`). Verified live in the UI and backend. |
 | 49 | Multi-monitor / second-display windows for VMs. | Planned |
 | 50 | ⭐ Auto-fit guest desktop resolution to the AnyOS window via XRandR/virtio-gpu. (highlighted) | Shipped v0.5.0 |
-| 51 | Seamless/fullscreen toggle with remembered window size and position. | Partial |
+| 51 | Seamless/fullscreen toggle with remembered window size and position. | Shipped v0.7.0 | Window size and position remembered in localStorage (`anyos.window.bounds`) and restored at launch, clamped to the current monitor; Tauri window permissions added. Verified across restarts and off-screen bounds. |
 | 52 | Network mode picker: NAT, host-only, bridged, with plain-language warnings. | Planned |
 | 53 | Per-VM network kill switch for offline practice machines. | Planned |
 | 54 | Scheduled snapshots and “save a restore point before this?” prompts. | Planned |
@@ -191,26 +208,26 @@ Status as of AnyOS **v0.6.0**. Every item from the 150-upgrade list is tracked h
 
 | # | Upgrade | Status |
 | --- | --- | --- |
-| 76 | ⭐ Native GPU/3D presenter (GL/Vulkan) with per-VM GPU mode and software fallback. (highlighted) | Partial |
-| 77 | GPU compatibility check with per-app guidance (Blender, CAD, games). | Planned |
-| 78 | Performance modes: Low / Balanced / High graphics quality. | Planned |
+| 76 | ⭐ Native GPU/3D presenter (GL/Vulkan) with per-VM GPU mode and software fallback. (highlighted) | Shipped v0.7.0 | Hardware 3D made reliable: always embeds the real `-0` GL window (not the `-1` text console after the first-open dialog), SDL DPI scaling off, `gl_fit` re-asserts geometry after SDL self-resizes, helper windows hidden. Verified full-area desktop, modeset, focus cycles and live repaint on the RTX 4060 laptop; opt-in (High mode or Hardware 3D), VNC default and fallback. |
+| 77 | GPU compatibility check with per-app guidance (Blender, CAD, games). | Shipped v0.7.0 | GPU & CUDA page: 'What can this PC run?' per-app verdicts and steps for AI/ML, Blender, CAD, games, video and everyday work, computed from the detected GPU, VRAM, CUDA and host CPU. Verified with the real RTX 4060 Laptop GPU. |
+| 78 | Performance modes: Low / Balanced / High graphics quality. | Shipped v0.7.0 | Tune Performance mode Low/Balanced/High with CPU/RAM presets: Low caps auto-fit at 1280x800 and compositing off; High enables guest compositing and Hardware 3D when display mode is Auto (VNC fallback); Balanced is the host recommendation on VNC. Verified all three modes live. |
 | 79 | Live CPU, RAM, disk and network graphs for VM and host. | Shipped v0.6.0 | Machine insights → Performance: live Linux CPU/memory/disk/network/swap sparklines from agent `/metrics` plus Windows CPU/RAM and QEMU process CPU/RSS from Windows APIs. Verified live. |
 | 80 | Guest process/task monitor in the AnyOS UI. | Shipped v0.6.0 | Machine insights → Processes: 40 busiest Linux processes with CPU/RAM/args and confirm-first SIGTERM Stop; core system/desktop processes are refused. Verified live. |
 | 81 | Resource sliders while running (hot-add vCPU/RAM where supported). | Planned |
-| 82 | Automatic idle suspend/resume, with “keep running while I’m away” toggle. | Planned |
-| 83 | Power-aware behavior: pause VMs on battery/low power and resume on AC. | Planned |
+| 82 | Automatic idle suspend/resume, with “keep running while I’m away” toggle. | Shipped v0.7.0 | Power watcher auto-suspends machines when AnyOS is minimised/background for the idle timeout (`suspend_reason=idle`) and resumes them when AnyOS returns; manual pauses stay paused; Keep running while I'm away toggle. Verified live (minimise ? paused, return ? resumed). |
+| 83 | Power-aware behavior: pause VMs on battery/low power and resume on AC. | Shipped v0.7.0 | Pause on battery power with live power source status (Win32 GetSystemPowerStatus), auto-resume on AC, toast notices; desktops without a battery unaffected. Verified live with the debug fake power source (pause in 2 s, resume in 2 s). |
 | 84 | Fast-start snapshot for Workbench so first open feels instantaneous. | Planned |
-| 85 | Optional background preload of the default Workbench at app launch. | Planned |
+| 85 | Optional background preload of the default Workbench at app launch. | Shipped v0.7.0 | Optional Preload Workbench at launch (off by default): starts the default Workbench in the background so Open attaches in under a second. Verified live. |
 | 86 | Disk compact tool: fstrim guest, shrink overlay, show reclaimed space. | Shipped v0.5.1 |
 | 87 | Storage dashboard showing actual vs virtual disk usage per VM, plus images/caches. | Shipped v0.6.0 | Machine insights → Storage & disk: host drive usage, per-VM actual vs virtual disk, backing image, share size, images with current/in-use badges, engine/downloads/backups sizes. Verified live. |
 | 88 | One-click cleanup assistant for old downloads, unused images and orphaned overlays. | Shipped v0.5.1 |
-| 89 | Snapshot thinning/retention policy. | Planned |
+| 89 | Snapshot thinning/retention policy. | Shipped v0.7.0 | Restore points to keep policy (Keep all / newest N): older auto restore points are pruned when a new one is saved (audit `restore.prune`); Backups dialog shows the policy. Verified: four points created, newest two kept on disk. |
 | 90 | Virtual disk health check and repair wizard. | Shipped v0.6.0 | Machine insights → Storage & disk: stopped-disk `qemu-img check` with leaked-cluster/corruption report and confirm-first `-r all` repair (audit-logged). Verified on a healthy disk; repair command not exercised on a deliberately corrupted disk. |
 | 91 | Network speed tuning and proxy configuration for QEMU user networking. | Planned |
 | 92 | Memory ballooning driver integration for better host memory sharing. | Planned |
-| 93 | Host CPU load awareness to avoid saturating Windows. | Planned |
+| 93 | Host CPU load awareness to avoid saturating Windows. | Shipped v0.7.0 | Host-load guard: whole-PC CPU ? 85 % for five samples lowers engines to below-normal priority with a notice, restores below 65 % for five samples. Verified with a 27-worker host CPU hog (lowered at 14.4 s, restored 12 s after). |
 | 94 | Benchmark button with score and tuning recommendations. | Shipped v0.6.0 | Machine insights → Benchmark: in-guest single-core, all-core, disk write and disk read scored out of 100 with rating and tuning advice. Verified live (67–83/100 Good). |
-| 95 | Battery/thermal-aware “quiet mode” for VM workloads. | Planned |
+| 95 | Battery/thermal-aware “quiet mode” for VM workloads. | Shipped v0.7.0 | Quiet mode runs engines at below-normal priority and engages automatically while Windows Battery Saver is on; engines start quiet when active. Verified live: quiet on/off and Battery Saver transitions changed QEMU priority within 0.4-2.4 s. |
 
 ### Reliability, updates & self-care (96–110)
 
@@ -289,12 +306,13 @@ Status as of AnyOS **v0.6.0**. Every item from the 150-upgrade list is tracked h
 
 ## Summary counts
 
+- Shipped v0.7.0: 11
 - Shipped v0.6.0: 10
 - Shipped v0.5.1: 15
 - Shipped v0.5.0: 11
 - Shipped earlier: 5
-- Partial: 16
-- Planned: 93
+- Partial: 13
+- Planned: 85
 - Total: 150
 
 ## Backlog principles

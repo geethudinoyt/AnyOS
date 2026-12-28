@@ -63,7 +63,7 @@ jobs:
           echo "Resolver after:"; cat /etc/resolv.conf
       - name: Build AnyOS Workbench
         env:
-          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.6.0' }}
+          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.7.0' }}
         run: |
           V="${VERSION#v}"
           VERSION="$V" bash scripts/build-workbench.sh
@@ -105,7 +105,7 @@ jobs:
       - name: Package content and bake the setup manifest
         shell: pwsh
         run: |
-          $version = "${{ github.ref_type == 'tag' && github.ref_name || '0.6.0' }}".TrimStart("v")
+          $version = "${{ github.ref_type == 'tag' && github.ref_name || '0.7.0' }}".TrimStart("v")
           $image = Get-ChildItem dist/content-src/anyos-workbench-*.qcow2 | Select-Object -First 1
           # Keep packaged content outside dist/: Vite empties dist/ during the
           # frontend build, which would silently delete the 2 GB Workbench and
@@ -124,8 +124,8 @@ jobs:
       - name: Write updater manifest
         shell: pwsh
         run: |
-          $version = "${{ github.ref_type == 'tag' && github.ref_name || '0.6.0' }}".TrimStart("v")
-          $notes = "AnyOS ${version}: Machine insights for every machine (live CPU, memory, disk and network graphs for Windows and Linux, guest process monitor with safe Stop, 'Why is this slow?' diagnostics and a built-in benchmark with tuning advice); storage dashboard with actual vs virtual disk use; virtual-disk health check and repair; end-to-end self-test; per-check Fix and Re-run in Self-check; per-component repair for engine, Workbench, guest agent and shared folders; health badges on machine cards; and Safe mode startup without shared-folder sync, port forwards, audio or starter extras."
+          $version = "${{ github.ref_type == 'tag' && github.ref_name || '0.7.0' }}".TrimStart("v")
+          $notes = "AnyOS ${version}: Performance modes (Low/Balanced/High) in Tune; Hardware 3D presenter fixes (correct window, DPI, geometry kept through modesets and focus changes, High mode uses it with VNC fallback); 'What can this PC run?' per-app GPU guidance on the GPU & CUDA page; automatic idle suspend/resume with Keep running while I'm away; pause on battery and resume on AC; Quiet mode and Windows Battery Saver priority; host CPU load guard; optional Workbench preload at launch; restore-point retention policy; Linux volume/mute popover in the desktop toolbar; and remembered window size and position."
           ./scripts/make-latest.ps1 -Version $version -BundleDir src-tauri/target/release/bundle -OutFile dist/release/latest.json -Notes $notes
           # Copy the installers and signatures next to latest.json for one upload pattern.
           Get-ChildItem src-tauri/target/release/bundle -Recurse -File |
@@ -134,7 +134,7 @@ jobs:
       - name: Verify all release assets exist
         shell: pwsh
         run: |
-          $version = "${{ github.ref_type == 'tag' && github.ref_name || '0.6.0' }}".TrimStart("v")
+          $version = "${{ github.ref_type == 'tag' && github.ref_name || '0.7.0' }}".TrimStart("v")
           $required = @(
             "dist/release/latest.json",
             "release-content/bootstrap.json",
@@ -151,7 +151,7 @@ jobs:
         if: github.ref_type == 'tag' || inputs.publish_draft
         uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}-draft', '0.6.0') }}
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}-draft', '0.7.0') }}
           draft: true
           prerelease: false
           generate_release_notes: true

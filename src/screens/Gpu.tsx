@@ -9,6 +9,7 @@ import {
   ExternalLink,
   FileText,
   FolderOpen,
+  Gauge,
   HardDrive,
   Info,
   Loader2,
@@ -18,7 +19,7 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useStore } from "../lib/store";
-import type { GpuEvent, GpuRunResult, GpuScript, GpuStatus } from "../types";
+import type { GpuEvent, GpuGuidance, GpuRunResult, GpuScript, GpuStatus } from "../types";
 
 function formatBytes(bytes: number): string {
   if (!bytes) return "0 MB";
@@ -53,17 +54,20 @@ export function Gpu() {
   const [scriptsLoading, setScriptsLoading] = useState(false);
   const [running, setRunning] = useState<string | null>(null);
   const [result, setResult] = useState<{ label: string; ok: boolean; output: string } | null>(null);
+  const [guidance, setGuidance] = useState<GpuGuidance | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
     setScriptsLoading(true);
     try {
-      const [st, list] = await Promise.all([
+      const [st, list, guide] = await Promise.all([
         api.gpuStatus().catch(() => null),
         api.gpuListScripts().catch(() => [] as GpuScript[]),
+        api.gpuAppGuidance().catch(() => null),
       ]);
       if (st) setStatus(st);
       setScripts(list);
+      if (guide) setGuidance(guide);
     } finally {
       setLoading(false);
       setScriptsLoading(false);
@@ -288,6 +292,44 @@ export function Gpu() {
           use WSL2 (see below).
         </div>
       </div>
+
+      {guidance && guidance.apps.length > 0 && (
+        <>
+          <div className="section-label">
+            <Gauge size={13} /> What can this PC run?
+          </div>
+          <div className="card settings-card" style={{ padding: "14px 16px", marginBottom: 14 }}>
+            <div className="guidance-intro">
+              Built from what was actually detected on this PC
+              {guidance.gpu_detected && guidance.gpu_name ? ` — ${guidance.gpu_name}` : " — no NVIDIA GPU found"}.
+              Inside AnyOS Linux there is no GPU passthrough, so GPU-heavy work belongs to Windows or WSL2.
+            </div>
+            <div className="guidance-list">
+              {guidance.apps.map((app) => (
+                <div className={`guidance-item ${app.verdict}`} key={app.id}>
+                  <div className="guidance-head">
+                    <div className="guidance-namebox">
+                      <b>{app.name}</b>
+                      <span>
+                        {app.blurb} · Best place: {app.where_to_run}
+                      </span>
+                    </div>
+                    <span className={`guidance-chip ${app.verdict}`}>{app.verdict_label}</span>
+                  </div>
+                  <div className="guidance-detail">{app.detail}</div>
+                  {app.steps.length > 0 && (
+                    <ol className="guidance-steps">
+                      {app.steps.map((step, i) => (
+                        <li key={i}>{step}</li>
+                      ))}
+                    </ol>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
 
       {detected && (
         <>

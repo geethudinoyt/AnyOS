@@ -55,6 +55,8 @@ export interface Vm {
   gpu_fallback?: boolean;
   gpu_note?: string | null;
   safe_mode?: boolean;
+  perf_mode?: string;
+  suspend_reason?: string | null;
 }
 
 export interface FitResult {
@@ -310,6 +312,51 @@ export interface Settings {
   update_download_install: boolean;
   defaults_version: number;
   auto_extend_storage: boolean;
+  auto_suspend_idle: boolean;
+  idle_suspend_minutes: number;
+  keep_running_while_away: boolean;
+  pause_on_battery: boolean;
+  host_load_guard: boolean;
+  quiet_mode: boolean;
+  preload_workbench: boolean;
+  restore_points_keep: number;
+}
+
+export interface PowerStatus {
+  on_ac: boolean;
+  has_battery: boolean;
+  percent: number | null;
+  charging: boolean;
+  saver: boolean;
+  source: "ac" | "battery" | "unknown" | string;
+}
+
+export interface AppGuidance {
+  id: string;
+  name: string;
+  blurb: string;
+  verdict: "great" | "good" | "limited" | "not-recommended" | string;
+  verdict_label: string;
+  where_to_run: string;
+  detail: string;
+  steps: string[];
+}
+
+export interface GpuGuidance {
+  gpu_detected: boolean;
+  gpu_name: string | null;
+  vram_mb: number | null;
+  cuda_version: string | null;
+  host_cpus: number;
+  host_memory_mb: number;
+  apps: AppGuidance[];
+}
+
+export interface GuestAudio {
+  available: boolean;
+  volume: number;
+  muted: boolean;
+  message: string | null;
 }
 
 export interface StorageReport {

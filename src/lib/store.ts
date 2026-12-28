@@ -153,6 +153,24 @@ export const useStore = create<Store>((set, get) => ({
       },
     );
 
+    // Power watcher notices: idle/battery pauses and resumes, host-load guard
+    // lowering or restoring machine priority.
+    await listen<{ kind: string; message: string; vm?: string | null }>(
+      "anyos://power-event",
+      (e) => {
+        const { kind, message } = e.payload;
+        const good = kind.endsWith("resumed") || kind === "host-load-ok";
+        get().toast(message, good ? "success" : "info");
+        void get().refreshVms();
+      },
+    );
+    await listen<{ cpu_percent: number; state: string; message: string }>(
+      "anyos://host-load",
+      () => {
+        /* the readable notice arrives through anyos://power-event */
+      },
+    );
+
     // Storage alerts are persistent until approved or snoozed, so they are
     // queued here and shown on top of whatever screen (or desktop) is open.
     await listen<StorageReport>("anyos://storage-alert", (e) => {

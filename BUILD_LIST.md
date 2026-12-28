@@ -1,10 +1,10 @@
 # AnyOS build list: all 150 upgrades
 
-Status as of **AnyOS v0.6.0**. This is the working checklist of every upgrade in the original 150-item list, grouped by theme and in the original order.
+Status as of **AnyOS v0.7.0**. This is the working checklist of every upgrade in the original 150-item list, grouped by theme and in the original order.
 
-- **Done and verified:** 41 of 150 -- checked boxes (`Shipped v0.6.0`, `Shipped v0.5.1`, `Shipped v0.5.0`, `Shipped earlier`)
-- **Started / partial:** 16 -- unchecked, labelled `Partial`
-- **Not started yet:** 93 -- unchecked, labelled `Planned`
+- **Done and verified:** 52 of 150 -- checked boxes (`Shipped v0.7.0`, `Shipped v0.6.0`, `Shipped v0.5.1`, `Shipped v0.5.0`, `Shipped earlier`)
+- **Started / partial:** 13 -- unchecked, labelled `Partial`
+- **Not started yet:** 85 -- unchecked, labelled `Planned`
 - **Details, notes and what shipped for each item:** [docs/ROADMAP.md](docs/ROADMAP.md)
 
 How to use this list:
@@ -57,7 +57,7 @@ How to use this list:
 - [ ] **34.** App catalog refresh check so package names stay current with distro repos. *(Planned)*
 - [ ] **35.** Post-install “Where is it?” toast with a button to open the new app. *(Planned)*
 
-### Distros, VMs & devices (36–55) -- 3/20 done
+### Distros, VMs & devices (36–55) -- 5/20 done
 
 - [ ] **36.** More verified desktop distros: Fedora Workstation, Pop!_OS, Linux Mint, elementary, openSUSE Tumbleweed, CachyOS, Bazzite, Kali. *(Planned)*
 - [ ] **37.** Distro filters and sorting by size, difficulty, desktop, family and purpose. *(Planned)*
@@ -71,10 +71,10 @@ How to use this list:
 - [x] **45.** Live disk growth for Linux guests, expanding partitions and filesystems through the agent. *(Shipped earlier)*
 - [ ] **46.** Drag-and-drop files onto a VM card to copy them into the machine. *(Planned)*
 - [ ] **47.** USB passthrough with a clear device picker. *(Planned)*
-- [ ] **48.** Audio output from guest to Windows with a volume/mute control. *(Partial)*
+- [x] **48.** Audio output from guest to Windows with a volume/mute control. *(Shipped v0.7.0)*
 - [ ] **49.** Multi-monitor / second-display windows for VMs. *(Planned)*
 - [x] **50.** ⭐ Auto-fit guest desktop resolution to the AnyOS window via XRandR/virtio-gpu. *(Shipped v0.5.0)*
-- [ ] **51.** Seamless/fullscreen toggle with remembered window size and position. *(Partial)*
+- [x] **51.** Seamless/fullscreen toggle with remembered window size and position. *(Shipped v0.7.0)*
 - [ ] **52.** Network mode picker: NAT, host-only, bridged, with plain-language warnings. *(Planned)*
 - [ ] **53.** Per-VM network kill switch for offline practice machines. *(Planned)*
 - [ ] **54.** Scheduled snapshots and “save a restore point before this?” prompts. *(Planned)*
@@ -103,28 +103,28 @@ How to use this list:
 - [ ] **74.** Shared-folder health check and permission repair tool. *(Planned)*
 - [ ] **75.** “Move files to another VM” transfer flow. *(Planned)*
 
-### Performance, graphics & storage (76–95) -- 7/20 done
+### Performance, graphics & storage (76–95) -- 16/20 done
 
-- [ ] **76.** ⭐ Native GPU/3D presenter (GL/Vulkan) with per-VM GPU mode and software fallback. *(Partial)*
-- [ ] **77.** GPU compatibility check with per-app guidance (Blender, CAD, games). *(Planned)*
-- [ ] **78.** Performance modes: Low / Balanced / High graphics quality. *(Planned)*
+- [x] **76.** ⭐ Native GPU/3D presenter (GL/Vulkan) with per-VM GPU mode and software fallback. *(Shipped v0.7.0)*
+- [x] **77.** GPU compatibility check with per-app guidance (Blender, CAD, games). *(Shipped v0.7.0)*
+- [x] **78.** Performance modes: Low / Balanced / High graphics quality. *(Shipped v0.7.0)*
 - [x] **79.** Live CPU, RAM, disk and network graphs for VM and host. *(Shipped v0.6.0)*
 - [x] **80.** Guest process/task monitor in the AnyOS UI. *(Shipped v0.6.0)*
 - [ ] **81.** Resource sliders while running (hot-add vCPU/RAM where supported). *(Planned)*
-- [ ] **82.** Automatic idle suspend/resume, with “keep running while I’m away” toggle. *(Planned)*
-- [ ] **83.** Power-aware behavior: pause VMs on battery/low power and resume on AC. *(Planned)*
+- [x] **82.** Automatic idle suspend/resume, with “keep running while I’m away” toggle. *(Shipped v0.7.0)*
+- [x] **83.** Power-aware behavior: pause VMs on battery/low power and resume on AC. *(Shipped v0.7.0)*
 - [ ] **84.** Fast-start snapshot for Workbench so first open feels instantaneous. *(Planned)*
-- [ ] **85.** Optional background preload of the default Workbench at app launch. *(Planned)*
+- [x] **85.** Optional background preload of the default Workbench at app launch. *(Shipped v0.7.0)*
 - [x] **86.** Disk compact tool: fstrim guest, shrink overlay, show reclaimed space. *(Shipped v0.5.1)*
 - [x] **87.** Storage dashboard showing actual vs virtual disk usage per VM, plus images/caches. *(Shipped v0.6.0)*
 - [x] **88.** One-click cleanup assistant for old downloads, unused images and orphaned overlays. *(Shipped v0.5.1)*
-- [ ] **89.** Snapshot thinning/retention policy. *(Planned)*
+- [x] **89.** Snapshot thinning/retention policy. *(Shipped v0.7.0)*
 - [x] **90.** Virtual disk health check and repair wizard. *(Shipped v0.6.0)*
 - [ ] **91.** Network speed tuning and proxy configuration for QEMU user networking. *(Planned)*
 - [ ] **92.** Memory ballooning driver integration for better host memory sharing. *(Planned)*
-- [ ] **93.** Host CPU load awareness to avoid saturating Windows. *(Planned)*
+- [x] **93.** Host CPU load awareness to avoid saturating Windows. *(Shipped v0.7.0)*
 - [x] **94.** Benchmark button with score and tuning recommendations. *(Shipped v0.6.0)*
-- [ ] **95.** Battery/thermal-aware “quiet mode” for VM workloads. *(Planned)*
+- [x] **95.** Battery/thermal-aware “quiet mode” for VM workloads. *(Shipped v0.7.0)*
 
 ### Reliability, updates & self-care (96–110) -- 9/15 done
 

@@ -23,6 +23,7 @@ import { StorageAlertModal } from "./components/StorageAlertModal";
 import { SetupScreen } from "./screens/SetupScreen";
 import { useStore } from "./lib/store";
 import { api } from "./lib/api";
+import { useWindowBounds } from "./lib/windowBounds";
 import { navigate, useRoute } from "./lib/router";
 import type { AppUpdateEvent, Distro } from "./types";
 
@@ -40,14 +41,39 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
-  const [appVersion, setAppVersion] = useState("0.6.0");
+  const [appVersion, setAppVersion] = useState("0.7.0");
   const settings = useStore((s) => s.settings);
   const updateCheckStarted = useRef(false);
+  const preloadStarted = useRef(false);
   const route = useRoute();
+
+  useWindowBounds();
 
   useEffect(() => {
     init();
   }, [init]);
+
+  // Optional background preload (item 85): when enabled in Settings, start the
+  // default Workbench machine at launch so clicking Open shows the desktop
+  // immediately. Off by default — nothing starts in the background unless the
+  // person turned it on.
+  useEffect(() => {
+    if (!ready || !setupDismissed || !settings || preloadStarted.current) return;
+    if (!settings.preload_workbench) return;
+    preloadStarted.current = true;
+    const st = useStore.getState();
+    const vm = st.vms.find((v) => v.source_kind === "workbench");
+    if (!vm || vm.running || vm.suspended) return;
+    api
+      .startVm(vm.id, Math.round(window.screen.width), Math.round(window.screen.height), false)
+      .then(() => {
+        void st.refreshVms();
+        st.toast(`${vm.name} started in the background — open it from the Library any time`, "info");
+      })
+      .catch(() => {
+        /* setup not finished yet or the engine is busy: simply skip preload */
+      });
+  }, [ready, setupDismissed, settings]);
 
   // Global shortcuts: Ctrl+K command palette, F1 / Ctrl+? shortcut sheet.
   // These belong to the terminal/desktop overlay while one is open, so the

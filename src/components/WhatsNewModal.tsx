@@ -1,12 +1,12 @@
 import { Sparkles, X } from "lucide-react";
 
 const HIGHLIGHTS = [
-  ["Machine insights", "A new insights button on every machine card shows live CPU, memory, disk and network graphs for Windows and Linux, plus the busiest Linux processes with a confirm-first Stop action."],
-  ["Why is this slow? and benchmark", "One click explains bottlenecks in plain words (hardware acceleration, vCPU, memory, swap, disk space, display path) and a built-in benchmark scores single-core, all-core, disk write and disk read speed with tuning advice."],
-  ["Storage and disk health", "See actual versus virtual disk use, images, caches and backups; check a stopped virtual disk for leaked clusters or corruption with qemu-img and repair it after confirmation."],
-  ["End-to-end self-test", "Checks the engine, Workbench content, acceleration, machine disk, display stream, guest agent, a real shared-folder round-trip and Linux networking, with a clear result per step."],
-  ["Repairs that explain themselves", "Every Self-check row can be re-run or fixed on its own, and you can repair one component at a time: engine, Workbench image, guest agent or shared folders."],
-  ["Health badges and Safe mode", "Machine cards show Healthy, Needs attention or Problem with the reason. A stopped machine can start in Safe mode with shared-folder sync, port forwards, audio and starter extras off."],
+  ["Performance modes", "Tune now offers Low, Balanced and High: Low caps the desktop at 1280×800 with a light CPU/RAM preset; High raises CPU/RAM, turns guest compositing on and uses Hardware 3D when Display & 3D is Auto."],
+  ["Hardware 3D that holds up", "The native GL presenter now embeds the right window after the first-open dialog, fills the whole display area at every DPI, and keeps its geometry through resolution changes and focus switches."],
+  ["What can this PC run?", "The GPU & CUDA page now explains, app by app (AI/ML, Blender, CAD, games, video, everyday work), what runs great in AnyOS Linux, what belongs on Windows, and the exact steps."],
+  ["Power-aware pausing", "Machines pause by themselves while you are away and resume when you come back, or while the PC runs on battery and resume when the charger is connected — with a Keep running while I'm away switch."],
+  ["Quiet mode and load guard", "Quiet mode runs Linux at below-normal priority (also with Windows Battery Saver), and a host-load guard steps machines back whenever other Windows apps push CPU above 85%."],
+  ["Everyday polish", "Optional Workbench preload at launch, a volume and mute popover for Linux sound in the desktop toolbar, remembered window size and position, and a restore-point retention policy."],
 ];
 
 /**

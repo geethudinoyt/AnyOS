@@ -167,6 +167,117 @@ pub fn raise_priority(child: &std::process::Child) {
 #[cfg(not(target_os = "windows"))]
 pub fn raise_priority(_child: &std::process::Child) {}
 
+/// Windows priority classes the power watcher can apply to a running engine
+/// process. Normal is left out on purpose: AnyOS always keeps machines a
+/// notch above or below "normal" so the intent is visible in Task Manager.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PriorityClass {
+    BelowNormal,
+    AboveNormal,
+}
+
+impl PriorityClass {
+    pub fn as_u32(self) -> u32 {
+        match self {
+            PriorityClass::BelowNormal => 0x0000_4000,
+            PriorityClass::AboveNormal => 0x0000_8000,
+        }
+    }
+}
+
+/// Change a running process's scheduling priority by PID. Returns true when
+/// Windows accepted the change.
+#[cfg(target_os = "windows")]
+pub fn set_process_priority(pid: u32, class: PriorityClass) -> bool {
+    if pid == 0 {
+        return false;
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut core::ffi::c_void;
+        fn SetPriorityClass(handle: *mut core::ffi::c_void, class: u32) -> i32;
+        fn CloseHandle(handle: *mut core::ffi::c_void) -> i32;
+    }
+    const PROCESS_SET_INFORMATION: u32 = 0x0200;
+    let handle = unsafe { OpenProcess(PROCESS_SET_INFORMATION, 0, pid) };
+    if handle.is_null() {
+        return false;
+    }
+    let ok = unsafe { SetPriorityClass(handle, class.as_u32()) } != 0;
+    unsafe { CloseHandle(handle) };
+    ok
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn set_process_priority(_pid: u32, _class: PriorityClass) -> bool {
+    false
+}
+
+/// Read a running process's priority class, for the watcher's diffing and for
+/// verification. Only the two classes AnyOS applies are mapped.
+#[cfg(target_os = "windows")]
+pub fn process_priority(pid: u32) -> Option<PriorityClass> {
+    if pid == 0 {
+        return None;
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut core::ffi::c_void;
+        fn GetPriorityClass(handle: *mut core::ffi::c_void) -> u32;
+        fn CloseHandle(handle: *mut core::ffi::c_void) -> i32;
+    }
+    const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+    let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+    if handle.is_null() {
+        return None;
+    }
+    let value = unsafe { GetPriorityClass(handle) };
+    unsafe { CloseHandle(handle) };
+    match value {
+        0x0000_4000 => Some(PriorityClass::BelowNormal),
+        0x0000_8000 => Some(PriorityClass::AboveNormal),
+        _ => None,
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn process_priority(_pid: u32) -> Option<PriorityClass> {
+    None
+}
+
+/// Is the AnyOS window the foreground window right now? Used for automatic
+/// idle suspend: when another app (or a locked screen) owns the foreground,
+/// the person is "away". Unknown or non-Windows hosts count as present so
+/// machines are never suspended on a guess.
+#[cfg(target_os = "windows")]
+pub fn foreground_is_self() -> bool {
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetForegroundWindow() -> *mut core::ffi::c_void;
+        fn GetWindowThreadProcessId(window: *mut core::ffi::c_void, pid: *mut u32) -> u32;
+        fn IsIconic(window: *mut core::ffi::c_void) -> i32;
+        fn IsWindowVisible(window: *mut core::ffi::c_void) -> i32;
+    }
+    let hwnd = unsafe { GetForegroundWindow() };
+    if hwnd.is_null() {
+        return false;
+    }
+    // Windows keeps a minimised window as the "foreground" window, so a
+    // minimised AnyOS still reports itself here. A minimised (or invisible)
+    // window means the person is away.
+    if unsafe { IsIconic(hwnd) } != 0 || unsafe { IsWindowVisible(hwnd) } == 0 {
+        return false;
+    }
+    let mut pid: u32 = 0;
+    unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
+    pid == std::process::id()
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn foreground_is_self() -> bool {
+    true
+}
+
 /// Host shape, so the create dialog can offer presets that actually fit
 /// instead of letting someone pick 12 GB on an 8 GB laptop.
 #[derive(Serialize, Clone, Default)]
@@ -268,6 +379,48 @@ pub struct RecommendedResources {
     pub memory_mb: u32,
     pub cpus: u32,
     pub disk_gb: u32,
+}
+
+/// Resources that fit a performance mode on this PC. Disk is not changed by
+/// the mode (the Tune dialog keeps whatever size the machine already has).
+///   low      - lightest footprint for small or busy PCs (up to 2 vCPU, 2-4 GB)
+///   balanced - the host-aware recommendation
+///   high     - more cores and memory for compiling, CAD and software rendering
+pub fn perf_preset_for(mode: &str, cap: &HostCapacity) -> RecommendedResources {
+    let mode = crate::store::normalized_perf_mode(mode);
+    let host_gb = (cap.memory_mb / 1024) as u32;
+    let host_cpus = cap.cpus.max(1);
+    let (cpus, memory_gb) = match mode {
+        "low" => (
+            (host_cpus / 4).clamp(1, 2).min(host_cpus),
+            ((host_gb / 8).clamp(2, 4)).min(host_gb.saturating_sub(2).max(2)),
+        ),
+        "high" => (
+            host_cpus.saturating_sub(2).clamp(2, 8).min(host_cpus),
+            ((host_gb * 2) / 5).clamp(4, 12),
+        ),
+        _ => {
+            let r = recommended_resources_for(cap);
+            return RecommendedResources {
+                disk_gb: r.disk_gb,
+                ..r
+            };
+        }
+    };
+    let memory_mb = (memory_gb * 1024)
+        .min(cap.memory_mb.saturating_sub(2048) as u32)
+        .max(1024);
+    RecommendedResources {
+        memory_mb,
+        cpus,
+        disk_gb: recommended_resources_for(cap).disk_gb,
+    }
+}
+
+/// The resources that fit a performance mode on this PC.
+#[tauri::command]
+pub fn perf_preset(mode: String) -> RecommendedResources {
+    perf_preset_for(&mode, &host_capacity())
 }
 
 pub fn recommended_resources_for(cap: &HostCapacity) -> RecommendedResources {
@@ -480,6 +633,38 @@ mod tests {
     }
 
     #[test]
+    fn perf_presets_scale_with_mode_and_host() {
+        let big = HostCapacity {
+            cpus: 32,
+            memory_mb: 32 * 1024,
+            disk_free_mb: 0,
+        };
+        let low = perf_preset_for("low", &big);
+        assert_eq!(low.cpus, 2);
+        assert_eq!(low.memory_mb, 4096);
+        let balanced = perf_preset_for("balanced", &big);
+        assert_eq!(balanced.cpus, 8);
+        assert_eq!(balanced.memory_mb, 8192);
+        let high = perf_preset_for("high", &big);
+        assert_eq!(high.cpus, 8);
+        assert_eq!(high.memory_mb, 12288);
+        // Unknown spellings fall back to balanced.
+        assert_eq!(perf_preset_for("TURBO", &big), balanced);
+
+        let small = HostCapacity {
+            cpus: 4,
+            memory_mb: 8 * 1024,
+            disk_free_mb: 0,
+        };
+        let low_small = perf_preset_for("low", &small);
+        assert_eq!(low_small.cpus, 1);
+        assert_eq!(low_small.memory_mb, 2048);
+        let high_small = perf_preset_for("high", &small);
+        assert_eq!(high_small.cpus, 2);
+        assert!(high_small.memory_mb <= 6 * 1024);
+    }
+
+    #[test]
     fn qemu_dirs_has_no_duplicates() {
         let dirs = qemu_dirs();
         assert!(!dirs.is_empty());
@@ -541,7 +726,9 @@ mod win32 {
     pub const SW_SHOW: i32 = 5;
 
     static mut FOUND: isize = 0;
+    static mut EXACT_HIDDEN: isize = 0;
     static mut FOUND_FALLBACK: isize = 0;
+    static mut ANY_FALLBACK: isize = 0;
     static mut NEEDLE: *const u8 = std::ptr::null();
     static mut NEEDLE_LEN: usize = 0;
 
@@ -560,43 +747,99 @@ mod win32 {
             let needle = unsafe { std::slice::from_raw_parts(NEEDLE, NEEDLE_LEN) };
             let needle = String::from_utf8_lossy(needle);
             if title.contains(needle.as_ref()) {
-                // SDL creates several windows whose titles contain the machine
-                // name: "QEMU (<name>-0)" is the primary graphical display (the
-                // guest desktop), while "-1" and other windows are text
-                // consoles or hidden helpers. Always pick "-0" when visible so
-                // the app embeds the desktop, never a boot console.
+                // SDL creates more than one window whose title contains the
+                // machine name. "QEMU (<name>-0)" is the primary graphical
+                // display (the guest desktop); "-1" and other windows are text
+                // consoles or helpers. ALWAYS prefer "-0" — even while it is
+                // hidden (AnyOS hides it under modals and re-attaches it later).
+                // Picking a visible "-1" in that window of time embedded the
+                // wrong window and left the real desktop hidden, which looked
+                // like a black or frozen Hardware 3D screen.
                 let exact = title == format!("QEMU ({needle}-0)");
-                if unsafe { IsWindowVisible(h) } != 0 {
-                    if exact {
+                let visible = unsafe { IsWindowVisible(h) } != 0;
+                if exact {
+                    if visible && unsafe { FOUND == 0 } {
                         unsafe { FOUND = h as isize };
                         return 0;
                     }
-                    if unsafe { FOUND_FALLBACK == 0 } {
-                        unsafe { FOUND_FALLBACK = h as isize };
+                    if unsafe { EXACT_HIDDEN == 0 } {
+                        unsafe { EXACT_HIDDEN = h as isize };
                     }
-                } else if unsafe { FOUND_FALLBACK == 0 } {
+                } else if visible && unsafe { FOUND_FALLBACK == 0 } {
                     unsafe { FOUND_FALLBACK = h as isize };
+                } else if unsafe { ANY_FALLBACK == 0 } {
+                    unsafe { ANY_FALLBACK = h as isize };
                 }
             }
         }
         1
     }
 
-    /// The SDL window whose title contains this machine name.
+    /// The SDL window for this machine's desktop: the exact `<name>-0` window
+    /// whenever it exists (hidden or not), otherwise the best remaining match.
     pub fn find(name: &str) -> Option<Hwnd> {
         unsafe {
             NEEDLE = name.as_ptr();
             NEEDLE_LEN = name.len();
             FOUND = 0;
+            EXACT_HIDDEN = 0;
             FOUND_FALLBACK = 0;
+            ANY_FALLBACK = 0;
             EnumWindows(visit, 0);
-            if FOUND == 0 {
-                FOUND = FOUND_FALLBACK;
-            }
-            if FOUND == 0 {
+            let chosen = if FOUND != 0 {
+                FOUND
+            } else if EXACT_HIDDEN != 0 {
+                EXACT_HIDDEN
+            } else if FOUND_FALLBACK != 0 {
+                FOUND_FALLBACK
+            } else {
+                ANY_FALLBACK
+            };
+            if chosen == 0 {
                 None
             } else {
-                Some(FOUND as Hwnd)
+                Some(chosen as Hwnd)
+            }
+        }
+    }
+
+    /// Hide every non-desktop SDL helper window whose title contains this
+    /// machine name (for example the "-1" text console QEMU opens beside the
+    /// real display with SDL), so only the embedded desktop stays visible.
+    pub fn hide_helper_windows(name: &str) {
+        static mut NEEDLE16: *const u16 = std::ptr::null();
+        static mut NEEDLE16_LEN: usize = 0;
+        extern "system" fn collect(h: Hwnd, l: isize) -> i32 {
+            let list = unsafe { &mut *(l as *mut Vec<isize>) };
+            let mut class = [0u16; 128];
+            let mut title = [0u16; 256];
+            let (class_len, title_len) = unsafe {
+                (
+                    GetClassNameW(h, class.as_mut_ptr(), 128),
+                    GetWindowTextW(h, title.as_mut_ptr(), 256),
+                )
+            };
+            let class = String::from_utf16_lossy(&class[..class_len.max(0) as usize]);
+            let title = String::from_utf16_lossy(&title[..title_len.max(0) as usize]);
+            let needle = unsafe {
+                String::from_utf16_lossy(std::slice::from_raw_parts(NEEDLE16, NEEDLE16_LEN))
+            };
+            if class == "SDL_app"
+                && title.contains(needle.as_str())
+                && title != format!("QEMU ({needle}-0)")
+            {
+                list.push(h as isize);
+            }
+            1
+        }
+        let needle_wide: Vec<u16> = name.encode_utf16().collect();
+        unsafe {
+            NEEDLE16 = needle_wide.as_ptr();
+            NEEDLE16_LEN = needle_wide.len();
+            let mut targets: Vec<isize> = Vec::new();
+            EnumWindows(collect, &mut targets as *mut Vec<isize> as isize);
+            for h in targets {
+                ShowWindow(h as Hwnd, SW_HIDE);
             }
         }
     }
@@ -665,6 +908,16 @@ pub fn hide_gl_window(name: &str) {
 #[cfg(not(target_os = "windows"))]
 pub fn hide_gl_window(_name: &str) {}
 
+/// Hide QEMU's extra SDL helper windows (the `-1` text console) so only the
+/// embedded guest desktop is visible.
+#[cfg(target_os = "windows")]
+pub fn hide_gl_helpers(name: &str) {
+    win32::hide_helper_windows(name);
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn hide_gl_helpers(_name: &str) {}
+
 fn gl_record(id: &str) -> Result<crate::store::VmRecord, String> {
     let rec = crate::store::load(id).map_err(|e| e.to_string())?;
     if !rec.use_gl {
@@ -688,6 +941,9 @@ pub fn gl_attach(
     let host = window.hwnd().map_err(|e| e.to_string())?.0 as win32::Hwnd;
     let child = win32::find(&rec.name).ok_or("the GL window is not ready yet")?;
     win32::embed(child, host, x as i32, y as i32, w as i32, h as i32)?;
+    // Any other SDL window for this machine (the `-1` text console) must not
+    // float over or beside the embedded desktop.
+    win32::hide_helper_windows(&rec.name);
     Ok(format!("{w}x{h}"))
 }
 
@@ -743,6 +999,67 @@ pub fn gl_resize(id: String, x: f64, y: f64, w: f64, h: f64) {
 #[cfg(not(target_os = "windows"))]
 #[tauri::command]
 pub fn gl_resize(_id: String, _x: f64, _y: f64, _w: f64, _h: f64) {}
+
+/// Keep the embedded GL window exactly over the display area. QEMU's SDL
+/// window resizes itself whenever the guest changes resolution (for example
+/// after auto-fit), so the display asks for this on a short cadence; it is a
+/// no-op unless the window is actually somewhere else. Returns true when the
+/// window was moved.
+#[cfg(target_os = "windows")]
+#[tauri::command]
+pub fn gl_fit(id: String, x: f64, y: f64, w: f64, h: f64) -> bool {
+    let Ok(rec) = crate::store::load(&id) else {
+        return false;
+    };
+    let Some(child) = win32::find(&rec.name) else {
+        return false;
+    };
+    #[repr(C)]
+    struct Rect {
+        left: i32,
+        top: i32,
+        right: i32,
+        bottom: i32,
+    }
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetWindowRect(h: *mut core::ffi::c_void, rect: *mut Rect) -> i32;
+    }
+    let (tx, ty, tw, th) = (x as i32, y as i32, w.max(1.0) as i32, h.max(1.0) as i32);
+    let mut current = Rect {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+    };
+    let ok = unsafe { GetWindowRect(child, &mut current) } != 0;
+    if ok {
+        let same = (current.left - tx).abs() <= 2
+            && (current.top - ty).abs() <= 2
+            && (current.right - current.left - tw).abs() <= 2
+            && (current.bottom - current.top - th).abs() <= 2;
+        if same {
+            return false;
+        }
+        // Only fight SDL's own sizing when the window is a plausible desktop
+        // window, never while it still shows its tiny boot-console size.
+        let too_small =
+            (current.right - current.left) < 200 || (current.bottom - current.top) < 200;
+        if too_small && (tw < 200 || th < 200) {
+            return false;
+        }
+    }
+    unsafe {
+        win32::MoveWindow(child, tx, ty, tw, th, 1);
+    }
+    true
+}
+
+#[cfg(not(target_os = "windows"))]
+#[tauri::command]
+pub fn gl_fit(_id: String, _x: f64, _y: f64, _w: f64, _h: f64) -> bool {
+    false
+}
 
 /// Grab a free localhost TCP port by binding to :0 and releasing it.
 pub fn free_port() -> u16 {

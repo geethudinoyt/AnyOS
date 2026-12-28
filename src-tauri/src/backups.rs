@@ -370,6 +370,8 @@ fn restore_inner(backup_id: &str) -> Result<String, String> {
             gpu_fallback: false,
             gpu_note: None,
             safe_mode: false,
+            perf_mode: "balanced".into(),
+            suspend_reason: None,
         };
         store::save(&rec).map_err(|e| e.to_string())?;
         Ok(id.clone())

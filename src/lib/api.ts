@@ -14,11 +14,14 @@ import type {
   DiagnosticsBundle,
   DiskCheck,
   DoctorCheck,
+  GpuGuidance,
+  GuestAudio,
   GuestMetrics,
   GuestPort,
   GuestProcess,
   HomeBackupInfo,
   Milestone,
+  PowerStatus,
   PrivacyReport,
   SelfTestReport,
   SlowReport,
@@ -120,6 +123,12 @@ export const api = {
     invoke<void>("uninstall_pack", { id, packId, onEvent }),
   hostCapacity: () => invoke<HostCapacity>("host_capacity"),
   recommendedResources: () => invoke<RecommendedResources>("recommended_resources"),
+  perfPreset: (mode: string) => invoke<RecommendedResources>("perf_preset", { mode }),
+  powerStatus: () => invoke<PowerStatus>("power_status"),
+  guestAudioStatus: (id: string) => invoke<GuestAudio>("guest_audio_status", { id }),
+  setGuestAudio: (id: string, volume: number | null, muted: boolean | null) =>
+    invoke<GuestAudio>("set_guest_audio", { id, volume, muted }),
+  gpuAppGuidance: () => invoke<GpuGuidance>("gpu_app_guidance"),
   catalog: () => invoke<Distro[]>("get_catalog"),
   listVms: () => invoke<Vm[]>("list_vms"),
   getVm: (id: string) => invoke<Vm>("get_vm", { id }),
@@ -139,8 +148,20 @@ export const api = {
   vmShareDir: (id: string) => invoke<string>("vm_share_dir", { id }),
   dataDir: () => invoke<string>("data_dir"),
   provisionDesktop: (id: string) => invoke<void>("provision_desktop", { id }),
-  updateVmResources: (id: string, memoryMb: number, cpus: number, diskGb: number) =>
-    invoke<Vm>("update_vm_resources", { id, memoryMb, cpus, diskGb }),
+  updateVmResources: (
+    id: string,
+    memoryMb: number,
+    cpus: number,
+    diskGb: number,
+    perfMode?: string,
+  ) =>
+    invoke<Vm>("update_vm_resources", {
+      id,
+      memoryMb,
+      cpus,
+      diskGb,
+      perfMode: perfMode ?? null,
+    }),
   setVmGpuMode: (id: string, mode: string) =>
     invoke<Vm>("set_vm_gpu_mode", { id, mode }),
   fitGuestDisplay: (id: string, width: number, height: number) =>
@@ -179,6 +200,8 @@ export const api = {
   glDetach: (id: string) => invoke<void>("gl_detach", { id }),
   glResize: (id: string, x: number, y: number, w: number, h: number) =>
     invoke<void>("gl_resize", { id, x, y, w, h }),
+  glFit: (id: string, x: number, y: number, w: number, h: number) =>
+    invoke<boolean>("gl_fit", { id, x, y, w, h }),
   gpuStatus: () => invoke<GpuStatus>("gpu_status"),
   gpuInstallRuntime: (onEvent: Channel<GpuEvent>) =>
     invoke<void>("gpu_install_runtime", { onEvent }),

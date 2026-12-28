@@ -394,11 +394,45 @@ fn resume_record(rec: &store::VmRecord) -> bool {
         if hmp_read(rec.monitor_port, "info status").contains("running") {
             let mut updated = rec.clone();
             updated.suspended = false;
+            updated.suspend_reason = None;
             let _ = store::save(&updated);
             return true;
         }
     }
     false
+}
+
+/// Pause a running machine on behalf of the power watcher and remember why
+/// ("idle" or "battery"), so only automatic pauses are resumed automatically.
+pub(crate) fn suspend_with_reason(rec: &store::VmRecord, reason: &str) -> bool {
+    if rec.suspended {
+        return true;
+    }
+    if !suspend_record(rec) {
+        return false;
+    }
+    if let Ok(mut updated) = store::load(&rec.id) {
+        updated.suspended = true;
+        updated.suspend_reason = Some(reason.to_string());
+        let _ = store::save(&updated);
+    }
+    true
+}
+
+/// Wake a machine the power watcher paused and forget the automatic reason.
+pub(crate) fn resume_auto_suspended(rec: &store::VmRecord) -> bool {
+    if !record_alive(rec) {
+        return false;
+    }
+    if !resume_record(rec) {
+        return false;
+    }
+    if let Ok(mut updated) = store::load(&rec.id) {
+        updated.suspended = false;
+        updated.suspend_reason = None;
+        let _ = store::save(&updated);
+    }
+    true
 }
 
 /// Pause every running machine. Called when the app closes so the next launch
@@ -1048,6 +1082,8 @@ pub fn create_vm_inner(mut req: CreateVmRequest) -> Result<store::VmRecord, Stri
         gpu_fallback: false,
         gpu_note: None,
         safe_mode: false,
+        perf_mode: "balanced".into(),
+        suspend_reason: None,
     };
     store::save(&rec).map_err(|e| e.to_string())?;
     Ok(rec)
@@ -1305,13 +1341,21 @@ pub fn start_vm(
     // context cannot be created or its window never appears, the start loop
     // below retries with VNC and records why.
     let gpu_mode = normalized_gpu_mode(&rec);
-    // Auto (the default) and vnc use the software-safe VNC display. Only an
-    // explicit Hardware 3D choice starts the native SDL/GL presenter; if that
-    // cannot start, the loop below falls back to VNC automatically.
-    let want_native = !safe && gpu_mode == "native" && cfg!(target_os = "windows"); // A stale pid or suspended flag from an abrupt exit (the dev watcher kills
-                                                                                    // the process tree) must not be trusted as a live machine.
+    // Graphics quality preset for this machine (item 78). High also asks for
+    // the native GL presenter when the display mode is Auto; Low and Balanced
+    // stay on the software-safe VNC display.
+    let perf_mode = store::normalized_perf_mode(&rec.perf_mode);
+    // Auto (the default) follows the performance mode: software VNC for Low
+    // and Balanced, Hardware 3D for High. "native" always tries GL and "vnc"
+    // always stays on VNC. If GL cannot start, the loop below falls back to
+    // VNC automatically.
+    let want_native = !safe
+        && cfg!(target_os = "windows")
+        && (gpu_mode == "native" || (gpu_mode == "auto" && perf_mode == "high")); // A stale pid or suspended flag from an abrupt exit (the dev watcher kills
+                                                                                  // the process tree) must not be trusted as a live machine.
     if !record_alive(&rec) && (rec.suspended || rec.pid != 0) {
         rec.suspended = false;
+        rec.suspend_reason = None;
         rec.pid = 0;
         rec.pid_start = 0;
         let _ = store::save(&rec);
@@ -1544,8 +1588,12 @@ pub fn start_vm(
         if use_gl {
             cmd.args(["-display", "sdl,gl=on"]);
             // Match the app's DPI awareness so the SDL window is positioned and
-            // sized in the same physical pixels when it is attached.
+            // sized in the same physical pixels when it is attached, and turn
+            // SDL's own DPI scaling off: otherwise SDL sizes the window in
+            // logical points (1/1.5 at 150% scaling) and the desktop only fills
+            // part of the AnyOS display area.
             cmd.env("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2");
+            cmd.env("SDL_WINDOWS_DPI_SCALING", "0");
         } else {
             cmd.args([
                 "-vnc",
@@ -1704,6 +1752,9 @@ pub fn start_vm(
         rec.use_gl = true;
         rec.gpu_fallback = false;
         rec.gpu_note = None;
+        // Hide QEMU's extra SDL text-console window so only the guest desktop
+        // is on screen.
+        qemu::hide_gl_helpers(&rec.name);
     } else {
         rec.use_gl = false;
         if want_native && gl_error.is_some() {
@@ -1749,7 +1800,15 @@ pub fn start_vm(
         );
     }
 
-    qemu::raise_priority(&child);
+    // Quiet mode (or Windows Battery Saver) starts the engine at below-normal
+    // priority right away; otherwise machines run a notch above normal.
+    let quiet_now =
+        crate::settings::Settings::load().quiet_mode || crate::power::battery_saver_active();
+    if quiet_now {
+        qemu::set_process_priority(child.id(), qemu::PriorityClass::BelowNormal);
+    } else {
+        qemu::raise_priority(&child);
+    }
     // Remember the pid: process handles are the only race-free way to tell a
     // paused machine from a dead one, and the HMP socket is single-client.
     rec.pid = child.id();
@@ -1782,6 +1841,7 @@ pub fn start_vm(
     let state_file = store::vm_dir(&id).join("sync-state.json");
     let sync_id = id.clone();
     let sync_user = user.clone();
+    let guest_compositing = perf_mode == "high";
     if !safe {
         std::thread::spawn(move || {
             ensure_share(ssh_port, &sync_user);
@@ -1797,6 +1857,9 @@ pub fn start_vm(
                     state_file,
                 ));
             }
+            // Apply the performance mode's desktop-compositing choice inside
+            // the guest (High turns it on, Low/Balanced keeps it off).
+            crate::power::apply_guest_perf(ssh_port, &sync_user, guest_compositing);
         });
     }
 
@@ -2482,6 +2545,7 @@ pub fn update_vm_resources(
     memory_mb: u32,
     cpus: u32,
     disk_gb: u32,
+    perf_mode: Option<String>,
 ) -> Result<VmView, String> {
     let mut rec = store::load(&id).map_err(|e| e.to_string())?;
     let cap = qemu::host_capacity();
@@ -2533,6 +2597,9 @@ pub fn update_vm_resources(
     rec.memory_mb = memory_mb;
     rec.cpus = cpus;
     rec.disk_gb = disk_gb;
+    if let Some(mode) = perf_mode {
+        rec.perf_mode = store::normalized_perf_mode(&mode).to_string();
+    }
     store::save(&rec).map_err(|e| e.to_string())?;
     Ok(view(rec, &state))
 }
@@ -2788,6 +2855,7 @@ pub(crate) async fn stop_vm_inner(state: &AppState, id: &str) {
         r.pid = 0;
         r.pid_start = 0;
         r.suspended = false;
+        r.suspend_reason = None;
         r.safe_mode = false;
         let _ = store::save(&r);
     }

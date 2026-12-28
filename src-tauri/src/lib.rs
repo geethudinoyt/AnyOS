@@ -13,6 +13,7 @@ mod insight;
 mod keys;
 mod onboarding;
 mod packs;
+mod power;
 mod profiles;
 mod qemu;
 mod safety;
@@ -105,6 +106,7 @@ pub fn run() {
             store::migrate_legacy_location();
             let _ = store::ensure_dirs();
             storage::spawn_watcher(app.handle().clone());
+            power::spawn_watcher(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -138,6 +140,7 @@ pub fn run() {
             onboarding::apply_role_preset,
             onboarding::skip_welcome,
             gpu::gpu_status,
+            gpu::gpu_app_guidance,
             gpu::gpu_install_runtime,
             gpu::gpu_test,
             gpu::gpu_list_scripts,
@@ -167,9 +170,14 @@ pub fn run() {
             safety::reset_all,
             qemu::host_capacity,
             qemu::recommended_resources,
+            qemu::perf_preset,
+            power::power_status,
+            power::guest_audio_status,
+            power::set_guest_audio,
             qemu::gl_attach,
             qemu::gl_detach,
             qemu::gl_resize,
+            qemu::gl_fit,
             vm::list_vms,
             vm::get_vm,
             vm::create_vm,

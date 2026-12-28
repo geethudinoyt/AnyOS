@@ -149,7 +149,53 @@ pub fn create_restore_point(
         "restore.create",
         &format!("Saved restore point {tag} on {}", rec.name),
     );
+    // Retention policy: keep only the newest N points when configured.
+    let keep = settings::Settings::load().restore_points_keep;
+    prune_restore_points(&rec, &disk, keep);
     list_restore_points_for(&rec)
+}
+
+/// Which restore-point tags to delete when keeping the newest `keep` points.
+/// `tags_newest_first` must already be sorted newest first; the older
+/// unrestricted "anyos-restore" point is never pruned automatically.
+pub fn tags_to_prune(tags_newest_first: &[String], keep: u32) -> Vec<String> {
+    if keep == 0 {
+        return Vec::new();
+    }
+    let keep = keep as usize;
+    tags_newest_first
+        .iter()
+        .filter(|t| t.as_str() != TAG)
+        .skip(keep)
+        .cloned()
+        .collect()
+}
+
+fn prune_restore_points(rec: &store::VmRecord, disk: &std::path::Path, keep: u32) -> Vec<String> {
+    if keep == 0 {
+        return Vec::new();
+    }
+    let Ok(tags) = snapshot_tags(rec) else {
+        return Vec::new();
+    };
+    let doomed = tags_to_prune(&tags, keep);
+    let mut removed = Vec::new();
+    for tag in doomed {
+        if img(disk, &["snapshot", "-d", &tag]).is_ok() {
+            removed.push(tag);
+        }
+    }
+    if !removed.is_empty() {
+        crate::audit::record(
+            "restore.prune",
+            &format!(
+                "Retention removed {} older restore point(s) on {} (keeping the newest {keep})",
+                removed.len(),
+                rec.name
+            ),
+        );
+    }
+    removed
 }
 #[tauri::command]
 pub fn restore_to_point(id: String, tag: String) -> Result<Vec<RestorePointInfo>, String> {
@@ -367,5 +413,27 @@ mod tests {
         assert!(valid_snapshot_tag("anyos-20261228-031500"));
         assert!(!valid_snapshot_tag("anyos-../../x"));
         assert!(!valid_snapshot_tag("random"));
+    }
+
+    #[test]
+    fn retention_keeps_the_newest_points_and_never_prunes_the_legacy_one() {
+        let tags: Vec<String> = vec![
+            "anyos-20261229-010000-third".into(),
+            "anyos-20261229-005000-second".into(),
+            "anyos-20261229-003000-first".into(),
+            "anyos-20261228-230000-legacy".into(),
+            TAG.into(),
+        ];
+        assert!(tags_to_prune(&tags, 0).is_empty());
+        assert_eq!(
+            tags_to_prune(&tags, 2),
+            vec![
+                "anyos-20261229-003000-first".to_string(),
+                "anyos-20261228-230000-legacy".to_string()
+            ]
+        );
+        assert!(tags_to_prune(&tags, 4).is_empty());
+        assert!(tags_to_prune(&tags, 5).is_empty());
+        assert_eq!(tags_to_prune(&tags, 1).len(), 3);
     }
 }

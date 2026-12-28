@@ -1,13 +1,32 @@
 import { useEffect, useState } from "react";
-import { Cpu, HardDrive, Loader2, MemoryStick, Monitor, RotateCcw, Save, X } from "lucide-react";
+import { Cpu, Gauge, HardDrive, Loader2, MemoryStick, Monitor, RotateCcw, Save, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useStore } from "../lib/store";
 import type { HostCapacity, RecommendedResources, Vm } from "../types";
+
+const PERF_MODES: { id: "low" | "balanced" | "high"; name: string; desc: string }[] = [
+  {
+    id: "low",
+    name: "Low — lightest",
+    desc: "Caps the fitted desktop at 1280×800, keeps guest compositing off and uses a smaller CPU/RAM preset (2 vCPU, up to 4 GB). Best on battery or a busy PC.",
+  },
+  {
+    id: "balanced",
+    name: "Balanced",
+    desc: "Software-safe VNC display, guest compositing off and the host-recommended CPU/RAM. The default for everyday browsing, office and coding.",
+  },
+  {
+    id: "high",
+    name: "High",
+    desc: "Tries Hardware 3D when Display & 3D is Auto (falls back to VNC), turns guest compositing on, and raises CPU/RAM (up to 8 vCPU and 12 GB). For CAD, compilers and software rendering.",
+  },
+];
 
 /**
  * Per-machine resource editor. RAM and vCPU are stored in the record and used
  * the next time QEMU starts; the virtual disk can only grow and only while the
  * machine is stopped (the guest expands its filesystem on the next boot).
+ * The performance mode picks a graphics/resource preset for the machine.
  */
 export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
   const toast = useStore((s) => s.toast);
@@ -18,6 +37,11 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
   const [cpus, setCpus] = useState(vm.cpus);
   const [diskGb, setDiskGb] = useState(vm.disk_gb);
   const [gpuMode, setGpuMode] = useState(vm.gpu_mode || "auto");
+  const initialPerf = (vm.perf_mode === "low" || vm.perf_mode === "high" ? vm.perf_mode : "balanced") as
+    | "low"
+    | "balanced"
+    | "high";
+  const [perfMode, setPerfMode] = useState<"low" | "balanced" | "high">(initialPerf);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -38,6 +62,7 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
   const cpuChanged = cpus !== vm.cpus;
   const diskChanged = diskGb > vm.disk_gb;
   const gpuChanged = gpuMode !== (vm.gpu_mode || "auto");
+  const perfChanged = perfMode !== initialPerf;
 
   const applyRecommended = () => {
     if (!recommended) return;
@@ -46,16 +71,35 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
     if (!running) setDiskGb(Math.max(vm.disk_gb, recommended.disk_gb));
   };
 
+  // Choosing a performance mode fills in the CPU/RAM preset that fits this PC
+  // for that mode; the sliders stay editable afterwards.
+  const choosePerfMode = async (mode: "low" | "balanced" | "high") => {
+    setPerfMode(mode);
+    try {
+      const preset = await api.perfPreset(mode);
+      setRamGb(Math.min(maxMemGb, Math.max(1, Math.round(preset.memory_mb / 1024))));
+      setCpus(Math.min(maxCpus, Math.max(1, preset.cpus)));
+    } catch {
+      /* keep the current sliders if the preset cannot be read */
+    }
+  };
+
   const save = async () => {
     setSaving(true);
     try {
-      await api.updateVmResources(vm.id, ramGb * 1024, cpus, diskGb);
+      await api.updateVmResources(vm.id, ramGb * 1024, cpus, diskGb, perfMode);
       if (gpuChanged) await api.setVmGpuMode(vm.id, gpuMode);
       await refreshVms();
+      const modeName = PERF_MODES.find((m) => m.id === perfMode)?.name.split(" ")[0] ?? perfMode;
       if (diskChanged) {
         toast("Disk grown — Linux will expand its filesystem the next time it starts", "success");
-      } else if (running && (memChanged || cpuChanged || gpuChanged)) {
+      } else if (running && (memChanged || cpuChanged || gpuChanged || perfChanged)) {
         toast("Saved — stop and start the machine to apply the new settings", "success");
+      } else if (perfChanged) {
+        toast(
+          `Performance mode set to ${modeName} — display, compositing and resources apply the next time the machine starts`,
+          "success",
+        );
       } else if (gpuChanged) {
         toast("Display mode saved — it applies the next time the machine starts", "success");
       } else {
@@ -183,6 +227,33 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
 
           <div className="field" style={{ marginTop: 18 }}>
             <label>
+              <Gauge size={13} style={{ verticalAlign: -2, marginRight: 5 }} />
+              Performance mode
+            </label>
+            <div className="gpu-mode-grid" role="radiogroup" aria-label="Performance mode">
+              {PERF_MODES.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={perfMode === opt.id}
+                  className={`gpu-mode-option ${perfMode === opt.id ? "active" : ""}`}
+                  onClick={() => void choosePerfMode(opt.id)}
+                  disabled={saving}
+                >
+                  <b>{opt.name}</b>
+                  <span>{opt.desc}</span>
+                </button>
+              ))}
+            </div>
+            <div style={{ fontSize: 11.5, color: "var(--text-3)", marginTop: 6 }}>
+              Choosing a mode fills in the CPU/RAM preset for this PC; you can still fine-tune the
+              sliders above. All changes apply after a stop and start.
+            </div>
+          </div>
+
+          <div className="field" style={{ marginTop: 18 }}>
+            <label>
               <Monitor size={13} style={{ verticalAlign: -2, marginRight: 5 }} />
               Display &amp; 3D
             </label>
@@ -190,8 +261,8 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
               {[
                 {
                   id: "auto",
-                  name: "Auto (software-safe)",
-                  desc: "Software display (VNC): works everywhere, clipboard sharing and auto-fit resolution.",
+                  name: "Auto (follows Performance mode)",
+                  desc: "Software display (VNC) for Low and Balanced; tries Hardware 3D when Performance mode is High, with automatic VNC fallback.",
                 },
                 {
                   id: "native",
@@ -231,7 +302,7 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
             )}
           </div>
 
-          {(memChanged || cpuChanged || gpuChanged) && running && (
+          {(memChanged || cpuChanged || gpuChanged || perfChanged) && running && (
             <div className="settings-note" style={{ color: "var(--amber)", paddingBottom: 0, marginTop: 12 }}>
               This machine is still using its current resources and display mode. Stop it and start
               it again to apply the changes.
@@ -248,7 +319,7 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
             onClick={save}
             disabled={
               saving ||
-              (!memChanged && !cpuChanged && !diskChanged && !gpuChanged) ||
+              (!memChanged && !cpuChanged && !diskChanged && !gpuChanged && !perfChanged) ||
               (running && diskChanged)
             }
           >

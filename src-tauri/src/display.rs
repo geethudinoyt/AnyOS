@@ -21,11 +21,25 @@ pub struct FitResult {
 /// Clamp a requested desktop size to a mode llvmpipe can paint smoothly,
 /// preserving the window's aspect ratio, rounded down to multiples of 8.
 pub fn fit_mode(width: u32, height: u32) -> (u32, u32) {
+    fit_mode_with_cap(width, height, 2560 * 1440)
+}
+
+/// Like `fit_mode`, but the pixel cap depends on the machine's performance
+/// mode: Low keeps the software-rendered desktop at 1280x800 or less, while
+/// Balanced and High allow up to 2560x1440.
+pub fn fit_mode_for(perf_mode: &str, width: u32, height: u32) -> (u32, u32) {
+    if store::normalized_perf_mode(perf_mode) == "low" {
+        fit_mode_with_cap(width, height, 1280 * 800)
+    } else {
+        fit_mode(width, height)
+    }
+}
+
+fn fit_mode_with_cap(width: u32, height: u32, max_pixels: u64) -> (u32, u32) {
     let mut w = width.clamp(800, 3840) as u64;
     let mut h = height.clamp(600, 2160) as u64;
-    const MAX_PIXELS: u64 = 2560 * 1440;
-    if w * h > MAX_PIXELS {
-        let scale = (MAX_PIXELS as f64 / (w * h) as f64).sqrt();
+    if w * h > max_pixels {
+        let scale = (max_pixels as f64 / (w * h) as f64).sqrt();
         w = ((w as f64 * scale) as u64).max(800);
         h = ((h as f64 * scale) as u64).max(600);
     }
@@ -161,8 +175,8 @@ else
 fi
 "#;
 
-fn run_fit(ssh_port: u16, user: &str, width: u32, height: u32) -> FitResult {
-    let (w, h) = fit_mode(width, height);
+fn run_fit(ssh_port: u16, user: &str, width: u32, height: u32, perf_mode: &str) -> FitResult {
+    let (w, h) = fit_mode_for(perf_mode, width, height);
     let script = format!(
         "set -- {w} {h} '{modeline}'\n{script}",
         w = w,
@@ -245,7 +259,8 @@ pub async fn fit_guest_display(id: String, width: u32, height: u32) -> Result<Fi
     }
     let port = rec.ssh_port;
     let user = rec.user();
-    tauri::async_runtime::spawn_blocking(move || run_fit(port, &user, width, height))
+    let perf_mode = store::normalized_perf_mode(&rec.perf_mode).to_string();
+    tauri::async_runtime::spawn_blocking(move || run_fit(port, &user, width, height, &perf_mode))
         .await
         .map_err(|e| e.to_string())
 }
@@ -262,6 +277,18 @@ mod tests {
         let (w, h) = fit_mode(3840, 2160);
         assert!(w * h <= 2560 * 1440);
         assert!((w as f64 / h as f64 - 16.0 / 9.0).abs() < 0.02);
+    }
+
+    #[test]
+    fn low_performance_mode_caps_the_desktop_at_1280x800() {
+        let (w, h) = fit_mode_for("low", 1920, 1080);
+        // Same pixel budget as 1280x800 but the window's 16:9 shape is kept.
+        assert!(w * h <= 1280 * 800, "{w}x{h}");
+        assert!(w <= 1360 && h <= 800, "{w}x{h}");
+        assert!((w as f64 / h as f64 - 16.0 / 9.0).abs() < 0.05);
+        assert_eq!(fit_mode_for("low", 1024, 640), (1024, 640));
+        assert_eq!(fit_mode_for("balanced", 1700, 1000), fit_mode(1700, 1000));
+        assert_eq!(fit_mode_for("high", 1920, 1080), (1920, 1080));
     }
 
     #[test]

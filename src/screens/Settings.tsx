@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { Channel } from "@tauri-apps/api/core";
 import {
+  BatteryCharging,
   CheckCircle2,
   Cpu,
   FolderOpen,
@@ -22,6 +23,7 @@ import type {
   AppUpdateEvent,
   AppUpdateInfo,
   HostCapacity,
+  PowerStatus,
   RecommendedResources,
   Settings as AppSettings,
 } from "../types";
@@ -47,6 +49,7 @@ export function Settings() {
   const [resetting, setResetting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [recommended, setRecommended] = useState<RecommendedResources | null>(null);
+  const [power, setPower] = useState<PowerStatus | null>(null);
   const catalog = useStore((s) => s.catalog);
   const customCount = catalog.filter((d) => d.id.startsWith("custom-")).length;
 
@@ -90,6 +93,33 @@ export function Settings() {
   useEffect(() => {
     api.hostCapacity().then(setCap).catch(() => {});
   }, [qemu]);
+
+  // Live power source for the Power & performance card (AC, battery, saver).
+  useEffect(() => {
+    let alive = true;
+    const load = () => {
+      api
+        .powerStatus()
+        .then((p) => {
+          if (alive) setPower(p);
+        })
+        .catch(() => {});
+    };
+    load();
+    const timer = window.setInterval(load, 10000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  const powerLabel = !power
+    ? "Checking this PC's power source…"
+    : power.source === "battery"
+      ? `On battery${power.percent != null ? ` · ${power.percent}%` : ""}${power.saver ? " · battery saver on" : ""}`
+      : power.has_battery
+        ? `Plugged in${power.percent != null && power.percent < 100 ? ` · ${power.percent}%${power.charging ? ", charging" : ""}` : ""}${power.saver ? " · battery saver on" : ""}`
+        : "Desktop / no battery · plugged in";
 
   const checkUpdates = async () => {
     setChecking(true);
@@ -629,7 +659,7 @@ export function Settings() {
             </div>
             <div className="settings-row">
               <div className="settings-label">
-                <div className="k">AnyOS {version || "0.6.0"}</div>
+                <div className="k">AnyOS {version || "0.7.0"}</div>
                 <div className="s" role="status" aria-live="polite">
                   {note}
                   {available?.notes && (
@@ -683,11 +713,179 @@ export function Settings() {
             </div>
           </div>
 
+          <div className="section-label">
+            <BatteryCharging size={13} /> Power &amp; performance
+          </div>
+          <div className="card settings-card">
+            <div className="settings-row">
+              <div className="settings-label">
+                <div className="k">Power source right now</div>
+                <div className="s">
+                  Used by battery-aware pausing and Windows Battery Saver quiet mode. Changes are
+                  picked up within a few seconds.
+                </div>
+              </div>
+              <span className={`status-pill ${power?.source === "battery" ? "working" : "running"}`}>
+                <span className="dot" /> {powerLabel}
+              </span>
+            </div>
+            <div className="settings-row">
+              <div className="settings-label">
+                <div className="k">Pause machines while I&apos;m away</div>
+                <div className="s">
+                  When the AnyOS window has been in the background (or minimised) for a while,
+                  running Linux machines pause and free the CPU. They resume on their own the moment
+                  you come back to AnyOS. A manual pause is never undone automatically.
+                </div>
+              </div>
+              <input
+                className="settings-check"
+                aria-label="Pause machines while I am away"
+                type="checkbox"
+                checked={form.auto_suspend_idle}
+                onChange={(e) => set("auto_suspend_idle", e.target.checked)}
+              />
+            </div>
+            <div className="settings-row">
+              <div className="settings-label">
+                <div className="k">Away timeout</div>
+                <div className="s">How long AnyOS stays in the background before machines pause.</div>
+              </div>
+              <select
+                className="input settings-input"
+                aria-label="Minutes away before pausing machines"
+                value={form.idle_suspend_minutes}
+                disabled={!form.auto_suspend_idle || form.keep_running_while_away}
+                onChange={(e) => set("idle_suspend_minutes", Number(e.target.value))}
+              >
+                {[1, 2, 5, 10, 15, 30, 60]
+                  .concat(
+                    [1, 2, 5, 10, 15, 30, 60].includes(form.idle_suspend_minutes)
+                      ? []
+                      : [form.idle_suspend_minutes],
+                  )
+                  .sort((a, b) => a - b)
+                  .map((m) => (
+                    <option key={m} value={m}>
+                      {m === 1 ? "1 minute" : `${m} minutes`}
+                    </option>
+                  ))}
+              </select>
+            </div>
+            <div className="settings-row">
+              <div className="settings-label">
+                <div className="k">Keep running while I&apos;m away</div>
+                <div className="s">
+                  Never pause machines automatically. Turn this on when Linux is rendering,
+                  downloading or compiling in the background and must not be interrupted.
+                </div>
+              </div>
+              <input
+                className="settings-check"
+                aria-label="Keep machines running while I am away"
+                type="checkbox"
+                checked={form.keep_running_while_away}
+                onChange={(e) => set("keep_running_while_away", e.target.checked)}
+              />
+            </div>
+            <div className="settings-row">
+              <div className="settings-label">
+                <div className="k">Pause on battery power</div>
+                <div className="s">
+                  While this PC runs on its battery, running machines pause to save power and resume
+                  when the charger is connected again. Desktops without a battery are unaffected.
+                </div>
+              </div>
+              <input
+                className="settings-check"
+                aria-label="Pause machines on battery power"
+                type="checkbox"
+                checked={form.pause_on_battery}
+                onChange={(e) => set("pause_on_battery", e.target.checked)}
+              />
+            </div>
+            <div className="settings-row">
+              <div className="settings-label">
+                <div className="k">Quiet mode</div>
+                <div className="s">
+                  Run Linux engines at below-normal priority so Windows stays cool and responsive.
+                  Quiet mode also engages by itself while Windows Battery Saver is on.
+                </div>
+              </div>
+              <input
+                className="settings-check"
+                aria-label="Quiet mode"
+                type="checkbox"
+                checked={form.quiet_mode}
+                onChange={(e) => set("quiet_mode", e.target.checked)}
+              />
+            </div>
+            <div className="settings-row">
+              <div className="settings-label">
+                <div className="k">Host-load guard</div>
+                <div className="s">
+                  When other Windows apps keep this PC above 85% CPU for a few seconds, Linux
+                  machines drop to below-normal priority so Windows stays responsive, and return to
+                  normal when things calm down.
+                </div>
+              </div>
+              <input
+                className="settings-check"
+                aria-label="Host-load guard"
+                type="checkbox"
+                checked={form.host_load_guard}
+                onChange={(e) => set("host_load_guard", e.target.checked)}
+              />
+            </div>
+            <div className="settings-row">
+              <div className="settings-label">
+                <div className="k">Preload Workbench when AnyOS starts</div>
+                <div className="s">
+                  Start the default Workbench machine in the background at launch so clicking Open
+                  shows its desktop right away. Off by default — nothing starts in the background
+                  unless you turn this on.
+                </div>
+              </div>
+              <input
+                className="settings-check"
+                aria-label="Preload Workbench when AnyOS starts"
+                type="checkbox"
+                checked={form.preload_workbench}
+                onChange={(e) => set("preload_workbench", e.target.checked)}
+              />
+            </div>
+            <div className="settings-row">
+              <div className="settings-label">
+                <div className="k">Restore points to keep</div>
+                <div className="s">
+                  Each new restore point removes older ones beyond this number, so the disk does not
+                  keep growing. 0 keeps every restore point until you delete it yourself.
+                </div>
+              </div>
+              <select
+                className="input settings-input"
+                aria-label="Restore points to keep per machine"
+                value={form.restore_points_keep}
+                onChange={(e) => set("restore_points_keep", Number(e.target.value))}
+              >
+                <option value={0}>Keep all</option>
+                {[1, 2, 3, 5, 10]
+                  .concat([1, 2, 3, 5, 10].includes(form.restore_points_keep) ? [] : [form.restore_points_keep])
+                  .sort((a, b) => a - b)
+                  .map((n) => (
+                    <option key={n} value={n}>
+                      Keep newest {n}
+                    </option>
+                  ))}
+              </select>
+            </div>
+          </div>
+
           <div className="settings-save">
             <button className="btn primary" onClick={save} disabled={!dirty || saving}>
               <Save size={15} /> {saving ? "Saving…" : dirty ? "Save changes" : "Saved"}
             </button>
-            <span className="version">AnyOS {version || "0.6.0"}</span>
+            <span className="version">AnyOS {version || "0.7.0"}</span>
           </div>
 
           <SelfCare />
