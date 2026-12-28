@@ -340,8 +340,9 @@ anyos/
 
 ## Published release
 
-[AnyOS 0.5.1](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.5.1) was published on
-2026-12-28T06:07:25Z (previous releases
+[AnyOS 0.6.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.6.0) was published on
+2026-12-28T19:03:21Z (previous releases
+[v0.5.1](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.5.1),
 [v0.5.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.5.0),
 [v0.4.1](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.4.1),
 [v0.4.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.4.0),
@@ -350,20 +351,20 @@ anyos/
 Installers and large content assets are gitignored build outputs produced by the tagged Release
 workflow; they are not stored in git.
 
-| Asset (v0.5.1) | Size | SHA-256 |
+| Asset (v0.6.0) | Size | SHA-256 |
 |---|---:|---|
-| `AnyOS_0.5.1_x64-setup.exe` | 13,971,692 bytes | `59b9a2b59228742c582c5d75eb8da5f69c30e250684cf4dcc5f58d3343707620` |
-| `AnyOS_0.5.1_x64_en-US.msi` | 15,958,016 bytes | `1ccecfa45a096d6c5446b319969bbe26959c9ce73ba07efe96913a719592a82a` |
-| `anyos-engine-0.5.1.zip` | 88,318,756 bytes | `756909fdea79cf2dfb610b1ff4749a94a6ce24c19145dccf2254b222d185ff4f` |
-| `anyos-workbench-0.5.1.qcow2` | 1,975,946,752 bytes (1.84 GiB) | `df98689a62cbd9892e2370b2e6ac5f2fd1a21d61fbee50e27e4f6726dacf4ea2` |
+| `AnyOS_0.6.0_x64-setup.exe` | 14,053,477 bytes | `6aa3733c9490f92c7a4ab76557bf9108a2d3cc7c64aeaab6323f58a03e420d7b` |
+| `AnyOS_0.6.0_x64_en-US.msi` | 16,068,608 bytes | `83755970197149cd5776973b704e6218cc552250b84077b466c1c1a92cf3fdce` |
+| `anyos-engine-0.6.0.zip` | 88,318,756 bytes | `0c185c07ba23fdbd40941315ed39c24663278dd452388d89466841e4f3bc34e4` |
+| `anyos-workbench-0.6.0.qcow2` | 1,976,520,704 bytes (1.84 GiB) | `08e8dad71223368741d8be0237ba393318a1149b471ccbaf3432f7d76b9ba1a7` |
 
 `latest.json` and updater `.sig` files are signed by the repository's production Tauri key. The
 manifest is reachable at
 [`/releases/latest/download/bootstrap.json`](https://github.com/geethudinoyt/AnyOS/releases/latest/download/bootstrap.json),
 and the engine/workbench URLs in it resolve publicly (HEAD 200; component sizes/hashes match the manifest). Release
-workflow run `52234006449` built and uploaded 8 assets for v0.5.1 after fixing a PowerShell variable delimiter in the
-release-notes step (commit `58c5f14`); run `52230821384` had stopped before publishing. Manifests report version
-`0.5.1`. Rebuild locally with `scripts/build-workbench.sh` + `scripts/build-content.ps1` + `npm run tauri build`, or
-push a new `v*` tag to let the Release workflow build and publish the next version. Installs of v0.5.0, v0.4.1, v0.4.0,
-v0.3.1 and v0.3.0 update to v0.5.1 in Settings because all use the production signing key; v0.1.0 installs still need
-one manual v0.3.0+ install because of the earlier key rotation.
+workflow run `52360428401` built and published 8 assets for v0.6.0 (Workbench image job 7m36s, installer and content
+job 13m21s); CI run `52360409679` passed. Manifests report version `0.6.0`. Rebuild locally with
+`scripts/build-workbench.sh` + `scripts/build-content.ps1` + `npm run tauri build`, or push a new `v*` tag to let the
+Release workflow build and publish the next version. Installs of v0.5.1, v0.5.0, v0.4.1, v0.4.0, v0.3.1 and v0.3.0
+update to v0.6.0 in Settings because all use the production signing key; v0.1.0 installs still need one manual
+v0.3.0+ install because of the earlier key rotation.

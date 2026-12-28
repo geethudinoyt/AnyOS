@@ -312,3 +312,20 @@ Tag `v0.5.1` moved to commit `58c5f14` after fixing the release-notes PowerShell
 | `anyos-workbench-0.5.1.qcow2` | 1,975,946,752 bytes (1.84 GiB) | `df98689a62cbd9892e2370b2e6ac5f2fd1a21d61fbee50e27e4f6726dacf4ea2` |
 
 Public bootstrap.json and latest.json report 0.5.1 with matching hashes/notes; all asset URLs return HTTP 200.
+
+## v0.6.0 machine insights, self-test & repairs, health badges and Safe mode
+
+Version 0.6.0 ships the next roadmap batch (10 items): Machine insights for every machine (live CPU, memory, disk and network graphs for Windows and Linux, a guest process monitor with confirm-first Stop, "Why is this slow?" diagnostics and a built-in benchmark with tuning advice), a storage dashboard (actual vs virtual disk use, images, caches, backups), virtual-disk health check and repair (`qemu-img check`, confirm-first `-r all`), an end-to-end self-test, per-check Fix and Re-run in Self-check, per-component repair for engine, Workbench, guest agent and shared folders, health badges on machine cards, and Safe mode startup. The guest agent moves to version 3 with a `/metrics` endpoint. See `docs/ROADMAP.md` (10 shipped v0.6.0, 15 v0.5.1, 11 v0.5.0, 5 earlier, 17 partial, 92 planned) and `docs/PLAN.md` section "v0.6.0" for E2E evidence.
+
+### v0.6.0 published
+
+CI run `52360409679` passed and Release workflow run `52360428401` succeeded (Workbench image job 7m36s, installer and content job 13m21s). Published at <https://github.com/geethudinoyt/AnyOS/releases/tag/v0.6.0> on 2026-12-28T19:03:21Z with 8 assets:
+
+| Asset | Size | SHA-256 |
+|---|---:|---|
+| `AnyOS_0.6.0_x64-setup.exe` | 14,053,477 bytes | `6aa3733c9490f92c7a4ab76557bf9108a2d3cc7c64aeaab6323f58a03e420d7b` |
+| `AnyOS_0.6.0_x64_en-US.msi` | 16,068,608 bytes | `83755970197149cd5776973b704e6218cc552250b84077b466c1c1a92cf3fdce` |
+| `anyos-engine-0.6.0.zip` | 88,318,756 bytes | `0c185c07ba23fdbd40941315ed39c24663278dd452388d89466841e4f3bc34e4` |
+| `anyos-workbench-0.6.0.qcow2` | 1,976,520,704 bytes (1.84 GiB) | `08e8dad71223368741d8be0237ba393318a1149b471ccbaf3432f7d76b9ba1a7` |
+
+Public bootstrap.json and latest.json report 0.6.0 with matching hashes/notes; all asset URLs return HTTP 200 with matching lengths. Release body updated with the v0.6.0 highlights.
