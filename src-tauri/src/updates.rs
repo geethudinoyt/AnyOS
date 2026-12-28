@@ -253,6 +253,10 @@ pub async fn install_app_update(
     let total_downloaded = downloaded.load(std::sync::atomic::Ordering::Relaxed);
     match result {
         Ok(()) => {
+            crate::audit::record(
+                "update.install",
+                &format!("Installed AnyOS {version} from the {requested} channel"),
+            );
             progress(
                 "installed",
                 total_downloaded,

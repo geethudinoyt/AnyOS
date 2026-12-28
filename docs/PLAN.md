@@ -577,3 +577,42 @@ changes in testing.
 - Published assets: `AnyOS_0.5.0_x64-setup.exe` 13,866,554 bytes (`e53cdb900e7ebe3875b88f0c489ab3b7c0266caff24bf06ad86a6e98f9849eb2`), `AnyOS_0.5.0_x64_en-US.msi` 15,818,752 bytes (`575a6d93bc3db41d1f299275545c6278c4636d1ef56a1de91e8227b3f1370a9d`), `anyos-engine-0.5.0.zip` 88,318,756 bytes (`0b40a334c87ba05504988c5283963f699b52f79965a55bf4665a76e56ad6d21c`), `anyos-workbench-0.5.0.qcow2` 1,976,901,632 bytes / 1.84 GiB (`bd9f744196ef4f91069c4df638cbe55156802a49201933f7faa04aca2443a1c0`), plus `.sig` files, `latest.json` and `bootstrap.json`.
 - Public `/releases/latest/download/bootstrap.json` and `latest.json` return HTTP 200 and report version 0.5.0; component sizes/hashes match the bootstrap manifest; HEAD requests for setup.exe, MSI, engine zip, Workbench qcow2, bootstrap.json and latest.json all return 200. The Workbench image is under GitHub's 2 GiB asset limit by ~170 MB and was built by the release workflow with `python3-tk` and the checklist helper files baked into `scripts/build-workbench.sh`. The updater manifest notes and release body were updated to the v0.5.0 highlights (make-latest.ps1 default notes made generic for future releases; release.yml passes the v0.5.0 notes).
 - Remaining honest notes: the final v0.5.0 Workbench image was built and published by CI and its checklist install path was verified in the real app on the v0.4.1 base; a fresh cold-boot of the v0.5.0 qcow2 itself was not repeated locally. Re-uploaded the updater manifest after replacing its notes so both the tagged asset URL and /releases/latest/download/latest.json now serve the v0.5.0 notes. Hardware 3D remains an opt-in preview (not default) because GL presentation was unstable after focus/modeset changes in local testing.
+
+## v0.5.1: care, privacy, terminal tools and daily-use polish (2026-12-28)
+
+Another 15 shipped items and 5 partial items from the 150 roadmap (see `docs/ROADMAP.md`; now 15 shipped in v0.5.1, 11 in v0.5.0, 5 earlier, 18 partial, 101 planned).
+
+### Backend
+- `src-tauri/src/audit.rs`: append-only local `audit.log` JSONL (`record`, `recent`, commands `list_audit`/`clear_audit`); wired into VM start/stop/delete, terminal opens, Pack/App install/update/uninstall, restore points, full backups, update installs, home backups, cleanup deletes, disk compaction, diagnostics export, config export/import and agent token rotation.
+- `src-tauri/src/tools.rs`: `list_guest_ports` (parses `ss -ltnpH`, skips infrastructure ports 22/53/5355/7788), `backup_home` (SSH tar.gz of guest home excluding share/caches/heavy dirs to `AnyOS/Backups`), `compact_vm_disk` (qemu-img convert -c preserving backing file, qemu-img check, rename swap, reports reclaimed bytes), `cleanup_scan`/`cleanup_delete` (old downloads, unused images protecting all overlay backing chains and current Workbench, orphan VM folders, qemu.previous; deletes only under data_dir after confirmation), `create_diagnostics` (local zip summary.json + diagnostics.txt + last 80 lines of qemu-start.log per VM, privacy preview, sanitized settings/VMs, editable report, prefilled issue URL), `export_config`/`import_config` (schema-1 JSON with settings sans password and machine configs; applies settings and updates matching stopped VMs), `privacy_report`, `learning_milestones`.
+- `src-tauri/src/clipboard.rs`: native Win32 Unicode clipboard read/write commands (`clipboard_read_text`, `clipboard_write_text`) so copy/paste never triggers a WebView2 permission prompt.
+- `src-tauri/src/agent.rs`: `rotate_agent_token` installs a fresh token, restarts the guest agent and sync loop, rolls the record back if the guest agent does not come back.
+- Frontend uses the native clipboard bridge in Terminal, Display, Coach and MaintenanceCenter.
+
+### Frontend
+- `Terminal.tsx`: tab shortcuts (Ctrl+Shift+T/W), scrollback search with match counter and F3/Shift+F3, copy/copy-all/paste, font zoom 9-28 px persisted in `anyos.terminal.prefs`, four themes, and a Snippets drawer (5 default + custom snippets, persist in `anyos.terminal.snippets`, explain-before-run confirmation).
+- `ShortcutsModal.tsx` (F1 / Ctrl+? / palette action) lists AnyOS and Linux desktop shortcuts.
+- `PortsModal.tsx`: listening-inside-Linux list with Forward & open, refresh, 10 dev-port presets.
+- `BackupsModal.tsx`: Back up home folder (running) and Compact disk (stopped) sections with results.
+- `MaintenanceCenter.tsx` in Settings: cleanup assistant, diagnostics bundle + privacy preview + editable report + issue link, config export/import via native file dialogs, privacy report, activity & update history (with clear), per-VM agent token rotation and What's new button.
+- `WhatsNewModal.tsx` + App: shown once when `lastSeenVersion` differs from the running version; saved on close; can be reopened from Settings or the palette.
+- `DidYouKnow.tsx` tips in Apps and Packs empty states; `Packs.tsx` free-space/installed-pack recommendations and automatic Lite suggestion; `Learn.tsx` milestone strip from `learning_milestones`.
+- Pack recommendation units fixed after E2E showed the first version compared GB with MB.
+
+### Verified in the real debug app (fresh data dir, downloaded v0.5.0 Workbench base, WHPX, VNC)
+- Shortcut overlay F1 opened 19 rows; Esc closed.
+- Terminal: zoom 14 px changed 171x33 -> 159x31 and persisted; Light theme persisted; Copy all copied 134 chars including COPY_ALL_TOKEN_555 (native clipboard read verified); Paste inserted PASTE_TOKEN_888 into the shell; custom snippet "Marker test" showed its explanation and only ran after confirmation (SNIPPET_CONFIRMED_77 appeared in the shell after, not before).
+- Ports: python http.server 8123 appeared as python3:8123; Forward & open added tcp 8123->8123 and Windows fetched the directory listing; ten presets shown.
+- Home backup: `home-my-linux-pc-20261228-104300.tar.gz` (14,132 bytes) under AnyOS/Backups contains `./b2-home-marker.txt`.
+- Compact: after writing and deleting 60 MB random data in the guest, disk overlay was 147,783,680 bytes; Compact disk reported "Reclaimed 133.1 MB - the disk is now 7.9 MB (was 140.9 MB)", qemu-img info kept `backing file: workbench-0.5.0.qcow2`, size 7.88 MiB, and the machine restarted to agent health OK (Debian 13, kernel 6.12.122+deb13-amd64).
+- Cleanup: scan found exactly the three seeded items (old-unused.qcow2 3.0 MB, dummy-old.bin 2.0 MB, orphan-test 1.0 MB) and kept workbench-0.5.0.qcow2; Delete selected with native confirmation freed 6.0 MB and removed all three.
+- Diagnostics: zip `anyos-diagnostics-20261228-104528.zip` contains summary.json, diagnostics.txt and logs/my-linux-pc-qemu-start.log; verified absent: agent token and guest password; preview listed every item; Copy report wrote the report to the clipboard.
+- Privacy report showed "telemetry: none", "No analytics..." and local paths; history showed 10 events (cleanup.delete, agent.rotate, home.backup, terminal.open, vm.start, diagnostics.export).
+- Config: exported JSON has settings with empty password and 1 machine config, no agent token; changing notify true/false restored exported false; setting gpu auto then import restored native with "Machines updated: My Linux PC" once stopped.
+- Token rotation: old token -> HTTP 401, new token -> HTTP 200 on the agent /health endpoint; toast and audit entry recorded.
+- What's new: after setting lastSeenVersion 0.5.0 and reloading, modal showed "What is new in AnyOS 0.5.1" with 7 items; Start exploring stored 0.5.1; reopening via event worked.
+- Packs: once the MB/GB unit bug was fixed, Suggested badges appeared on Data & AI and Containers with "Fits comfortably on this machine"; empty search showed the Did you know tip. Learn milestones: 6 shown, 4 achieved (first machine, desktop explorer, shell starter, file bridge; pack and restore remain for the user).
+- Checks: cargo fmt, clippy -D warnings, 65 tests, npm run build, catalog/secret/helper/YAML/JSON checks.
+
+### Release v0.5.1
+- Version 0.5.1 in package files, Cargo, tauri.conf, scripts and workflow defaults. Release details recorded in `docs/release.md`.

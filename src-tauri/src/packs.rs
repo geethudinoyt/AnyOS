@@ -620,6 +620,8 @@ pub fn install_pack(
                     "The {pack_name} pack did not finish installing. Read the last messages above, then try again."
                 ),
             );
+        } else if ok {
+            crate::audit::record("pack.install", &format!("Installed the {pack_name} pack"));
         }
     });
     Ok(())
@@ -701,6 +703,8 @@ pub fn uninstall_pack(
                     "The {pack_name} pack did not finish uninstalling. Read the last messages above, then try again."
                 ),
             );
+        } else if ok {
+            crate::audit::record("pack.uninstall", &format!("Removed the {pack_name} pack"));
         }
     });
     Ok(())

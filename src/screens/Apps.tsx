@@ -16,6 +16,7 @@ import {
 import { api } from "../lib/api";
 import { useStore } from "../lib/store";
 import { navigate } from "../lib/router";
+import { DidYouKnow } from "../components/DidYouKnow";
 import type { AppEntry, AppEvent } from "../types";
 
 type ActionState =
@@ -377,7 +378,10 @@ export function Apps() {
           );
         })}
         {visible.length === 0 && (
-          <div className="apps-empty">Nothing matches that search.</div>
+          <div className="apps-empty">
+            Nothing matches that search.
+            <DidYouKnow seed={visible.length + 5} />
+          </div>
         )}
       </div>
 

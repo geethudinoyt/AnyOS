@@ -1,14 +1,39 @@
 # AnyOS roadmap: the 150 upgrades
 
-Status as of AnyOS **v0.5.0** (this release). Every item from the 150-upgrade list is tracked here; items without a status in the table below are **Planned** (not implemented yet).
+Status as of AnyOS **v0.5.1**. Every item from the 150-upgrade list is tracked here; items without a status in the table below are **Planned** (not implemented yet).
 
 ## Legend
 
-- **Shipped v0.5.0** - implemented and verified in this release.
+- **Shipped v0.5.1** - implemented and verified in this release (Care, privacy & history batch).
+- **Shipped v0.5.0** - onboarding, apps lifecycle, Pack variants, auto-fit, terminal tabs/splits, palette, Coach and updates.
 - **Shipped earlier** - already delivered in v0.3.x or v0.4.x.
 - **Partial** - a useful part is shipped; the remaining part is still planned.
 - **Planned** - not implemented yet; kept on the backlog.
 
+## v0.5.1 batch (15 shipped, 5 partial)
+
+| # | Upgrade | Status | What shipped |
+| --- | --- | --- | --- |
+| 13 | Keyboard shortcut overlay (`Ctrl+?`) for both AnyOS and the guest desktop. | **Shipped v0.5.1** | F1 or Ctrl+? opens a shortcut sheet covering AnyOS and the Linux desktop; also in the command palette. |
+| 57 | Scrollback search, copy-all, paste and font-zoom shortcuts. | **Shipped v0.5.1** | Terminal search bar with match counter and F3/Shift+F3 navigation; Copy/Copy all/Paste toolbar buttons and Ctrl+Shift+C/V; Ctrl++/-/0 zoom; native Windows clipboard bridge without browser permission prompts. |
+| 58 | Terminal themes and font-size settings. | **Shipped v0.5.1** | Four terminal themes (Dark, Midnight blue, Light, High contrast) and 9-28 px font size persisted in localStorage and applied live to every open pane. |
+| 59 | Safe saved command snippets with "Explain this command before running". | **Shipped v0.5.1** | Snippets drawer with five safe defaults and custom snippets; Run always shows the command and explanation first, and only sends to the active shell after confirmation. |
+| 60 | Guest service port list with one-click "Open in Windows browser". | **Shipped v0.5.1** | Ports dialog lists TCP listeners from ss inside the running guest (system ports filtered) and offers Forward & open; verified with python http.server 8123. |
+| 61 | Port-forwarding manager for common dev ports (3000, 5173, 8000, etc.). | **Shipped v0.5.1** | Ten presets: 3000, 3001, 5173, 4173, 5000, 8000, 8080, 8888, 5432, 6379. |
+| 73 | One-click backup of the guest home directory to a Windows zip/folder. | **Shipped v0.5.1** | Backups dialog archives the Linux home folder over SSH to AnyOS\Backups\home-<machine>-<stamp>.tar.gz, skipping ~/AnyOS, caches and heavy build trees; verified archive contents. |
+| 86 | Disk compact tool: fstrim guest, shrink overlay, show reclaimed space. | **Shipped v0.5.1** | Backups dialog Compact disk runs qemu-img convert -c on the stopped overlay, preserves the backing file, passes qemu-img check, and reports reclaimed space; verified 140.9 MB -> 7.9 MB and rebooted the compacted machine. |
+| 88 | One-click cleanup assistant for old downloads, unused images and orphaned overlays. | **Shipped v0.5.1** | Settings Scan for cleanup lists old downloads, unused images (protecting current Workbench and every overlay chain), orphan VM folders and qemu.previous with sizes; Delete selected requires confirmation; verified 3 dummy items freed 6 MB while the real image stayed. |
+| 99 | Diagnostics bundle export (logs, versions, disk checks) with a privacy preview. | **Shipped v0.5.1** | Settings creates a local zip with summary.json, diagnostics.txt and last 80 QEMU start lines; preview lists every entry and confirms no passwords/tokens; bundle verified to exclude agent token and guest password. |
+| 102 | Settings and machine-config backup/restore across PCs. | **Shipped v0.5.1** | Settings Export/Import config writes JSON with settings (password blanked) and machine configs (resources, display mode, ports, profile); import restores settings and applies configs to matching stopped machines, reporting skipped/unmatched ones; verified round-trip. |
+| 110 | "Report a problem" that prepares a local report the user can review before sending. | **Shipped v0.5.1** | Diagnostics dialog offers an editable Markdown report, Copy report (native clipboard, verified), Copy bundle path and Open GitHub issue prefilled with the reviewed text. |
+| 117 | Audit log of installs, downloads, updates, shared-file changes and power actions. | **Shipped v0.5.1** | Local audit.log records VM start/stop/delete, terminal opens, Pack/App install/update/uninstall, restore/backup, update installs, home backup, cleanup, compact, config/diagnostics and token rotation; Settings View history lists entries with Clear history. |
+| 123 | Local privacy report proving no telemetry and showing what logs exist. | **Shipped v0.5.1** | Settings Privacy report lists AnyOS network destinations, local files/folders with sizes and notes; confirms telemetry: none. |
+| 124 | One-click guest-agent token rotation. | **Shipped v0.5.1** | Settings Rotate token restarts the guest agent with a fresh secret and folder sync; verified old token returns 401 and new token returns 200 on /health. |
+| 14 | “Did you know?” tips in loading, empty and success states. | **Partial** | Empty/search-state Did-you-know tips appear in Apps and Packs; loading and success-state tips are not everywhere yet. |
+| 26 | Pack recommendations based on hardware, free disk and already-installed packs. | **Partial** | Packs show up to two Suggested badges based on free space inside Linux and installed packs, and auto-suggest Lite when full does not fit; hardware-based heuristics are not included yet. |
+| 101 | Update history: installed versions, dates, signatures and changelog. | **Partial** | Update install events (version + channel) are recorded in the local history; signatures/changelog details are not stored per update yet. |
+| 149 | Learning milestones: first VM, first terminal command, first shared file, first Pack installed. | **Partial** | Learn shows six local milestones (first machine, desktop opened, terminal opened, shared file, Pack/App installed, restore point or backup). It tracks opens, not a specific first command. |
+| 150 | “What’s new” tour after each update highlighting only features relevant to that user. | **Partial** | What's-new dialog appears once after version change and on demand with the new feature highlights; it is not personalised per user. |
 ## v0.5.0 sprint (the 10 highlighted items)
 
 | # | Upgrade | Status | What shipped |
@@ -67,8 +92,8 @@ Status as of AnyOS **v0.5.0** (this release). Every item from the 150-upgrade li
 | 10 | Friendlier progress copy and “what’s happening now” explanations during setup and downloads. | Shipped earlier |
 | 11 | Guided shared-folder demo: drop a file on Windows, see it in Linux, send one back. | Planned |
 | 12 | Dismissible desktop tour on first Xfce login pointing out menu, terminal, files and Start Here. | Partial |
-| 13 | Keyboard shortcut overlay (`Ctrl+?`) for both AnyOS and the guest desktop. | Planned |
-| 14 | “Did you know?” tips in loading, empty and success states. | Planned |
+| 13 | Keyboard shortcut overlay (`Ctrl+?`) for both AnyOS and the guest desktop. | Shipped v0.5.1 |
+| 14 | “Did you know?” tips in loading, empty and success states. | Partial |
 | 15 | One-click “Start over safely” dialog that explains exactly what is kept and what is removed. | Shipped earlier |
 
 ### Workbench, Packs & apps (16–35)
@@ -85,7 +110,7 @@ Status as of AnyOS **v0.5.0** (this release). Every item from the 150-upgrade li
 | 23 | “Find a Linux alternative” search: type a Windows app name, get native/Flatpak options. | Planned |
 | 24 | More Packs: Web Dev, Robotics/ROS 2, LaTeX, Music Production, Photography, Homelab, Kids Coding, Language Learning, Light Video Editing. | Planned |
 | 25 | ⭐ “Lite” and “Full” variants for large packs so small disks can install just the core tools. (highlighted) | Shipped v0.5.0 |
-| 26 | Pack recommendations based on hardware, free disk and already-installed packs. | Planned |
+| 26 | Pack recommendations based on hardware, free disk and already-installed packs. | Partial |
 | 27 | App shortcuts in the Library that launch a guest application directly. | Planned |
 | 28 | Per-package progress, ETA and download speed breakdown during installs. | Planned |
 | 29 | Disk-space warning before installs: “This needs X GB inside Linux; Y GB free.” | Partial |
@@ -126,11 +151,11 @@ Status as of AnyOS **v0.5.0** (this release). Every item from the 150-upgrade li
 | # | Upgrade | Status |
 | --- | --- | --- |
 | 56 | ⭐ Terminal tabs and split panes. (highlighted) | Shipped v0.5.0 |
-| 57 | Scrollback search, copy-all, paste and font-zoom shortcuts. | Planned |
-| 58 | Terminal themes and font-size settings. | Planned |
-| 59 | Safe saved command snippets with “Explain this command before running”. | Planned |
-| 60 | Guest service port list with one-click “Open in Windows browser”. | Planned |
-| 61 | Port-forwarding manager for common dev ports (3000, 5173, 8000, etc.). | Planned |
+| 57 | Scrollback search, copy-all, paste and font-zoom shortcuts. | Shipped v0.5.1 |
+| 58 | Terminal themes and font-size settings. | Shipped v0.5.1 |
+| 59 | Safe saved command snippets with “Explain this command before running”. | Shipped v0.5.1 |
+| 60 | Guest service port list with one-click “Open in Windows browser”. | Shipped v0.5.1 |
+| 61 | Port-forwarding manager for common dev ports (3000, 5173, 8000, etc.). | Shipped v0.5.1 |
 | 62 | Built-in SFTP/file browser panel for VMs. | Planned |
 | 63 | Shared-folder controls: pause, sync now, interval, per-folder excludes. | Planned |
 | 64 | Sync activity log with file counts, sizes and retry. | Planned |
@@ -142,7 +167,7 @@ Status as of AnyOS **v0.5.0** (this release). Every item from the 150-upgrade li
 | 70 | Clipboard history with auto-clear for secrets. | Planned |
 | 71 | Drag-and-drop from Windows Explorer into a running VM window. | Planned |
 | 72 | Right-click “Open in Linux” Windows Explorer integration for folders/files. | Planned |
-| 73 | One-click backup of the guest home directory to a Windows zip/folder. | Planned |
+| 73 | One-click backup of the guest home directory to a Windows zip/folder. | Shipped v0.5.1 |
 | 74 | Shared-folder health check and permission repair tool. | Planned |
 | 75 | “Move files to another VM” transfer flow. | Planned |
 
@@ -160,9 +185,9 @@ Status as of AnyOS **v0.5.0** (this release). Every item from the 150-upgrade li
 | 83 | Power-aware behavior: pause VMs on battery/low power and resume on AC. | Planned |
 | 84 | Fast-start snapshot for Workbench so first open feels instantaneous. | Planned |
 | 85 | Optional background preload of the default Workbench at app launch. | Planned |
-| 86 | Disk compact tool: fstrim guest, shrink overlay, show reclaimed space. | Planned |
+| 86 | Disk compact tool: fstrim guest, shrink overlay, show reclaimed space. | Shipped v0.5.1 |
 | 87 | Storage dashboard showing actual vs virtual disk usage per VM, plus images/caches. | Planned |
-| 88 | One-click cleanup assistant for old downloads, unused images and orphaned overlays. | Planned |
+| 88 | One-click cleanup assistant for old downloads, unused images and orphaned overlays. | Shipped v0.5.1 |
 | 89 | Snapshot thinning/retention policy. | Planned |
 | 90 | Virtual disk health check and repair wizard. | Planned |
 | 91 | Network speed tuning and proxy configuration for QEMU user networking. | Planned |
@@ -178,10 +203,10 @@ Status as of AnyOS **v0.5.0** (this release). Every item from the 150-upgrade li
 | 96 | ⭐ Update channel selector (Stable/Beta) plus notify/download/install preferences. (highlighted) | Shipped v0.5.0 |
 | 97 | Content-update progress dialog and an explicit “roll back this content update” button. | Partial |
 | 98 | Doctor detail view with per-check “Fix” and “Re-run this check” buttons. | Planned |
-| 99 | Diagnostics bundle export (logs, versions, disk checks) with a privacy preview. | Planned |
+| 99 | Diagnostics bundle export (logs, versions, disk checks) with a privacy preview. | Shipped v0.5.1 |
 | 100 | Crash recovery that keeps the VM alive, reopens the display and offers logs. | Partial |
-| 101 | Update history: installed versions, dates, signatures and changelog. | Planned |
-| 102 | Settings and machine-config backup/restore across PCs. | Planned |
+| 101 | Update history: installed versions, dates, signatures and changelog. | Partial |
+| 102 | Settings and machine-config backup/restore across PCs. | Shipped v0.5.1 |
 | 103 | “Run self-test” button covering engine, Workbench, shares, network and agent end to end. | Partial |
 | 104 | Safe-mode launch without packs/shares to isolate problems. | Planned |
 | 105 | Per-component repair actions for engine, Workbench, agent and shared folders. | Planned |
@@ -189,7 +214,7 @@ Status as of AnyOS **v0.5.0** (this release). Every item from the 150-upgrade li
 | 107 | Storage alerts before downloads with one-click cleanup. | Planned |
 | 108 | Health badges and “why is this machine slow?” diagnostics for every VM. | Planned |
 | 109 | In-app release-notes viewer for app and content updates. | Partial |
-| 110 | “Report a problem” that prepares a local report the user can review before sending. | Planned |
+| 110 | “Report a problem” that prepares a local report the user can review before sending. | Shipped v0.5.1 |
 
 ### Security & privacy (111–125)
 
@@ -201,14 +226,14 @@ Status as of AnyOS **v0.5.0** (this release). Every item from the 150-upgrade li
 | 114 | Password-manager integration with one-click KeePassXC setup. | Planned |
 | 115 | Auto-lock AnyOS on idle and require Windows Hello to resume. | Planned |
 | 116 | Optional shared-folder malware scan (ClamAV) before opening files. | Planned |
-| 117 | Audit log of installs, downloads, updates, shared-file changes and power actions. | Planned |
+| 117 | Audit log of installs, downloads, updates, shared-file changes and power actions. | Shipped v0.5.1 |
 | 118 | Clipboard auto-clear timer and a “never sync passwords” rule. | Planned |
 | 119 | Update-signing details panel showing the verified key fingerprint. | Planned |
 | 120 | Secure wipe/delete VM with irreversible shred option. | Planned |
 | 121 | Read-only vs read-write permission review for each shared folder. | Planned |
 | 122 | Allowlisted-destination network mode for beginners. | Planned |
-| 123 | Local privacy report proving no telemetry and showing what logs exist. | Planned |
-| 124 | One-click guest-agent token rotation. | Planned |
+| 123 | Local privacy report proving no telemetry and showing what logs exist. | Shipped v0.5.1 |
+| 124 | One-click guest-agent token rotation. | Shipped v0.5.1 |
 | 125 | Clear warning when exporting snapshots/configs that may contain secrets. | Planned |
 
 ### Developer & power tools (126–140)
@@ -244,14 +269,15 @@ Status as of AnyOS **v0.5.0** (this release). Every item from the 150-upgrade li
 | 147 | Community pack and distro recommendations with verified-contributor badges. | Planned |
 | 148 | Shareable setup recipes (safe JSON, no credentials) imported from a URL with preview. | Planned |
 | 149 | Learning milestones: first VM, first terminal command, first shared file, first Pack installed. | Partial |
-| 150 | “What’s new” tour after each update highlighting only features relevant to that user. | Planned |
+| 150 | “What’s new” tour after each update highlighting only features relevant to that user. | Partial |
 
 ## Summary counts
 
+- Shipped v0.5.1: 15
 - Shipped v0.5.0: 11
 - Shipped earlier: 5
-- Partial: 13
-- Planned: 121
+- Partial: 18
+- Planned: 101
 - Total: 150
 
 ## Backlog principles

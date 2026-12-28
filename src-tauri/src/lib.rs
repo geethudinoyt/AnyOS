@@ -1,8 +1,10 @@
 mod agent;
 mod apps;
+mod audit;
 mod backups;
 mod bootstrap;
 mod catalog;
+mod clipboard;
 mod display;
 mod doctor;
 mod gpu;
@@ -17,6 +19,7 @@ mod settings;
 mod storage;
 mod store;
 mod terminal;
+mod tools;
 mod updates;
 mod vm;
 mod vnc;
@@ -104,6 +107,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             qemu::qemu_status,
             qemu::open_target,
+            clipboard::clipboard_read_text,
+            clipboard::clipboard_write_text,
             bootstrap::bootstrap_status,
             bootstrap::bootstrap_run,
             bootstrap::bootstrap_check_updates,
@@ -170,6 +175,19 @@ pub fn run() {
             agent::agent_health,
             agent::agent_notices,
             agent::agent_reinstall,
+            agent::rotate_agent_token,
+            audit::list_audit,
+            audit::clear_audit,
+            tools::list_guest_ports,
+            tools::backup_home,
+            tools::compact_vm_disk,
+            tools::cleanup_scan,
+            tools::cleanup_delete,
+            tools::create_diagnostics,
+            tools::export_config,
+            tools::import_config,
+            tools::privacy_report,
+            tools::learning_milestones,
             catalog::add_custom_distro,
             catalog::remove_custom_distro,
             profiles::get_profiles,

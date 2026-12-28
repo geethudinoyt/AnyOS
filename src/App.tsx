@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Channel } from "@tauri-apps/api/core";
+import { getVersion } from "@tauri-apps/api/app";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Info, X } from "lucide-react";
 import { TitleBar } from "./components/TitleBar";
 import { Sidebar } from "./components/Sidebar";
 import { CommandPalette } from "./components/CommandPalette";
+import { ShortcutsModal } from "./components/ShortcutsModal";
+import { WhatsNewModal } from "./components/WhatsNewModal";
 import { Library } from "./screens/Library";
 import { Catalog } from "./screens/Catalog";
 import { DistroScreen } from "./screens/Distro";
@@ -36,6 +39,9 @@ export default function App() {
   const dismissToast = useStore((s) => s.dismissToast);
   const [target, setTarget] = useState<{ distro: Distro; path: string } | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
+  const [appVersion, setAppVersion] = useState("0.5.1");
   const settings = useStore((s) => s.settings);
   const updateCheckStarted = useRef(false);
   const route = useRoute();
@@ -44,27 +50,64 @@ export default function App() {
     init();
   }, [init]);
 
-  // Global command palette shortcut. Ctrl+K belongs to a running shell while
-  // the terminal or a desktop is in front, so the palette stays out of there
-  // (the sidebar button still opens it from the app screens).
+  // Global shortcuts: Ctrl+K command palette, F1 / Ctrl+? shortcut sheet.
+  // These belong to the terminal/desktop overlay while one is open, so the
+  // app-level listener stays out of their way there.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const st = useStore.getState();
+      const inOverlay = !!(st.terminalVm || st.displayVm);
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
-        const st = useStore.getState();
-        if (st.terminalVm || st.displayVm) return;
+        if (inOverlay) return;
         e.preventDefault();
         e.stopPropagation();
         setPaletteOpen((open) => !open);
+      } else if (
+        e.key === "F1" ||
+        ((e.ctrlKey || e.metaKey) && e.key === "?") ||
+        ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === "/")
+      ) {
+        if (inOverlay) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setShortcutsOpen(true);
       }
     };
     const onOpen = () => setPaletteOpen(true);
+    const onShortcuts = () => setShortcutsOpen(true);
+    const onWhatsNew = () => setWhatsNewOpen(true);
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("anyos:open-palette", onOpen);
+    window.addEventListener("anyos:shortcuts", onShortcuts);
+    window.addEventListener("anyos:whats-new", onWhatsNew);
     return () => {
       window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("anyos:open-palette", onOpen);
+      window.removeEventListener("anyos:shortcuts", onShortcuts);
+      window.removeEventListener("anyos:whats-new", onWhatsNew);
     };
   }, []);
+
+  // What's new after an update (not on a brand-new install).
+  useEffect(() => {
+    if (!ready) return;
+    getVersion()
+      .then((v) => {
+        setAppVersion(v);
+        const seen = localStorage.getItem("anyos.lastSeenVersion");
+        if (!seen) {
+          localStorage.setItem("anyos.lastSeenVersion", v);
+        } else if (seen !== v) {
+          setWhatsNewOpen(true);
+        }
+      })
+      .catch(() => {});
+  }, [ready]);
+
+  const closeWhatsNew = () => {
+    localStorage.setItem("anyos.lastSeenVersion", appVersion);
+    setWhatsNewOpen(false);
+  };
 
   // Startup update check, following the saved preferences. Nothing is
   // downloaded unless "download and install automatically" is enabled.
@@ -212,6 +255,8 @@ export default function App() {
       {terminalVm && <TerminalScreen id={terminalVm} />}
       <StorageAlertModal />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <WhatsNewModal open={whatsNewOpen} onClose={closeWhatsNew} version={appVersion} />
 
       <div className="toast-wrap" role="region" aria-label="Notifications" aria-live="polite">
         {toasts.map((t) => (

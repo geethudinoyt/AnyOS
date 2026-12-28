@@ -294,3 +294,8 @@ production updater key and carries the v0.5.0 notes; all installer/engine/Workbe
 HTTP 200. The v0.5.0 Workbench image adds `python3-tk` and the checklist helper files through
 `scripts/build-workbench.sh`, keeping the image under GitHub's 2 GiB asset limit. See `docs/PLAN.md`
 section "v0.5.0" for the feature verification record and `docs/ROADMAP.md` for all 150 items.
+
+## v0.5.1 care, privacy and terminal tools
+
+Version 0.5.1 ships the next roadmap batch: keyboard shortcut sheet (F1 / Ctrl+?), terminal scrollback search, copy/copy-all/paste through a native Windows clipboard bridge, font zoom, four terminal themes and explain-before-run snippets, listening guest ports with Forward & open, ten dev-port presets, one-click home folder archive, stopped-disk compaction, cleanup assistant, sanitized diagnostics bundle with privacy preview and problem report, config export/import, local privacy report, activity and update history, agent token rotation, what's-new dialog, empty-state tips, Pack recommendations and Learn milestones.
+See `docs/ROADMAP.md` (15 shipped v0.5.1, 11 v0.5.0, 5 earlier, 18 partial, 101 planned) and `docs/PLAN.md` section "v0.5.1" for E2E evidence.

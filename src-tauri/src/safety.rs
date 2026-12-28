@@ -145,9 +145,12 @@ pub fn create_restore_point(
     }
     img(&disk, &["snapshot", "-c", &tag])?;
     crate::onboarding::mark_restore_point_saved(&rec);
+    crate::audit::record(
+        "restore.create",
+        &format!("Saved restore point {tag} on {}", rec.name),
+    );
     list_restore_points_for(&rec)
 }
-
 #[tauri::command]
 pub fn restore_to_point(id: String, tag: String) -> Result<Vec<RestorePointInfo>, String> {
     let rec = store::load(&id).map_err(|e| e.to_string())?;
@@ -165,6 +168,10 @@ pub fn restore_to_point(id: String, tag: String) -> Result<Vec<RestorePointInfo>
         return Err("That restore point no longer exists on this machine.".into());
     }
     img(&disk, &["snapshot", "-a", &tag])?;
+    crate::audit::record(
+        "restore.restore",
+        &format!("Restored {tag} on {}", rec.name),
+    );
     list_restore_points_for(&rec)
 }
 

@@ -680,6 +680,59 @@ pub async fn agent_notices(id: String) -> Result<Option<AgentNotices>, String> {
     Ok(notices(rec.agent_port, &rec.agent_token).await)
 }
 
+/// Replace the machine's agent token with a fresh one and restart the guest
+/// agent. The old token stops working immediately; running folder sync is
+/// restarted with the new token.
+#[tauri::command]
+pub async fn rotate_agent_token(id: String) -> Result<String, String> {
+    let mut rec = store::load(&id).map_err(|e| e.to_string())?;
+    if !crate::vm::record_alive(&rec) {
+        return Err("Start the machine first - the agent runs inside Linux.".into());
+    }
+    if rec.agent_port == 0 {
+        return Err("This machine has no agent yet.".into());
+    }
+    let old_token = rec.agent_token.clone();
+    let new_token = uuid::Uuid::new_v4().simple().to_string();
+    rec.agent_token = new_token.clone();
+    store::save(&rec).map_err(|e| e.to_string())?;
+
+    let ssh = rec.ssh_port;
+    let user = rec.user();
+    let token = new_token.clone();
+    let agent_port = rec.agent_port;
+    let monitor = rec.monitor_port;
+    let pid = rec.pid;
+    let pid_start = rec.pid_start;
+    let host_dir = rec.share_dir();
+    let state_path = store::vm_dir(&id).join("sync-state.json");
+    let name = rec.name.clone();
+    let install_id = id.clone();
+
+    let installed = tauri::async_runtime::spawn_blocking(move || install(ssh, &user, &token))
+        .await
+        .map_err(|e| e.to_string())?;
+    if !installed {
+        if let Ok(mut r) = store::load(&install_id) {
+            r.agent_token = old_token;
+            let _ = store::save(&r);
+        }
+        return Err(
+            "The guest agent did not restart with the new token; the old token was kept.".into(),
+        );
+    }
+    let ok_user = rec.user();
+    let _ = crate::vm::ensure_share_pub(rec.ssh_port, &ok_user);
+    tauri::async_runtime::spawn(sync_loop(
+        id, agent_port, new_token, host_dir, monitor, pid, pid_start, state_path,
+    ));
+    crate::audit::record(
+        "agent.rotate",
+        &format!("Rotated the guest agent token for {name}"),
+    );
+    Ok("Agent token rotated. The old token no longer works and folder sync was restarted.".into())
+}
+
 /// Re-install the agent and restart the folder sync. Used by the app to
 /// self-heal a machine whose agent stopped answering.
 #[tauri::command]

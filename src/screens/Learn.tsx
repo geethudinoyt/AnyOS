@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
   BookOpen,
@@ -17,6 +17,8 @@ import {
 import { useStore } from "../lib/store";
 import { navigate } from "../lib/router";
 import { DistroOrb } from "../components/DistroOrb";
+import { api } from "../lib/api";
+import type { Milestone } from "../types";
 
 type Goal = {
   id: string;
@@ -197,7 +199,16 @@ const READING = [
 export function Learn() {
   const catalog = useStore((s) => s.catalog);
   const profiles = useStore((s) => s.profiles);
+  const vms = useStore((s) => s.vms);
   const [goal, setGoal] = useState<string>("start");
+  const [milestones, setMilestones] = useState<Milestone[]>([]);
+
+  useEffect(() => {
+    api
+      .learningMilestones()
+      .then(setMilestones)
+      .catch(() => setMilestones([]));
+  }, [vms.length]);
 
   const active = GOALS.find((g) => g.id === goal) ?? GOALS[0];
   const picks = useMemo(
@@ -231,6 +242,29 @@ export function Learn() {
           </div>
         </div>
       </div>
+
+      {milestones.length > 0 && (
+        <>
+          <div className="section-label">
+            <GraduationCap size={13} /> Your milestones
+          </div>
+          <div className="milestone-strip" aria-label="Learning milestones">
+            {milestones.map((m) => (
+              <div
+                key={m.id}
+                className={`milestone ${m.achieved ? "done" : ""}`}
+                title={m.description}
+              >
+                <span className="milestone-mark">{m.achieved ? "?" : "?"}</span>
+                <span className="milestone-copy">
+                  <b>{m.label}</b>
+                  <small>{m.description}</small>
+                </span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
 
       <div className="section-label">
         <Compass size={13} /> What are you here to do?

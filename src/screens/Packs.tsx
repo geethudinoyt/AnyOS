@@ -5,6 +5,7 @@ import { Boxes, Check, Download, Loader2, Search, ShieldCheck, Trash2, X } from 
 import { api } from "../lib/api";
 import { useStore } from "../lib/store";
 import { navigate } from "../lib/router";
+import { DidYouKnow } from "../components/DidYouKnow";
 import type { Pack, PackEvent, PackVariant } from "../types";
 
 type ActionState = "installing" | "uninstalling" | "error" | "remove-error";
@@ -40,6 +41,7 @@ export function Packs() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [log, setLog] = useState<{ pack: string; line: string } | null>(null);
   const [variantByPack, setVariantByPack] = useState<Record<string, string>>({});
+  const [freeMb, setFreeMb] = useState<number | null>(null);
 
   const target = vms.find((v) => v.id === vmId);
   const targetRunning = target?.running ?? false;
@@ -58,6 +60,89 @@ export function Packs() {
     setState({});
     setLog(null);
   }, [vmId]);
+
+  // Free space inside Linux drives Lite suggestions and Pack recommendations.
+  useEffect(() => {
+    if (!vmId || !targetRunning) {
+      setFreeMb(null);
+      return;
+    }
+    let cancelled = false;
+    const load = () => {
+      api
+        .storageReport(vmId)
+        .then((r) => {
+          if (!cancelled) setFreeMb(r.total_mb > 0 ? r.free_mb : null);
+        })
+        .catch(() => {
+          if (!cancelled) setFreeMb(null);
+        });
+    };
+    load();
+    const t = window.setInterval(load, 10000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(t);
+    };
+  }, [vmId, targetRunning, refreshKey]);
+
+  // Suggest Lite automatically for large packs when the full variant would
+  // not fit; never override an explicit choice.
+  useEffect(() => {
+    if (freeMb == null) return;
+    setVariantByPack((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const p of packs) {
+        if (next[p.id] || p.variants.length < 2) continue;
+        const full = p.variants[0];
+        if (full.disk_mb * 1024 > freeMb) {
+          const lite = p.variants.find((v) => v.id === "lite");
+          if (lite && lite.disk_mb * 1024 <= freeMb) {
+            next[p.id] = "lite";
+            changed = true;
+          }
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [packs, freeMb]);
+
+  const recommendations = useMemo(() => {
+    const out: Record<string, string> = {};
+    if (!targetRunning) return out;
+    const priority = ["containers", "data-ai", "rust", "gamedev", "study", "electronics", "video", "server", "security", "docker", "design3d"];
+    const available = packs.filter((p) => !installed.has(p.id));
+    if (available.length === 0) return out;
+    const free = freeMb; // MB of free space inside Linux
+    const ordered = [...available].sort((a, b) => {
+      const ai = priority.indexOf(a.id);
+      const bi = priority.indexOf(b.id);
+      return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi);
+    });
+    let added = 0;
+    for (const p of ordered) {
+      if (added >= 2) break;
+      const full = p.variants[0];
+      const lite = p.variants.find((v) => v.id === "lite");
+      if (free == null) {
+        if (installed.size === 0 && p.id === "containers") {
+          out[p.id] = "Good first toolkit";
+          added += 1;
+        }
+        continue;
+      }
+      const comfortable = free >= full.disk_mb + 512;
+      if (comfortable) {
+        out[p.id] = "Fits comfortably on this machine";
+        added += 1;
+      } else if (lite && free >= lite.disk_mb + 64) {
+        out[p.id] = `Suggested with Lite (${formatMb(lite.disk_mb)} fits your free space)`;
+        added += 1;
+      }
+    }
+    return out;
+  }, [packs, installed, freeMb, targetRunning]);
 
   // Read installed markers from the guest. Poll while this page is open so a
   // machine that is still booting catches up, and refresh after every action.
@@ -313,9 +398,19 @@ export function Packs() {
           return (
             <div key={pack.id} className="app-card pack-card">
               <div className="app-card-head">
-                <div className="app-name">{pack.name}</div>
+                <div className="app-name">
+                  {pack.name}
+                  {recommendations[pack.id] && (
+                    <span className="recommend-badge" title={recommendations[pack.id]}>
+                      Suggested
+                    </span>
+                  )}
+                </div>
                 <span className="app-cat">{pack.category}</span>
               </div>
+              {recommendations[pack.id] && !isInstalled && (
+                <div className="recommend-line">{recommendations[pack.id]}</div>
+              )}
               <div className="app-desc">{variant.blurb}</div>
               {hasVariants && (
                 <div
@@ -412,7 +507,12 @@ export function Packs() {
             </div>
           );
         })}
-        {visible.length === 0 && <div className="apps-empty">Nothing matches that search.</div>}
+        {visible.length === 0 && (
+          <div className="apps-empty">
+            Nothing matches that search.
+            <DidYouKnow seed={visible.length + 3} />
+          </div>
+        )}
       </div>
 
       {log && (

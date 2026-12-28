@@ -17,6 +17,7 @@ import {
 } from "../lib/coach";
 import { navigate } from "../lib/router";
 import { useStore } from "../lib/store";
+import { api } from "../lib/api";
 
 function matchesQuery(topic: CoachTopic, query: string): number {
   const q = query.trim().toLowerCase();
@@ -65,12 +66,12 @@ export function Coach() {
 
   const copy = async (cmd: string) => {
     try {
-      await navigator.clipboard.writeText(cmd);
+      await api.clipboardWriteText(cmd);
       setCopied(cmd);
       toast("Command copied", "success");
       window.setTimeout(() => setCopied((c) => (c === cmd ? null : c)), 1600);
-    } catch {
-      toast("Could not copy - select the command text instead", "error");
+    } catch (e) {
+      toast(String(e), "error");
     }
   };
 

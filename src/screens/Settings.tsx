@@ -26,6 +26,7 @@ import type {
   Settings as AppSettings,
 } from "../types";
 import { SelfCare } from "../components/SelfCare";
+import { MaintenanceCenter } from "../components/MaintenanceCenter";
 
 export function Settings() {
   const qemu = useStore((s) => s.qemu);
@@ -628,7 +629,7 @@ export function Settings() {
             </div>
             <div className="settings-row">
               <div className="settings-label">
-                <div className="k">AnyOS {version || "0.5.0"}</div>
+                <div className="k">AnyOS {version || "0.5.1"}</div>
                 <div className="s" role="status" aria-live="polite">
                   {note}
                   {available?.notes && (
@@ -686,10 +687,12 @@ export function Settings() {
             <button className="btn primary" onClick={save} disabled={!dirty || saving}>
               <Save size={15} /> {saving ? "Saving…" : dirty ? "Save changes" : "Saved"}
             </button>
-            <span className="version">AnyOS {version || "0.5.0"}</span>
+            <span className="version">AnyOS {version || "0.5.1"}</span>
           </div>
 
           <SelfCare />
+
+          <MaintenanceCenter />
 
           <div className="section-label" style={{ color: "var(--red)" }}>
             <Trash2 size={13} /> Start over

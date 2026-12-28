@@ -1843,6 +1843,7 @@ pub fn start_vm(
         state.ws_ports.lock().unwrap().insert(id.clone(), ws);
     }
 
+    crate::audit::record("vm.start", &format!("Started {}", rec.name));
     Ok(view(rec, &state))
 }
 
@@ -2760,14 +2761,21 @@ pub(crate) async fn stop_vm_inner(state: &AppState, id: &str) {
         r.suspended = false;
         let _ = store::save(&r);
     }
+    if let Some(r) = rec {
+        crate::audit::record("vm.stop", &format!("Stopped {}", r.name));
+    }
 }
 
 #[tauri::command]
 pub async fn delete_vm(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    let deleted_name = store::load(&id).ok().map(|r| r.name);
     stop_vm_inner(&state, &id).await;
     let dir = store::vm_dir(&id);
     if dir.exists() {
         std::fs::remove_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    if let Some(name) = deleted_name {
+        crate::audit::record("vm.delete", &format!("Deleted {name}"));
     }
     Ok(())
 }

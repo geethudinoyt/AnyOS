@@ -98,7 +98,7 @@ export function Display({ id }: { id: string }) {
         client.addEventListener("clipboard", (e: unknown) => {
           const text = (e as { detail?: { text?: string } })?.detail?.text;
           if (text) {
-            navigator.clipboard?.writeText(text).catch(() => {});
+            api.clipboardWriteText(text).catch(() => {});
             setSession(text.slice(0, 60));
           }
         });
@@ -396,7 +396,7 @@ export function Display({ id }: { id: string }) {
 
   const paste = async () => {
     try {
-      const text = await navigator.clipboard.readText();
+      const text = await api.clipboardReadText();
       if (!text) return;
       // noVNC forwards this to the guest as a VNC client cut-text event, which
       // the guest's clipboard manager picks up.

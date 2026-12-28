@@ -342,7 +342,7 @@ fn run_app_stream(
     script: &str,
     app_name: &str,
     on_event: &Channel<AppEvent>,
-) {
+) -> bool {
     let mut ok = false;
     let finished = vm::ssh_script(ssh_port, user, script, |line| {
         let done = line.contains("ANYOS_APP_DONE");
@@ -362,6 +362,7 @@ fn run_app_stream(
             ok: false,
         });
     }
+    ok
 }
 
 fn send_app_failure(on_event: &Channel<AppEvent>, message: String) {
@@ -433,7 +434,12 @@ pub fn install_app(id: String, app_id: String, on_event: Channel<AppEvent>) -> R
             send_app_failure(&on_event, "Unsupported package manager".into());
             return;
         };
-        run_app_stream(ssh_port, &user, &script, &entry.name, &on_event);
+        if run_app_stream(ssh_port, &user, &script, &entry.name, &on_event) {
+            crate::audit::record(
+                "app.install",
+                &format!("Installed {} in {}", entry.name, rec.name),
+            );
+        }
     });
     Ok(())
 }
@@ -470,7 +476,12 @@ pub fn update_app(id: String, app_id: String, on_event: Channel<AppEvent>) -> Re
             );
             return;
         };
-        run_app_stream(ssh_port, &user, &script, &entry.name, &on_event);
+        if run_app_stream(ssh_port, &user, &script, &entry.name, &on_event) {
+            crate::audit::record(
+                "app.update",
+                &format!("Updated {} in {}", entry.name, rec.name),
+            );
+        }
     });
     Ok(())
 }
@@ -522,7 +533,12 @@ pub fn uninstall_app(
             );
             return;
         };
-        run_app_stream(ssh_port, &user, &script, &entry.name, &on_event);
+        if run_app_stream(ssh_port, &user, &script, &entry.name, &on_event) {
+            crate::audit::record(
+                "app.uninstall",
+                &format!("Removed {} from {}", entry.name, rec.name),
+            );
+        }
     });
     Ok(())
 }

@@ -6,8 +6,10 @@ import {
   FolderOpen,
   GraduationCap,
   LayoutGrid,
+  Keyboard,
   LifeBuoy,
   Monitor,
+  Sparkles,
   PackageOpen,
   Pause,
   Play,
@@ -80,6 +82,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       { id: "go-learn", group: "Go to", label: "Learn", sub: "Guided Linux lessons and glossary", icon: GraduationCap, keywords: "guide tutorial help linux", run: go({ name: "learn" }) },
       { id: "go-coach", group: "Go to", label: "Linux Coach", sub: "Offline explanations for errors and how-to questions", icon: LifeBuoy, keywords: "help error explain troubleshoot offline", run: go({ name: "coach" }) },
       { id: "go-settings", group: "Go to", label: "Settings", sub: "Account, defaults, update channel, storage", icon: SettingsIcon, keywords: "preferences update channel beta stable", run: go({ name: "settings" }) },
+      { id: "act-shortcuts", group: "Actions", label: "Keyboard shortcuts", sub: "AnyOS and Linux desktop shortcut sheet (F1)", icon: Keyboard, keywords: "help keys f1 ctrl question", run: () => { onClose(); window.dispatchEvent(new Event("anyos:shortcuts")); } },
+      { id: "act-whats-new", group: "Actions", label: "What's new", sub: "Highlights of this AnyOS version", icon: Sparkles, keywords: "update changes release notes tour", run: () => { onClose(); window.dispatchEvent(new Event("anyos:whats-new")); } },
     ];
 
     const machineItems: PaletteItem[] = [];

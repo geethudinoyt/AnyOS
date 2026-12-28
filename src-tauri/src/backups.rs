@@ -242,6 +242,10 @@ fn create_inner(id: &str) -> Result<BackupInfo, String> {
         )
         .map_err(|e| e.to_string())?;
         crate::onboarding::mark_restore_point_saved(&rec);
+        crate::audit::record(
+            "backup.create",
+            &format!("Saved a full backup of {}", rec.name),
+        );
         info_for_dir(&dest_dir)
             .ok_or_else(|| "The backup was written but could not be read back.".to_string())
     })();

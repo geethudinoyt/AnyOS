@@ -404,3 +404,88 @@ export interface AppUpdateEvent {
   total: number | null;
   message: string | null;
 }
+
+export interface AuditEntry {
+  time: string;
+  event: string;
+  detail: string;
+}
+
+export interface GuestPort {
+  port: number;
+  process: string;
+  addresses: string;
+}
+
+export interface HomeBackupInfo {
+  path: string;
+  filename: string;
+  size_bytes: number;
+  message: string;
+}
+
+export interface CompactResult {
+  before_bytes: number;
+  after_bytes: number;
+  reclaimed_bytes: number;
+  message: string;
+}
+
+export interface CleanupItem {
+  id: string;
+  kind: string;
+  label: string;
+  detail: string;
+  path: string;
+  bytes: number;
+}
+
+export interface CleanupReport {
+  items: CleanupItem[];
+  total_bytes: number;
+  data_dir: string;
+}
+
+export interface CleanupResult {
+  deleted: number;
+  freed_bytes: number;
+  errors: string[];
+}
+
+export interface DiagnosticsBundle {
+  path: string;
+  size_bytes: number;
+  included: string[];
+  summary: string;
+  report_markdown: string;
+  issue_url: string;
+}
+
+export interface ConfigImportResult {
+  settings_applied: boolean;
+  machines_updated: string[];
+  machines_skipped: string[];
+  unmatched_machines: string[];
+  message: string;
+}
+
+export interface PrivacyFile {
+  path: string;
+  what: string;
+  exists: boolean;
+  bytes: number;
+}
+
+export interface PrivacyReport {
+  telemetry: boolean;
+  network_destinations: string[];
+  local_files: PrivacyFile[];
+  notes: string[];
+}
+
+export interface Milestone {
+  id: string;
+  label: string;
+  description: string;
+  achieved: boolean;
+}

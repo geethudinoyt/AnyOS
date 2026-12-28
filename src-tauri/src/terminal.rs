@@ -168,6 +168,10 @@ pub fn start_terminal(
             stdin: Arc::new(Mutex::new(stdin)),
         },
     );
+    crate::audit::record(
+        "terminal.open",
+        &format!("Opened a terminal for {}", rec.name),
+    );
     Ok(session)
 }
 

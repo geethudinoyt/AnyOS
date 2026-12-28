@@ -51,6 +51,8 @@ export function BackupsModal({ vmId, onClose }: { vmId?: string | null; onClose:
   const [label, setLabel] = useState("");
   const [folder, setFolder] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [homeResult, setHomeResult] = useState<string | null>(null);
+  const [compactResult, setCompactResult] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -200,6 +202,38 @@ export function BackupsModal({ vmId, onClose }: { vmId?: string | null; onClose:
       .backupsFolder()
       .then((p) => api.openTarget(p))
       .catch((e) => toast(String(e), "error"));
+  };
+
+  const backupHomeNow = async () => {
+    if (!vm) return;
+    setError(null);
+    setHomeResult(null);
+    setBusy("home");
+    try {
+      const info = await api.backupHome(vm.id);
+      setHomeResult(info.message);
+      toast("Home folder archived", "success");
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const compactNow = async () => {
+    if (!vm) return;
+    setError(null);
+    setCompactResult(null);
+    setBusy("compact");
+    try {
+      const res = await api.compactVmDisk(vm.id);
+      setCompactResult(res.message);
+      toast(res.message, "success");
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(null);
+    }
   };
 
   const labelStyle = { fontSize: 11.5, color: "var(--text-3)", lineHeight: 1.5 } as const;
@@ -365,6 +399,60 @@ export function BackupsModal({ vmId, onClose }: { vmId?: string | null; onClose:
                   );
                 })}
               </div>
+            </section>
+          )}
+
+          {vm && (
+            <section aria-label="Home folder and disk tools" style={{ marginTop: 24 }}>
+              <div className="block-title" style={{ marginBottom: 6 }}>
+                <FolderOpen size={13} style={{ verticalAlign: -2, marginRight: 6 }} />
+                Home folder archive &amp; disk space
+              </div>
+              <div style={labelStyle}>
+                Archive the Linux home folder into <code>AnyOS\Backups</code> while the machine is
+                running (skips the shared folder, caches and heavy build trees), or compact the
+                virtual disk after it is stopped to reclaim unused space on Windows.
+              </div>
+              <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+                <button
+                  className="btn"
+                  onClick={() => void backupHomeNow()}
+                  disabled={!running || !!busy}
+                  title="Archive the Linux home folder into AnyOS\Backups"
+                >
+                  {busy === "home" ? <Loader2 size={14} className="spin" /> : <Archive size={14} />}
+                  {busy === "home" ? "Archiving home folder?" : "Back up home folder"}
+                </button>
+                <button
+                  className="btn"
+                  onClick={() => void compactNow()}
+                  disabled={running || !!busy}
+                  title="Compress and compact this machine's disk file"
+                >
+                  {busy === "compact" ? <Loader2 size={14} className="spin" /> : <HardDrive size={14} />}
+                  {busy === "compact" ? "Compacting disk?" : "Compact disk"}
+                </button>
+              </div>
+              {!running && (
+                <div style={labelStyle}>
+                  Start the machine to archive its home folder.
+                </div>
+              )}
+              {running && (
+                <div style={labelStyle}>
+                  Stop the machine to compact its disk file.
+                </div>
+              )}
+              {homeResult && (
+                <div className="settings-note" style={{ color: "var(--green)", paddingBottom: 0, marginTop: 8 }}>
+                  {homeResult}
+                </div>
+              )}
+              {compactResult && (
+                <div className="settings-note" style={{ color: "var(--green)", paddingBottom: 0, marginTop: 8 }}>
+                  {compactResult}
+                </div>
+              )}
             </section>
           )}
 
