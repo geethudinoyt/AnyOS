@@ -879,6 +879,22 @@ mod tests {
         assert!(yaml.contains("/etc/gdm3/custom.conf"));
         assert!(yaml.contains(r#"[ -f "$conf" ]"#));
     }
+
+    #[test]
+    fn shred_overwrites_a_file_before_removal() {
+        let dir = std::env::temp_dir().join(format!("anyos-shred-test-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join("disk.qcow2");
+        let original = b"SUPER SECRET LINUX DATA repeated repeated repeated".repeat(64);
+        std::fs::write(&path, &original).unwrap();
+        let written = shred_file(&path).unwrap();
+        assert_eq!(written as usize, original.len());
+        let after = std::fs::read(&path).unwrap();
+        assert_eq!(after.len(), original.len());
+        assert_ne!(after, original);
+        assert!(!after.windows(12).any(|w| w == &original[..12]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 /// Virtual size of the Workbench overlay. The base image is sparse, so this
@@ -1084,6 +1100,11 @@ pub fn create_vm_inner(mut req: CreateVmRequest) -> Result<store::VmRecord, Stri
         safe_mode: false,
         perf_mode: "balanced".into(),
         suspend_reason: None,
+        offline: false,
+        ephemeral: false,
+        sync_paused: false,
+        sync_interval_secs: 3,
+        sync_excludes: Vec::new(),
     };
     store::save(&rec).map_err(|e| e.to_string())?;
     Ok(rec)
@@ -1842,7 +1863,15 @@ pub fn start_vm(
     let sync_id = id.clone();
     let sync_user = user.clone();
     let guest_compositing = perf_mode == "high";
+    let offline_mode = rec.offline;
     if !safe {
+        // Guest extras (Send to PC action) and the offline-practice firewall
+        // run in their own thread so they never delay the agent or sync loop.
+        let extras_user = sync_user.clone();
+        std::thread::spawn(move || {
+            crate::fileshare::install_guest_extras(ssh_port, &extras_user);
+            crate::fileshare::apply_offline_policy_retry(ssh_port, &extras_user, offline_mode);
+        });
         std::thread::spawn(move || {
             ensure_share(ssh_port, &sync_user);
             if crate::agent::install(ssh_port, &sync_user, &agent_token) {
@@ -2859,21 +2888,309 @@ pub(crate) async fn stop_vm_inner(state: &AppState, id: &str) {
         r.safe_mode = false;
         let _ = store::save(&r);
     }
+    // Ephemeral machines (item 112) start from a clean overlay every time:
+    // after a normal shutdown the overlay and its snapshots are discarded and
+    // a brand-new copy-on-write disk is created from the base image.
+    if rec.as_ref().map(|r| r.ephemeral).unwrap_or(false) {
+        let id_owned = id.to_string();
+        let name = rec.as_ref().map(|r| r.name.clone()).unwrap_or_default();
+        let _ = tauri::async_runtime::spawn_blocking(move || match reset_overlay(&id_owned) {
+            Ok(msg) => {
+                crate::audit::record(
+                    "vm.ephemeral_reset",
+                    &format!("Ephemeral machine {name} was reset after shutdown ({msg})"),
+                );
+            }
+            Err(e) => {
+                crate::audit::record(
+                    "vm.ephemeral_reset",
+                    &format!("Ephemeral machine {name} could not be reset: {e}"),
+                );
+            }
+        })
+        .await;
+    }
     if let Some(r) = rec {
         crate::audit::record("vm.stop", &format!("Stopped {}", r.name));
     }
 }
 
+/// Replace a stopped machine's overlay with a fresh copy-on-write disk backed
+/// by the same base image (ephemeral reset / "Reset now", item 112).
+pub(crate) fn reset_overlay(id: &str) -> Result<String, String> {
+    let rec = store::load(id).map_err(|e| e.to_string())?;
+    if record_alive(&rec) {
+        return Err("Stop the machine before resetting its disk.".into());
+    }
+    let qemu_img = qemu::find_qemu_img().ok_or("The AnyOS engine is not ready.")?;
+    let disk = store::vm_dir(id).join("disk.qcow2");
+    let info = qemu::hidden_command(&qemu_img)
+        .args(["info", "--output=json", &disk.display().to_string()])
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !info.status.success() {
+        return Err(format!(
+            "Could not read the machine's disk: {}",
+            String::from_utf8_lossy(&info.stderr).trim()
+        ));
+    }
+    let value: serde_json::Value =
+        serde_json::from_slice(&info.stdout).map_err(|e| format!("Unexpected disk info: {e}"))?;
+    let backing = rec
+        .cloud_image
+        .clone()
+        .filter(|p| Path::new(p).is_file())
+        .or_else(|| {
+            value
+                .get("backing-filename")
+                .and_then(|v| v.as_str())
+                .filter(|p| Path::new(p).is_file())
+                .map(str::to_string)
+        })
+        .ok_or("This machine has no base image to reset from (snapshots only).")?;
+    let virtual_size = value
+        .get("virtual-size")
+        .and_then(|v| v.as_u64())
+        .filter(|v| *v > 0)
+        .ok_or("The disk did not report its virtual size.")?;
+    if disk.exists() {
+        std::fs::remove_file(&disk).map_err(|e| format!("Could not remove the old disk: {e}"))?;
+    }
+    let size = format!("{virtual_size}");
+    let out = qemu::hidden_command(&qemu_img)
+        .args([
+            "create",
+            "-f",
+            "qcow2",
+            "-b",
+            &backing,
+            "-F",
+            "qcow2",
+            &disk.display().to_string(),
+            &size,
+        ])
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        return Err(format!(
+            "Could not create a fresh disk: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    // The fresh overlay has an empty ~/AnyOS again. Drop the old sync baseline
+    // so the next session pushes the kept Windows-side shared files into Linux
+    // instead of treating them as deleted inside Linux and removing them.
+    let _ = std::fs::remove_file(store::vm_dir(id).join("sync-state.json"));
+    Ok(format!(
+        "fresh {:.0} GB disk from {}",
+        virtual_size as f64 / 1_073_741_824.0,
+        Path::new(&backing)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("base image")
+    ))
+}
+
+/// Turn an ephemeral machine on or off (item 112).
 #[tauri::command]
-pub async fn delete_vm(state: State<'_, AppState>, id: String) -> Result<(), String> {
-    let deleted_name = store::load(&id).ok().map(|r| r.name);
+pub fn set_vm_ephemeral(
+    state: State<'_, AppState>,
+    id: String,
+    ephemeral: bool,
+) -> Result<VmView, String> {
+    let mut rec = store::load(&id).map_err(|e| e.to_string())?;
+    rec.ephemeral = ephemeral;
+    store::save(&rec).map_err(|e| e.to_string())?;
+    Ok(view(rec, &state))
+}
+
+/// Reset a stopped ephemeral (or backed) machine to a clean disk right now.
+#[tauri::command]
+pub async fn reset_vm_now(state: State<'_, AppState>, id: String) -> Result<String, String> {
+    let name = store::load(&id)
+        .map(|r| r.name)
+        .unwrap_or_else(|_| "machine".into());
+    let id_for = id.clone();
+    let message = tauri::async_runtime::spawn_blocking(move || reset_overlay(&id_for))
+        .await
+        .map_err(|e| e.to_string())??;
+    crate::audit::record(
+        "vm.ephemeral_reset",
+        &format!("Reset {name} on demand ({message})"),
+    );
+    let _ = state;
+    Ok(format!("{name} was reset to a clean disk ({message})."))
+}
+
+/// Turn the offline-practice network kill switch on or off (items 53 / 111).
+/// On a running machine the firewall is applied live inside Linux; on a
+/// stopped machine the choice is saved and applied on the next start.
+#[tauri::command]
+pub async fn set_vm_offline(
+    state: State<'_, AppState>,
+    id: String,
+    offline: bool,
+) -> Result<VmView, String> {
+    let mut rec = store::load(&id).map_err(|e| e.to_string())?;
+    let running = record_alive(&rec);
+    if running {
+        if rec.safe_mode {
+            return Err(
+                "This machine is in Safe mode (no agent or extras). Stop it and start normally to change the network policy."
+                    .into(),
+            );
+        }
+        let port = rec.ssh_port;
+        let user = rec.user();
+        let name = rec.name.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            crate::fileshare::apply_offline_policy(port, &user, offline)
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        crate::audit::record(
+            "vm.offline",
+            &format!(
+                "{} offline practice mode for {name}",
+                if offline { "Enabled" } else { "Disabled" }
+            ),
+        );
+    }
+    rec.offline = offline;
+    store::save(&rec).map_err(|e| e.to_string())?;
+    Ok(view(rec, &state))
+}
+
+/// Change shared-folder sync controls for a machine (item 63).
+#[tauri::command]
+pub fn set_sync_controls(
+    state: State<'_, AppState>,
+    id: String,
+    paused: Option<bool>,
+    interval_secs: Option<u32>,
+    excludes: Option<Vec<String>>,
+) -> Result<VmView, String> {
+    let mut rec = store::load(&id).map_err(|e| e.to_string())?;
+    if let Some(paused) = paused {
+        rec.sync_paused = paused;
+    }
+    if let Some(interval) = interval_secs {
+        rec.sync_interval_secs = interval.clamp(2, 60);
+    }
+    if let Some(list) = excludes {
+        let mut clean: Vec<String> = Vec::new();
+        for item in list {
+            let name = item.trim().to_string();
+            if name.is_empty()
+                || name.len() > 64
+                || name == "."
+                || name == ".."
+                || name.contains('/')
+                || name.contains('\\')
+                || name.contains(':')
+                || name.contains("..")
+            {
+                continue;
+            }
+            if !clean.iter().any(|c| c.eq_ignore_ascii_case(&name)) {
+                clean.push(name);
+            }
+            if clean.len() >= 20 {
+                break;
+            }
+        }
+        rec.sync_excludes = clean;
+    }
+    store::save(&rec).map_err(|e| e.to_string())?;
+    crate::agent::nudge_sync(&id);
+    Ok(view(rec, &state))
+}
+
+/// Permanently overwrite a file with pseudo-random bytes (one pass) before a
+/// secure delete. Thin overlays are small, so this is quick for fresh
+/// machines and proportional to real disk use otherwise.
+fn shred_file(path: &Path) -> std::io::Result<u64> {
+    let meta = std::fs::metadata(path)?;
+    if !meta.is_file() {
+        return Ok(0);
+    }
+    let len = meta.len();
+    let mut file = std::fs::OpenOptions::new().write(true).open(path)?;
+    let mut state: u64 = 0x9E37_79B9_7F4A_7C15 ^ len ^ (std::process::id() as u64) << 32;
+    let mut buf = vec![0u8; 4 * 1024 * 1024];
+    let mut written = 0u64;
+    use std::io::{Seek, SeekFrom, Write};
+    file.seek(SeekFrom::Start(0))?;
+    while written < len {
+        for chunk in buf.chunks_exact_mut(8) {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            chunk.copy_from_slice(&state.to_le_bytes());
+        }
+        let take = ((len - written) as usize).min(buf.len());
+        file.write_all(&buf[..take])?;
+        written += take as u64;
+    }
+    file.flush()?;
+    let _ = file.sync_all();
+    Ok(written)
+}
+
+#[tauri::command]
+pub async fn delete_vm(
+    state: State<'_, AppState>,
+    id: String,
+    shred: Option<bool>,
+) -> Result<(), String> {
+    let rec = store::load(&id).ok();
+    let deleted_name = rec.as_ref().map(|r| r.name.clone());
+    let ephemeral = rec.as_ref().map(|r| r.ephemeral).unwrap_or(false);
     stop_vm_inner(&state, &id).await;
     let dir = store::vm_dir(&id);
     if dir.exists() {
-        std::fs::remove_dir_all(dir).map_err(|e| e.to_string())?;
+        if shred.unwrap_or(false) {
+            // Secure wipe (item 120): overwrite every disk-size file in the
+            // machine folder before anything is removed.
+            let id_owned = id.clone();
+            tauri::async_runtime::spawn_blocking(move || -> Result<u64, String> {
+                let dir = store::vm_dir(&id_owned);
+                let mut total = 0u64;
+                if let Ok(entries) = std::fs::read_dir(&dir) {
+                    for entry in entries.flatten() {
+                        let path = entry.path();
+                        let is_disk = path
+                            .extension()
+                            .and_then(|e| e.to_str())
+                            .map(|e| {
+                                e.eq_ignore_ascii_case("qcow2") || e.eq_ignore_ascii_case("img")
+                            })
+                            .unwrap_or(false);
+                        if is_disk {
+                            total += shred_file(&path).map_err(|e| {
+                                format!("Could not overwrite {}: {e}", path.display())
+                            })?;
+                        }
+                    }
+                }
+                Ok(total)
+            })
+            .await
+            .map_err(|e| e.to_string())??;
+        }
+        std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
     }
     if let Some(name) = deleted_name {
-        crate::audit::record("vm.delete", &format!("Deleted {name}"));
+        if shred.unwrap_or(false) && !ephemeral {
+            crate::audit::record(
+                "vm.delete",
+                &format!("Deleted {name} with a secure wipe (disk overwritten before removal)"),
+            );
+        } else if shred.unwrap_or(false) {
+            crate::audit::record("vm.delete", &format!("Deleted {name} with a secure wipe"));
+        } else {
+            crate::audit::record("vm.delete", &format!("Deleted {name}"));
+        }
     }
     Ok(())
 }

@@ -57,6 +57,82 @@ export interface Vm {
   safe_mode?: boolean;
   perf_mode?: string;
   suspend_reason?: string | null;
+  offline?: boolean;
+  ephemeral?: boolean;
+  sync_paused?: boolean;
+  sync_interval_secs?: number;
+  sync_excludes?: string[];
+}
+
+export interface GuestEntry {
+  name: string;
+  path: string;
+  is_dir: boolean;
+  is_link: boolean;
+  size: number;
+  mtime: number;
+}
+
+export interface GuestListing {
+  path: string;
+  parent: string | null;
+  entries: GuestEntry[];
+  truncated: boolean;
+}
+
+export interface GuestFilePreview {
+  path: string;
+  size: number;
+  binary: boolean;
+  truncated: boolean;
+  text: string | null;
+  message: string | null;
+}
+
+export interface SyncEvent {
+  time: string;
+  sent: number;
+  received: number;
+  deleted: number;
+  conflicts: number;
+  bytes_sent: number;
+  bytes_received: number;
+  errors: number;
+  duration_ms: number;
+}
+
+export interface ShareFile {
+  rel: string;
+  size: number;
+}
+
+export interface TransferResult {
+  copied: number;
+  bytes: number;
+  target_subdir: string;
+  message: string;
+}
+
+export interface ClipboardItem {
+  text: string;
+  age_secs: number;
+}
+
+export interface ShareHealth {
+  ok: boolean;
+  share_dir: string;
+  share_exists: boolean;
+  writable: boolean;
+  running: boolean;
+  ssh_ok: boolean;
+  agent_ok: boolean;
+  guest_share_ok: boolean;
+  sync_paused: boolean;
+  files: number;
+  bytes: number;
+  last_sync: string | null;
+  issues: string[];
+  summary: string;
 }
 
 export interface FitResult {
@@ -320,6 +396,7 @@ export interface Settings {
   quiet_mode: boolean;
   preload_workbench: boolean;
   restore_points_keep: number;
+  clipboard_clear_minutes: number;
 }
 
 export interface PowerStatus {

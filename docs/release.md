@@ -330,6 +330,10 @@ CI run `52360409679` passed and Release workflow run `52360428401` succeeded (Wo
 
 Public bootstrap.json and latest.json report 0.6.0 with matching hashes/notes; all asset URLs return HTTP 200 with matching lengths. Release body updated with the v0.6.0 highlights.
 
+## v0.8.0 files, sharing & privacy
+
+Version 0.8.0 ships the next roadmap batch (13 items): a per-machine offline practice network kill switch (nftables inside Linux, live toggle and on every start); a built-in Files browser over SSH (preview, upload, download, new folder, rename, delete); shared-folder sync controls (pause/resume, Sync now, 2-60 s interval, skip names); a sync activity log; a shared-folder health check with repair; sending files to another machine; a "Send to PC (AnyOS)" Thunar right-click action; local clipboard history with an auto-clear timer and a never-remember-secrets rule; ephemeral machines that reset to a clean overlay on every shutdown (shared files kept); a secure-wipe disk option on delete; and clear secret warnings on backups and config export. See `docs/ROADMAP.md` (13 shipped v0.8.0, 11 v0.7.0, 10 v0.6.0, 15 v0.5.1, 11 v0.5.0, 5 earlier, 13 partial, 72 planned) and `docs/PLAN.md` section "v0.8.0" for E2E evidence.
+
 ## v0.7.0 graphics, power & responsiveness
 
 Version 0.7.0 ships the next roadmap batch (11 items): Low/Balanced/High performance modes in Tune; a reliable opt-in Hardware 3D (virgl) presenter with automatic VNC fallback; "What can this PC run?" per-app GPU guidance on the GPU & CUDA page; automatic idle suspend/resume with a Keep-running-while-away switch; pause on battery and resume on AC; quiet mode (also with Windows Battery Saver); a host CPU load guard; optional Workbench preload at launch; a Linux volume/mute popover in the desktop toolbar; remembered window size and position; and a restore-point retention policy. See `docs/ROADMAP.md` (11 shipped v0.7.0, 10 v0.6.0, 15 v0.5.1, 11 v0.5.0, 5 earlier, 13 partial, 85 planned) and `docs/PLAN.md` section "v0.7.0" for E2E evidence.

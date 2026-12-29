@@ -78,6 +78,15 @@ pub struct Settings {
     /// saved (0 = keep them all).
     #[serde(default)]
     pub restore_points_keep: u32,
+    /// Minutes before copied text is dropped from the local clipboard history
+    /// (1-1440; 0 keeps entries until cleared by hand). Text that looks like a
+    /// password, token or key is never stored in the history at all.
+    #[serde(default = "default_clipboard_clear")]
+    pub clipboard_clear_minutes: u32,
+}
+
+fn default_clipboard_clear() -> u32 {
+    5
 }
 
 fn default_idle_minutes() -> u32 {
@@ -123,6 +132,7 @@ impl Default for Settings {
             quiet_mode: false,
             preload_workbench: false,
             restore_points_keep: 0,
+            clipboard_clear_minutes: 5,
         }
     }
 }
@@ -248,6 +258,7 @@ pub fn save_settings(settings: Settings) -> Result<Settings, String> {
     };
     clean.idle_suspend_minutes = clean.idle_suspend_minutes.clamp(1, 120);
     clean.restore_points_keep = clean.restore_points_keep.min(50);
+    clean.clipboard_clear_minutes = clean.clipboard_clear_minutes.min(1440);
     clean.save().map_err(|e| e.to_string())?;
     Ok(clean)
 }

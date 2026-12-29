@@ -1,12 +1,12 @@
 import { Sparkles, X } from "lucide-react";
 
 const HIGHLIGHTS = [
-  ["Performance modes", "Tune now offers Low, Balanced and High: Low caps the desktop at 1280×800 with a light CPU/RAM preset; High raises CPU/RAM, turns guest compositing on and uses Hardware 3D when Display & 3D is Auto."],
-  ["Hardware 3D that holds up", "The native GL presenter now embeds the right window after the first-open dialog, fills the whole display area at every DPI, and keeps its geometry through resolution changes and focus switches."],
-  ["What can this PC run?", "The GPU & CUDA page now explains, app by app (AI/ML, Blender, CAD, games, video, everyday work), what runs great in AnyOS Linux, what belongs on Windows, and the exact steps."],
-  ["Power-aware pausing", "Machines pause by themselves while you are away and resume when you come back, or while the PC runs on battery and resume when the charger is connected — with a Keep running while I'm away switch."],
-  ["Quiet mode and load guard", "Quiet mode runs Linux at below-normal priority (also with Windows Battery Saver), and a host-load guard steps machines back whenever other Windows apps push CPU above 85%."],
-  ["Everyday polish", "Optional Workbench preload at launch, a volume and mute popover for Linux sound in the desktop toolbar, remembered window size and position, and a restore-point retention policy."],
+  ["Offline practice machines", "A per-VM network kill switch blocks internet and LAN access from inside Linux while the terminal, agent and shared-folder sync keep working. Toggle it in Tune; it applies instantly on a running machine and on every start."],
+  ["Files without leaving AnyOS", "Machine insights has a new Files tab: browse the Linux filesystem over SSH, preview text files, upload from Windows, download, create folders, rename and delete (writes stay inside the Linux home folder)."],
+  ["Sharing you can control", "The new Sharing tab can pause or resume folder sync, set the check interval, skip folder names, sync now, show the sync activity log, run a shared-folder health check with one-click repair, and send shared files to another machine."],
+  ["Send to PC and clipboard history", "Right-click files in Xfce's Thunar and choose Send to PC to copy them into the shared folder. Text you copy is remembered in a local clipboard history that forgets itself after 5 minutes and never stores passwords, tokens or keys."],
+  ["Ephemeral machines and secure delete", "Ephemeral machines reset to a clean copy of the base image on every shutdown while the shared folder is kept. Deleting a machine can securely overwrite its disk first."],
+  ["Honest secret warnings", "Backups now spell out that full-disk copies are not encrypted and can contain saved passwords and keys, and config export confirms secrets are removed before the file is written."],
 ];
 
 /**

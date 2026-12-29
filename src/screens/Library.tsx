@@ -1,7 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   Activity,
+  PauseCircle,
   Play,
+  RefreshCcw,
+  WifiOff,
   Square,
   Trash2,
   MemoryStick,
@@ -83,6 +86,7 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
   // Deleting a machine throws away a disk, so it takes two clicks. An inline
   // confirmation keeps the gesture on the card instead of throwing up a dialog.
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [shredDelete, setShredDelete] = useState(false);
   const [desktopFor, setDesktopFor] = useState<string | null>(null);
 
   const installDesktop = (id: string) => {
@@ -290,41 +294,72 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
 
                 {(() => {
                   const h = vmHealth[vm.id];
-                  if (!vm.running && !h) return null;
-                  if (vm.running && h && h.status !== "stopped") {
-                    return (
-                      <div className="vm-badges">
-                        <button
-                          className={`health-chip ${h.status}`}
-                          title={
-                            h.reasons.length > 0
-                              ? `${h.reasons.join(" · ")} — click for details`
-                              : "Everything looks healthy — click for live performance"
-                          }
-                          onClick={() => openInsight(vm, "performance")}
-                        >
-                          <span className="dot" />
-                          {h.label}
-                          {h.reasons.length > 0 ? ` · ${h.reasons[0]}` : ""}
-                        </button>
-                        {vm.safe_mode && (
-                          <span className="health-chip safe" title="Safe mode: shared-folder sync, port forwards, audio and starter extras are off">
-                            <ShieldAlert size={11} /> Safe mode
-                          </span>
-                        )}
-                      </div>
+                  const showHealth = vm.running && h && h.status !== "stopped";
+                  const chips: ReactNode[] = [];
+                  if (showHealth && h) {
+                    chips.push(
+                      <button
+                        key="health"
+                        className={`health-chip ${h.status}`}
+                        title={
+                          h.reasons.length > 0
+                            ? `${h.reasons.join(" · ")} — click for details`
+                            : "Everything looks healthy — click for live performance"
+                        }
+                        onClick={() => openInsight(vm, "performance")}
+                      >
+                        <span className="dot" />
+                        {h.label}
+                        {h.reasons.length > 0 ? ` · ${h.reasons[0]}` : ""}
+                      </button>,
                     );
                   }
                   if (vm.safe_mode) {
-                    return (
-                      <div className="vm-badges">
-                        <span className="health-chip safe" title="Safe mode: shared-folder sync, port forwards, audio and starter extras are off">
-                          <ShieldAlert size={11} /> Safe mode
-                        </span>
-                      </div>
+                    chips.push(
+                      <span
+                        key="safe"
+                        className="health-chip safe"
+                        title="Safe mode: shared-folder sync, port forwards, audio and starter extras are off"
+                      >
+                        <ShieldAlert size={11} /> Safe mode
+                      </span>,
                     );
                   }
-                  return null;
+                  if (vm.offline) {
+                    chips.push(
+                      <span
+                        key="offline"
+                        className="health-chip offline"
+                        title="Offline practice machine — internet and LAN access is blocked inside Linux"
+                      >
+                        <WifiOff size={11} /> Offline
+                      </span>,
+                    );
+                  }
+                  if (vm.ephemeral) {
+                    chips.push(
+                      <span
+                        key="ephemeral"
+                        className="health-chip ephemeral"
+                        title="Ephemeral machine — resets to a clean disk on every shutdown"
+                      >
+                        <RefreshCcw size={11} /> Ephemeral
+                      </span>,
+                    );
+                  }
+                  if (vm.sync_paused) {
+                    chips.push(
+                      <span
+                        key="sync-paused"
+                        className="health-chip paused"
+                        title="Shared-folder sync is paused — use Sharing in Machine insights to resume"
+                      >
+                        <PauseCircle size={11} /> Sync paused
+                      </span>,
+                    );
+                  }
+                  if (chips.length === 0) return null;
+                  return <div className="vm-badges">{chips}</div>;
                 })()}
 
                 {(() => {
@@ -349,7 +384,15 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                 {confirming === vm.id ? (
                   <>
                     <span className="confirm-q">
-                      Delete this machine and its {vm.disk_gb} GB disk?
+                      Delete this machine and its {vm.disk_gb} GB disk?{" "}
+                      <label className="confirm-check" title="Overwrites the disk file with random data before removing it, so the data inside Linux cannot be recovered">
+                        <input
+                          type="checkbox"
+                          checked={shredDelete}
+                          onChange={(e) => setShredDelete(e.target.checked)}
+                        />
+                        Securely erase the disk (overwrites data first)
+                      </label>
                     </span>
                     <div style={{ flex: 1 }} />
                     <button className="btn sm ghost" onClick={() => setConfirming(null)}>
@@ -359,10 +402,10 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                       className="btn sm danger"
                       onClick={() => {
                         setConfirming(null);
-                        deleteVm(vm.id);
+                        deleteVm(vm.id, shredDelete);
                       }}
                     >
-                      <Trash2 size={13} /> Delete
+                      <Trash2 size={13} /> {shredDelete ? "Erase & delete" : "Delete"}
                     </button>
                   </>
                 ) : desktopFor === vm.id ? (
@@ -565,7 +608,10 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                       className="btn sm ghost danger-ghost"
                       title="Delete this machine"
                       aria-label="Delete this machine"
-                      onClick={() => setConfirming(vm.id)}
+                      onClick={() => {
+                        setShredDelete(false);
+                        setConfirming(vm.id);
+                      }}
                     >
                       <Trash2 size={13} />
                     </button>

@@ -213,6 +213,27 @@ pub struct VmRecord {
     /// Manual pauses leave this empty and are never auto-resumed.
     #[serde(default)]
     pub suspend_reason: Option<String>,
+    /// Offline practice machine: guest-originated traffic to the internet and
+    /// LAN is blocked inside Linux (host tools such as the terminal and the
+    /// agent keep working).
+    #[serde(default)]
+    pub offline: bool,
+    /// Ephemeral machine: its overlay is reset to a clean copy of the base
+    /// image on every shutdown (and on demand with "Reset now").
+    #[serde(default)]
+    pub ephemeral: bool,
+    /// Shared-folder sync controls: pause syncing, change the interval, or
+    /// skip extra folder/file names.
+    #[serde(default)]
+    pub sync_paused: bool,
+    #[serde(default = "default_sync_interval")]
+    pub sync_interval_secs: u32,
+    #[serde(default)]
+    pub sync_excludes: Vec<String>,
+}
+
+fn default_sync_interval() -> u32 {
+    3
 }
 
 /// Canonical performance-mode name for records and settings.

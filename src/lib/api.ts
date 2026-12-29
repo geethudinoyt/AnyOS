@@ -9,8 +9,15 @@ import type {
   BenchmarkResult,
   CleanupReport,
   CleanupResult,
+  ClipboardItem,
   CompactResult,
   ConfigImportResult,
+  GuestFilePreview,
+  GuestListing,
+  ShareFile,
+  ShareHealth,
+  SyncEvent,
+  TransferResult,
   DiagnosticsBundle,
   DiskCheck,
   DoctorCheck,
@@ -87,6 +94,45 @@ export const api = {
   openTarget: (target: string) => invoke<void>("open_target", { target }),
   clipboardReadText: () => invoke<string>("clipboard_read_text"),
   clipboardWriteText: (text: string) => invoke<void>("clipboard_write_text", { text }),
+  clipboardHistory: () => invoke<ClipboardItem[]>("clipboard_history"),
+  clipboardClearHistory: () => invoke<void>("clipboard_clear_history"),
+  guestListDir: (id: string, path?: string | null) =>
+    invoke<GuestListing>("guest_list_dir", { id, path: path ?? null }),
+  guestReadFile: (id: string, path: string) =>
+    invoke<GuestFilePreview>("guest_read_file", { id, path }),
+  guestMkdir: (id: string, path: string) => invoke<void>("guest_mkdir", { id, path }),
+  guestRename: (id: string, from: string, to: string) =>
+    invoke<void>("guest_rename", { id, from, to }),
+  guestDelete: (id: string, path: string) => invoke<void>("guest_delete", { id, path }),
+  guestUploadFile: (id: string, localPath: string, guestDir: string) =>
+    invoke<string>("guest_upload_file", { id, localPath, guestDir }),
+  guestDownloadFile: (id: string, guestPath: string, localPath: string) =>
+    invoke<number>("guest_download_file", { id, guestPath, localPath }),
+  listShareFiles: (id: string) => invoke<ShareFile[]>("list_share_files", { id }),
+  transferShareFiles: (fromId: string, toId: string, rels: string[]) =>
+    invoke<TransferResult>("transfer_share_files", { fromId, toId, rels }),
+  shareHealth: (id: string) => invoke<ShareHealth>("share_health", { id }),
+  repairShareFolder: (id: string) => invoke<string>("repair_share_folder", { id }),
+  syncActivity: (id: string, limit?: number) =>
+    invoke<SyncEvent[]>("sync_activity", { id, limit: limit ?? null }),
+  syncNow: (id: string) => invoke<void>("sync_now", { id }),
+  setSyncControls: (
+    id: string,
+    paused?: boolean | null,
+    intervalSecs?: number | null,
+    excludes?: string[] | null,
+  ) =>
+    invoke<Vm>("set_sync_controls", {
+      id,
+      paused: paused ?? null,
+      intervalSecs: intervalSecs ?? null,
+      excludes: excludes ?? null,
+    }),
+  setVmOffline: (id: string, offline: boolean) =>
+    invoke<Vm>("set_vm_offline", { id, offline }),
+  setVmEphemeral: (id: string, ephemeral: boolean) =>
+    invoke<Vm>("set_vm_ephemeral", { id, ephemeral }),
+  resetVmNow: (id: string) => invoke<string>("reset_vm_now", { id }),
   restorePoint: (id: string) => invoke<RestorePoint>("restore_point", { id }),
   saveRestorePoint: (id: string) => invoke<RestorePoint>("save_restore_point", { id }),
   goBack: (id: string) => invoke<RestorePoint>("go_back", { id }),
@@ -138,7 +184,8 @@ export const api = {
   startVm: (id: string, width?: number, height?: number, safeMode?: boolean) =>
     invoke<Vm>("start_vm", { id, width, height, safeMode: safeMode ?? null }),
   stopVm: (id: string) => invoke<void>("stop_vm", { id }),
-  deleteVm: (id: string) => invoke<void>("delete_vm", { id }),
+  deleteVm: (id: string, shred?: boolean) =>
+    invoke<void>("delete_vm", { id, shred: shred ?? null }),
   vncWsPort: (id: string) => invoke<VncBridge>("vnc_ws_port", { id }),
   prepareImage: (url: string, filename: string, sha256: string, sha512: string) =>
     invoke<string>("prepare_image", { url, filename, sha256, sha512 }),

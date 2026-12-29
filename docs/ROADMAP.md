@@ -1,16 +1,35 @@
 # AnyOS roadmap: the 150 upgrades
 
-Status as of AnyOS **v0.7.0**. Every item from the 150-upgrade list is tracked here; items without a status in the table below are **Planned** (not implemented yet). A tickable working copy of all 150 items is in [BUILD_LIST.md](../BUILD_LIST.md).
+Status as of AnyOS **v0.8.0**. Every item from the 150-upgrade list is tracked here; items without a status in the table below are **Planned** (not implemented yet). A tickable working copy of all 150 items is in [BUILD_LIST.md](../BUILD_LIST.md).
 
 ## Legend
 
-- **Shipped v0.7.0** - implemented and verified in this release (graphics, power & responsiveness: Performance modes, Hardware 3D fixes, GPU guidance, idle/battery pausing, quiet mode, load guard, preload, audio, window memory, retention).
+- **Shipped v0.8.0** - implemented and verified in this release (files, sharing & privacy: offline practice kill switch, VM file browser, shared-folder sync controls, activity log and health check, Send to PC right-click action, clipboard history with auto-clear and never-remember-secrets rule, move files between machines, ephemeral reset, secure wipe delete, secret warnings on backups and config export).
+- **Shipped v0.7.0** - graphics, power & responsiveness: Performance modes, Hardware 3D fixes, GPU guidance, idle/battery pausing, quiet mode, load guard, preload, audio, window memory, retention.
 - **Shipped v0.6.0** - machine insights, self-test & repair, health badges and Safe mode.
 - **Shipped v0.5.1** - care, privacy and daily-use polish.
 - **Shipped v0.5.0** - onboarding, apps lifecycle, Pack variants, auto-fit, terminal tabs/splits, palette, Coach and updates.
 - **Shipped earlier** - already delivered in v0.3.x or v0.4.x.
 - **Partial** - a useful part is shipped; the remaining part is still planned.
 - **Planned** - not implemented yet; kept on the backlog.
+
+## v0.8.0 batch (13 shipped)
+
+| # | Upgrade | Status | What shipped |
+| --- | --- | --- | --- |
+| 53 | Per-VM network kill switch for offline practice machines. | **Shipped v0.8.0** | Tune → Practice & privacy → **Offline practice machine** (per-VM `offline` flag, `set_vm_offline`) applies an in-guest nftables `inet anyos_offline` output-drop policy that allows loopback, established/related traffic, SSH replies (source port 22) and IPv6 neighbour discovery, so internet and LAN access from Linux are blocked while the Windows terminal, agent and shared-folder sync keep working. Applied live on a running machine and re-applied on every start. Verified live on Workbench: toggle on in 0.1 s, connections to 1.1.1.1:443 and 10.0.2.2 timed out while SSH and guest→host sync still worked, toggle off in 0.2 s restored the network, a restart with the flag on re-applied the table at boot, and the Tune checkbox + Library chip worked. |
+| 62 | Built-in SFTP/file browser panel for VMs. | **Shipped v0.8.0** | Machine insights → **Files** tab browses the Linux filesystem over SSH (default home folder), previews text up to 64 KB with binary detection, creates folders, uploads a Windows file, downloads to a Windows path, renames and deletes (confirm-first); writes are confined to the Linux home folder. Verified live: mkdir, upload (30 B), list/preview, rename, byte-identical download, binary `/bin/ls` detected, 70 KB file truncated at 65,536 chars, folder delete, `/etc` and `/tmp` writes rejected, missing path error, and the UI browsed `~/AnyOS` and previewed `kept-file.txt`. |
+| 63 | Shared-folder controls: pause, sync now, interval, per-folder excludes. | **Shipped v0.8.0** | Per-machine `sync_paused`, `sync_interval_secs` (clamped 2-60 s) and `sync_excludes` (up to 20 whole names, case-insensitive, any depth) stored in `vm.json`, plus `set_sync_controls` and `sync_now` (nudges the loop immediately). Machine insights → **Sharing** has Pause/Resume, interval picker, skip-list editor and Sync now. Verified live: excluding `skipme` kept `skipme/ignored.txt` out of Linux; pausing stopped sync and Sync now refused with a clear message; resuming at 2 s delivered the queued file; interval 999 clamped to 60; invalid excludes (`a/b`, `../x`, empty) dropped and duplicates removed; UI Resume and Sync now worked. |
+| 64 | Sync activity log with file counts, sizes and retry. | **Shipped v0.8.0** | Every sync tick that sent, received, deleted, conflicted or errored is appended to `vms/<id>/sync-log.jsonl` (newest 200 kept; time, sent, received, deleted, conflicts, bytes, errors, duration) and exposed via `sync_activity`; the Sharing tab lists the last 20 newest first and Sync now is the retry action. Verified live: host→guest and guest→host transfers logged with counts, bytes and duration, the post-pause delivery appeared, and the UI listed the events. |
+| 67 | “Send to PC” right-click action inside Xfce. | **Shipped v0.8.0** | At boot AnyOS installs `/usr/local/bin/anyos-send-to-pc` and adds a "Send to PC (AnyOS)" Thunar custom action to `~/.config/Thunar/uca.xml` idempotently: it copies the selected files into `~/AnyOS/From Linux` (timestamp on name clashes), shows a desktop notification and lets folder sync carry them to Windows. Verified live: helper and `uca.xml` installed on boot, running it on `/tmp/send-test.txt` reported `ok=1 fail=0`, the file appeared in `~/AnyOS/From Linux` and synced to `C:\Users\asus\AnyOS\My-Linux-PC\From Linux\send-test.txt`. Honest note: the helper and Thunar action XML were verified; the right-click menu itself was not clicked in Xfce. |
+| 70 | Clipboard history with auto-clear for secrets. | **Shipped v0.8.0** | Text copied through AnyOS's clipboard bridge is remembered newest-first in `data_dir/clipboard-history.json` (max 30); Settings → Clipboard & privacy shows entries with age, Copy-back and confirm-first Clear history. Verified live: plain text and a URL stored, duplicate moved to top, copy-back via UI, Clear history emptied both UI and file. |
+| 74 | Shared-folder health check and permission repair tool. | **Shipped v0.8.0** | `share_health(id)` checks the Windows folder exists and accepts a write, counts files, and while Linux runs tests SSH, the guest helper port and a real write probe in `~/AnyOS`, reporting last sync time and plain issues; `repair_share_folder(id)` recreates the folder and re-applies guest ownership via the self-test repair path. Sharing tab shows the result as pills with one Repair button. Verified live: healthy result with all five pills green (4 files, 70 B) and "Sync paused" noted in the UI; repair reuses the previously verified `repair_share` path. |
+| 75 | “Move files to another VM” transfer flow. | **Shipped v0.8.0** | `list_share_files(id)` and `transfer_share_files(from, to, rels)` copy chosen files from one machine's shared folder into another's under `from-<source-slug>/` (paths validated, ≤50 files, ≤512 MB each), nudging a running target's sync loop. Sharing tab has a checkbox file list, target picker and Send files. Verified live: 4 files (70 B) sent from My Linux PC to stopped Test Box landed in `Test Box\from-my-linux-pc\`; after booting Test Box they synced into `~/AnyOS/from-my-linux-pc` with identical contents; `../evil.txt`, same-machine and empty selections rejected. |
+| 111 | Per-VM internet kill switch for safe offline practice. | **Shipped v0.8.0** | Same firewall switch as item 53: the in-guest nftables policy blocks guest-originated internet and LAN traffic, both live and on every boot. Verified as item 53. |
+| 112 | Ephemeral VM preset that resets cleanly on every shutdown. | **Shipped v0.8.0** | Tune → Practice & privacy → **Ephemeral machine** (`set_vm_ephemeral`): on every stop (and on demand with Reset now while stopped, `reset_vm_now`) AnyOS discards the overlay and its snapshots and creates a fresh copy-on-write disk from the base image, clearing the sync baseline so kept Windows-side shared files are pushed back into Linux. Ephemeral chip on the card. Verified live: a marker file vanished after stop/start, host share files stayed and reappeared in `~/AnyOS` after the fresh boot, fresh overlay 197,632 B grew to ~70 MB after boot, `vm.ephemeral_reset` was audit-logged twice, and the UI checkbox + chip worked. |
+| 118 | Clipboard auto-clear timer and a “never sync passwords” rule. | **Shipped v0.8.0** | Settings → Clipboard & privacy → **Forget copied text after** (1/5/15/30/60 minutes or never; default 5; `clipboard_clear_minutes`), pruned on every read; secret-looking text (password/passwd/secret/api key/token/bearer/private-key markers, `ghp_`/`gho_`/`xoxb-` prefixes, long mixed-class opaque tokens, 32+ hex keys) is never written to history. Verified live: `password=hunter2` and a `ghp_…` token were skipped while plain notes and a URL were stored; the timer set to 15 in the UI saved and confirmed by toast, restored to 5; unit tests cover the heuristic and pruning. |
+| 120 | Secure wipe/delete VM with irreversible shred option. | **Shipped v0.8.0** | The delete confirmation has a "Securely erase the disk (overwrites data first)" checkbox; `delete_vm(id, shred)` overwrites every `.qcow2`/`.img` file with a pseudo-random stream, flushes, then removes the folder and audit-logs the secure wipe. Verified live: a 71 MB booted overlay was wiped and deleted in 2.7 s (audit "Deleted Test Box with a secure wipe"), the UI flow (tick → "Erase & delete") removed a second machine in 2.8 s, and a unit test proves the file bytes are overwritten. Honest note: one overwrite pass on copy-on-write files; SSD wear-levelling is outside AnyOS's control. |
+| 125 | Clear warning when exporting snapshots/configs that may contain secrets. | **Shipped v0.8.0** | Amber warnings in Backups (full backups are unencrypted and contain saved passwords, browser logins, SSH/GPG keys, tokens and personal files; home-folder archives likewise) and in Settings → Maintenance Center (exported config is cleaned: passwords, tokens, SSH keys and agent tokens removed; disks never exported). Verified: two warnings render in Backups and one in Maintenance Center; `config-export.json` has `guest_password: ""`, no agent token or key material, and machine entries carry only resources, display mode, ports and profile. |
 
 ## v0.7.0 batch (11 shipped)
 
@@ -175,7 +194,7 @@ Status as of AnyOS **v0.7.0**. Every item from the 150-upgrade list is tracked h
 | 50 | ⭐ Auto-fit guest desktop resolution to the AnyOS window via XRandR/virtio-gpu. (highlighted) | Shipped v0.5.0 |
 | 51 | Seamless/fullscreen toggle with remembered window size and position. | Shipped v0.7.0 | Window size and position remembered in localStorage (`anyos.window.bounds`) and restored at launch, clamped to the current monitor; Tauri window permissions added. Verified across restarts and off-screen bounds. |
 | 52 | Network mode picker: NAT, host-only, bridged, with plain-language warnings. | Planned |
-| 53 | Per-VM network kill switch for offline practice machines. | Planned |
+| 53 | Per-VM network kill switch for offline practice machines. | Shipped v0.8.0 | Tune → Practice & privacy → Offline practice machine (also set_vm_offline): in-guest nftables output-drop policy blocking internet/LAN while SSH, terminal, agent and sync keep working; live toggle and applied on every boot. Verified live. |
 | 54 | Scheduled snapshots and “save a restore point before this?” prompts. | Planned |
 | 55 | Restore-point browser with timestamps, notes, sizes and delete. | Shipped earlier |
 
@@ -189,20 +208,20 @@ Status as of AnyOS **v0.7.0**. Every item from the 150-upgrade list is tracked h
 | 59 | Safe saved command snippets with “Explain this command before running”. | Shipped v0.5.1 |
 | 60 | Guest service port list with one-click “Open in Windows browser”. | Shipped v0.5.1 |
 | 61 | Port-forwarding manager for common dev ports (3000, 5173, 8000, etc.). | Shipped v0.5.1 |
-| 62 | Built-in SFTP/file browser panel for VMs. | Planned |
-| 63 | Shared-folder controls: pause, sync now, interval, per-folder excludes. | Planned |
-| 64 | Sync activity log with file counts, sizes and retry. | Planned |
+| 62 | Built-in SFTP/file browser panel for VMs. | Shipped v0.8.0 | Machine insights → Files: browse Linux over SSH, preview text ≤64 KB (binary detection), upload, download, new folder, rename, delete (confirm-first); writes confined to the Linux home folder. Verified live in backend and UI. |
+| 63 | Shared-folder controls: pause, sync now, interval, per-folder excludes. | Shipped v0.8.0 | Sharing tab + set_sync_controls / sync_now: pause/resume, 2-60 s interval, up to 20 whole-name excludes, immediate nudge; loop re-reads the record each tick. Verified live. |
+| 64 | Sync activity log with file counts, sizes and retry. | Shipped v0.8.0 | sync-log.jsonl per machine (newest 200; sent, received, deleted, conflicts, bytes, errors, duration) shown in the Sharing tab newest first; Sync now is retry. Verified live. |
 | 65 | Conflict resolver UI with side-by-side compare and “keep both”. | Planned |
 | 66 | Shared-folder trash/version history for accidental deletes and edits. | Planned |
-| 67 | “Send to PC” right-click action inside Xfce. | Planned |
+| 67 | “Send to PC” right-click action inside Xfce. | Shipped v0.8.0 | anyos-send-to-pc helper + Thunar uca.xml custom action installed at boot; copies selected files to ~/AnyOS/From Linux so folder sync carries them to Windows. Verified helper + XML + sync (right-click menu not clicked). |
 | 68 | Auto-export guest screenshots into Windows `Pictures/AnyOS`. | Planned |
 | 69 | Global clipboard sync toggle, including image support. | Planned |
-| 70 | Clipboard history with auto-clear for secrets. | Planned |
+| 70 | Clipboard history with auto-clear for secrets. | Shipped v0.8.0 | Local clipboard-history.json (max 30) recorded by the clipboard bridge; Settings → Clipboard & privacy lists entries with age, copy-back and confirm-first clear. Verified live. |
 | 71 | Drag-and-drop from Windows Explorer into a running VM window. | Planned |
 | 72 | Right-click “Open in Linux” Windows Explorer integration for folders/files. | Planned |
 | 73 | One-click backup of the guest home directory to a Windows zip/folder. | Shipped v0.5.1 |
-| 74 | Shared-folder health check and permission repair tool. | Planned |
-| 75 | “Move files to another VM” transfer flow. | Planned |
+| 74 | Shared-folder health check and permission repair tool. | Shipped v0.8.0 | share_health(id): Windows folder exists/writable, file count, and while running SSH, guest helper port and guest ~/AnyOS write probe, last sync time, plain issues; repair_share_folder + Repair button. Verified live in UI. |
+| 75 | “Move files to another VM” transfer flow. | Shipped v0.8.0 | list_share_files + transfer_share_files copy chosen files into the target's share under from-<source>/ (validated, ≤50 files, ≤512 MB each) and nudge its sync; Sharing tab file list + target picker. Verified live end to end into a booted second machine. |
 
 ### Performance, graphics & storage (76–95)
 
@@ -253,21 +272,21 @@ Status as of AnyOS **v0.7.0**. Every item from the 150-upgrade list is tracked h
 
 | # | Upgrade | Status |
 | --- | --- | --- |
-| 111 | Per-VM internet kill switch for safe offline practice. | Planned |
-| 112 | Ephemeral VM preset that resets cleanly on every shutdown. | Planned |
+| 111 | Per-VM internet kill switch for safe offline practice. | Shipped v0.8.0 | Same per-VM firewall switch as item 53 (nftables inet anyos_offline), live and at every boot. Verified live. |
+| 112 | Ephemeral VM preset that resets cleanly on every shutdown. | Shipped v0.8.0 | Ephemeral machine toggle / set_vm_ephemeral: fresh copy-on-write overlay from the base image on every stop and on-demand Reset now, snapshots discarded, sync baseline cleared so shared files are kept and pushed back into Linux; chip on card. Verified live across a stop/start cycle. |
 | 113 | Encrypted VM disks with Windows Hello/password unlock. | Planned |
 | 114 | Password-manager integration with one-click KeePassXC setup. | Planned |
 | 115 | Auto-lock AnyOS on idle and require Windows Hello to resume. | Planned |
 | 116 | Optional shared-folder malware scan (ClamAV) before opening files. | Planned |
 | 117 | Audit log of installs, downloads, updates, shared-file changes and power actions. | Shipped v0.5.1 |
-| 118 | Clipboard auto-clear timer and a “never sync passwords” rule. | Planned |
+| 118 | Clipboard auto-clear timer and a “never sync passwords” rule. | Shipped v0.8.0 | Forget-copied-text-after timer (1-60 min or never, default 5; clipboard_clear_minutes) plus secret heuristic (markers, token prefixes, long mixed-class/hex keys) that is never written to history. Verified live and unit tests. |
 | 119 | Update-signing details panel showing the verified key fingerprint. | Planned |
-| 120 | Secure wipe/delete VM with irreversible shred option. | Planned |
+| 120 | Secure wipe/delete VM with irreversible shred option. | Shipped v0.8.0 | Delete confirmation checkbox; delete_vm(id, shred) overwrites .qcow2/.img files with pseudo-random bytes and flushes before removing the folder, audit-logs the wipe. Verified live (71 MB overlay in 2.7 s) and unit test. |
 | 121 | Read-only vs read-write permission review for each shared folder. | Planned |
 | 122 | Allowlisted-destination network mode for beginners. | Planned |
 | 123 | Local privacy report proving no telemetry and showing what logs exist. | Shipped v0.5.1 |
 | 124 | One-click guest-agent token rotation. | Shipped v0.5.1 |
-| 125 | Clear warning when exporting snapshots/configs that may contain secrets. | Planned |
+| 125 | Clear warning when exporting snapshots/configs that may contain secrets. | Shipped v0.8.0 | Amber warnings in Backups (unencrypted full disk, home archive) and Maintenance Center (config export is cleaned); verified exported JSON blanks guest_password and contains no agent token or key material. |
 
 ### Developer & power tools (126–140)
 
@@ -306,13 +325,14 @@ Status as of AnyOS **v0.7.0**. Every item from the 150-upgrade list is tracked h
 
 ## Summary counts
 
+- Shipped v0.8.0: 13
 - Shipped v0.7.0: 11
 - Shipped v0.6.0: 10
 - Shipped v0.5.1: 15
 - Shipped v0.5.0: 11
 - Shipped earlier: 5
 - Partial: 13
-- Planned: 85
+- Planned: 72
 - Total: 150
 
 ## Backlog principles

@@ -41,7 +41,7 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
-  const [appVersion, setAppVersion] = useState("0.7.0");
+  const [appVersion, setAppVersion] = useState("0.8.0");
   const settings = useStore((s) => s.settings);
   const updateCheckStarted = useRef(false);
   const preloadStarted = useRef(false);

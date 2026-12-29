@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Cpu,
+  FolderOpen,
   Gauge,
   HardDrive,
   Info,
@@ -12,6 +13,7 @@ import {
   MemoryStick,
   Play,
   RefreshCw,
+  Share2,
   ShieldCheck,
   Square,
   Wrench,
@@ -30,9 +32,17 @@ import type {
   Vm,
   VmMetrics,
 } from "../types";
+import { FilesTab } from "./FilesTab";
 import { SelfTestPanel } from "./SelfTestPanel";
+import { SharingTab } from "./SharingTab";
 
-export type InsightTab = "performance" | "processes" | "storage" | "selftest";
+export type InsightTab =
+  | "performance"
+  | "processes"
+  | "files"
+  | "sharing"
+  | "storage"
+  | "selftest";
 
 const HISTORY = 60;
 
@@ -398,6 +408,8 @@ export function InsightModal({
   const tabs: { id: InsightTab; label: string; icon: React.ReactNode }[] = [
     { id: "performance", label: "Performance", icon: <Activity size={13} /> },
     { id: "processes", label: "Processes", icon: <ListTree size={13} /> },
+    { id: "files", label: "Files", icon: <FolderOpen size={13} /> },
+    { id: "sharing", label: "Sharing", icon: <Share2 size={13} /> },
     { id: "storage", label: "Storage & disk", icon: <HardDrive size={13} /> },
     { id: "selftest", label: "Self-test", icon: <ShieldCheck size={13} /> },
   ];
@@ -771,6 +783,10 @@ export function InsightModal({
               )}
             </>
           )}
+
+          {tab === "files" && <FilesTab vm={vm} />}
+
+          {tab === "sharing" && <SharingTab vm={vm} />}
 
           {tab === "storage" && (
             <>

@@ -11,6 +11,7 @@ import {
   KeyRound,
   Loader2,
   RefreshCw,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -153,7 +154,7 @@ export function MaintenanceCenter() {
   };
 
   const openIssue = () => {
-    const title = `[v${bundle ? "0.7.0" : ""}] ${reportText.split("\n")[0].replace(/^#+\s*/, "").slice(0, 70) || "Problem report"}`;
+    const title = `[v${bundle ? "0.8.0" : ""}] ${reportText.split("\n")[0].replace(/^#+\s*/, "").slice(0, 70) || "Problem report"}`;
     const body = reportText.slice(0, 1800);
     const url = `https://github.com/geethudinoyt/AnyOS/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
     api.openTarget(url).catch((e) => toast(String(e), "error"));
@@ -288,6 +289,15 @@ export function MaintenanceCenter() {
               Export preferences and machine configurations (resources, display mode, ports) to a
               JSON file, or import them on another PC. Disks, shared files and secrets are not
               included.
+            </div>
+            <div className="secret-warning" role="note">
+              <ShieldAlert size={13} />
+              <span>
+                <b>Exported config is cleaned:</b> passwords, tokens, SSH keys, guest agent tokens and
+                the Windows account password are removed before the file is written, so it is safe
+                to move to another PC. Disks are never exported — for full-disk copies use Backups,
+                which contain everything inside Linux and are not encrypted.
+              </span>
             </div>
             <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
               <button className="btn sm" onClick={() => void exportConfig()} disabled={!!busy}>

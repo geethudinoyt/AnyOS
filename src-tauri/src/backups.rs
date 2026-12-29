@@ -372,6 +372,11 @@ fn restore_inner(backup_id: &str) -> Result<String, String> {
             safe_mode: false,
             perf_mode: "balanced".into(),
             suspend_reason: None,
+            offline: false,
+            ephemeral: false,
+            sync_paused: false,
+            sync_interval_secs: 3,
+            sync_excludes: Vec::new(),
         };
         store::save(&rec).map_err(|e| e.to_string())?;
         Ok(id.clone())

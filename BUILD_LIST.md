@@ -1,10 +1,10 @@
 # AnyOS build list: all 150 upgrades
 
-Status as of **AnyOS v0.7.0**. This is the working checklist of every upgrade in the original 150-item list, grouped by theme and in the original order.
+Status as of **AnyOS v0.8.0**. This is the working checklist of every upgrade in the original 150-item list, grouped by theme and in the original order.
 
-- **Done and verified:** 52 of 150 -- checked boxes (`Shipped v0.7.0`, `Shipped v0.6.0`, `Shipped v0.5.1`, `Shipped v0.5.0`, `Shipped earlier`)
+- **Done and verified:** 65 of 150 -- checked boxes (`Shipped v0.8.0`, `Shipped v0.7.0`, `Shipped v0.6.0`, `Shipped v0.5.1`, `Shipped v0.5.0`, `Shipped earlier`)
 - **Started / partial:** 13 -- unchecked, labelled `Partial`
-- **Not started yet:** 85 -- unchecked, labelled `Planned`
+- **Not started yet:** 72 -- unchecked, labelled `Planned`
 - **Details, notes and what shipped for each item:** [docs/ROADMAP.md](docs/ROADMAP.md)
 
 How to use this list:
@@ -57,7 +57,7 @@ How to use this list:
 - [ ] **34.** App catalog refresh check so package names stay current with distro repos. *(Planned)*
 - [ ] **35.** Post-install “Where is it?” toast with a button to open the new app. *(Planned)*
 
-### Distros, VMs & devices (36–55) -- 5/20 done
+### Distros, VMs & devices (36–55) -- 6/20 done
 
 - [ ] **36.** More verified desktop distros: Fedora Workstation, Pop!_OS, Linux Mint, elementary, openSUSE Tumbleweed, CachyOS, Bazzite, Kali. *(Planned)*
 - [ ] **37.** Distro filters and sorting by size, difficulty, desktop, family and purpose. *(Planned)*
@@ -76,11 +76,11 @@ How to use this list:
 - [x] **50.** ⭐ Auto-fit guest desktop resolution to the AnyOS window via XRandR/virtio-gpu. *(Shipped v0.5.0)*
 - [x] **51.** Seamless/fullscreen toggle with remembered window size and position. *(Shipped v0.7.0)*
 - [ ] **52.** Network mode picker: NAT, host-only, bridged, with plain-language warnings. *(Planned)*
-- [ ] **53.** Per-VM network kill switch for offline practice machines. *(Planned)*
+- [x] **53.** Per-VM network kill switch for offline practice machines. *(Shipped v0.8.0)*
 - [ ] **54.** Scheduled snapshots and “save a restore point before this?” prompts. *(Planned)*
 - [x] **55.** Restore-point browser with timestamps, notes, sizes and delete. *(Shipped earlier)*
 
-### Terminal, files & sharing (56–75) -- 7/20 done
+### Terminal, files & sharing (56–75) -- 14/20 done
 
 - [x] **56.** ⭐ Terminal tabs and split panes. *(Shipped v0.5.0)*
 - [x] **57.** Scrollback search, copy-all, paste and font-zoom shortcuts. *(Shipped v0.5.1)*
@@ -88,20 +88,20 @@ How to use this list:
 - [x] **59.** Safe saved command snippets with “Explain this command before running”. *(Shipped v0.5.1)*
 - [x] **60.** Guest service port list with one-click “Open in Windows browser”. *(Shipped v0.5.1)*
 - [x] **61.** Port-forwarding manager for common dev ports (3000, 5173, 8000, etc.). *(Shipped v0.5.1)*
-- [ ] **62.** Built-in SFTP/file browser panel for VMs. *(Planned)*
-- [ ] **63.** Shared-folder controls: pause, sync now, interval, per-folder excludes. *(Planned)*
-- [ ] **64.** Sync activity log with file counts, sizes and retry. *(Planned)*
+- [x] **62.** Built-in SFTP/file browser panel for VMs. *(Shipped v0.8.0)*
+- [x] **63.** Shared-folder controls: pause, sync now, interval, per-folder excludes. *(Shipped v0.8.0)*
+- [x] **64.** Sync activity log with file counts, sizes and retry. *(Shipped v0.8.0)*
 - [ ] **65.** Conflict resolver UI with side-by-side compare and “keep both”. *(Planned)*
 - [ ] **66.** Shared-folder trash/version history for accidental deletes and edits. *(Planned)*
-- [ ] **67.** “Send to PC” right-click action inside Xfce. *(Planned)*
+- [x] **67.** “Send to PC” right-click action inside Xfce. *(Shipped v0.8.0)*
 - [ ] **68.** Auto-export guest screenshots into Windows `Pictures/AnyOS`. *(Planned)*
 - [ ] **69.** Global clipboard sync toggle, including image support. *(Planned)*
-- [ ] **70.** Clipboard history with auto-clear for secrets. *(Planned)*
+- [x] **70.** Clipboard history with auto-clear for secrets. *(Shipped v0.8.0)*
 - [ ] **71.** Drag-and-drop from Windows Explorer into a running VM window. *(Planned)*
 - [ ] **72.** Right-click “Open in Linux” Windows Explorer integration for folders/files. *(Planned)*
 - [x] **73.** One-click backup of the guest home directory to a Windows zip/folder. *(Shipped v0.5.1)*
-- [ ] **74.** Shared-folder health check and permission repair tool. *(Planned)*
-- [ ] **75.** “Move files to another VM” transfer flow. *(Planned)*
+- [x] **74.** Shared-folder health check and permission repair tool. *(Shipped v0.8.0)*
+- [x] **75.** “Move files to another VM” transfer flow. *(Shipped v0.8.0)*
 
 ### Performance, graphics & storage (76–95) -- 16/20 done
 
@@ -144,23 +144,23 @@ How to use this list:
 - [ ] **109.** In-app release-notes viewer for app and content updates. *(Partial)*
 - [x] **110.** “Report a problem” that prepares a local report the user can review before sending. *(Shipped v0.5.1)*
 
-### Security & privacy (111–125) -- 3/15 done
+### Security & privacy (111–125) -- 8/15 done
 
-- [ ] **111.** Per-VM internet kill switch for safe offline practice. *(Planned)*
-- [ ] **112.** Ephemeral VM preset that resets cleanly on every shutdown. *(Planned)*
+- [x] **111.** Per-VM internet kill switch for safe offline practice. *(Shipped v0.8.0)*
+- [x] **112.** Ephemeral VM preset that resets cleanly on every shutdown. *(Shipped v0.8.0)*
 - [ ] **113.** Encrypted VM disks with Windows Hello/password unlock. *(Planned)*
 - [ ] **114.** Password-manager integration with one-click KeePassXC setup. *(Planned)*
 - [ ] **115.** Auto-lock AnyOS on idle and require Windows Hello to resume. *(Planned)*
 - [ ] **116.** Optional shared-folder malware scan (ClamAV) before opening files. *(Planned)*
 - [x] **117.** Audit log of installs, downloads, updates, shared-file changes and power actions. *(Shipped v0.5.1)*
-- [ ] **118.** Clipboard auto-clear timer and a “never sync passwords” rule. *(Planned)*
+- [x] **118.** Clipboard auto-clear timer and a “never sync passwords” rule. *(Shipped v0.8.0)*
 - [ ] **119.** Update-signing details panel showing the verified key fingerprint. *(Planned)*
-- [ ] **120.** Secure wipe/delete VM with irreversible shred option. *(Planned)*
+- [x] **120.** Secure wipe/delete VM with irreversible shred option. *(Shipped v0.8.0)*
 - [ ] **121.** Read-only vs read-write permission review for each shared folder. *(Planned)*
 - [ ] **122.** Allowlisted-destination network mode for beginners. *(Planned)*
 - [x] **123.** Local privacy report proving no telemetry and showing what logs exist. *(Shipped v0.5.1)*
 - [x] **124.** One-click guest-agent token rotation. *(Shipped v0.5.1)*
-- [ ] **125.** Clear warning when exporting snapshots/configs that may contain secrets. *(Planned)*
+- [x] **125.** Clear warning when exporting snapshots/configs that may contain secrets. *(Shipped v0.8.0)*
 
 ### Developer & power tools (126–140) -- 1/15 done
 

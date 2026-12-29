@@ -3,6 +3,7 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import {
   Archive,
   Clock,
+  ShieldAlert,
   FolderOpen,
   HardDrive,
   Loader2,
@@ -421,6 +422,14 @@ export function BackupsModal({ vmId, onClose }: { vmId?: string | null; onClose:
                 running (skips the shared folder, caches and heavy build trees), or compact the
                 virtual disk after it is stopped to reclaim unused space on Windows.
               </div>
+              <div className="secret-warning" role="note">
+                <ShieldAlert size={13} />
+                <span>
+                  The archive is not encrypted. It can contain saved passwords, browser cookies, SSH
+                  keys and private files from inside Linux — keep it somewhere safe and delete it
+                  when no longer needed.
+                </span>
+              </div>
               <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
                 <button
                   className="btn"
@@ -479,6 +488,15 @@ export function BackupsModal({ vmId, onClose }: { vmId?: string | null; onClose:
               <code>~/AnyOS</code>) plus its login and settings metadata, saved under{" "}
               <code>AnyOS\Backups</code>. It survives deleting or resetting the machine and can be
               restored as a new machine.
+            </div>
+            <div className="secret-warning" role="note">
+              <ShieldAlert size={13} />
+              <span>
+                <b>Backups are not encrypted.</b> A full backup contains everything on the Linux disk —
+                saved passwords, browser logins, SSH and GPG keys, API tokens and personal files.
+                Anyone with access to this PC or the backups folder can read them. Store backups
+                somewhere safe (an encrypted drive is best) and delete old copies you no longer need.
+              </span>
             </div>
             {folder && (
               <div className="path-line" style={{ marginTop: 8 }} title={folder}>

@@ -74,7 +74,7 @@ interface Store {
   startWorkbench: () => Promise<void>;
   stopVm: (id: string) => Promise<void>;
   suspendVm: (id: string) => Promise<void>;
-  deleteVm: (id: string) => Promise<void>;
+  deleteVm: (id: string, shred?: boolean) => Promise<void>;
   extendStorage: (id: string, extraGb: number) => Promise<StorageExtendResult | null>;
   snoozeStorageAlert: (id: string, minutes?: number) => Promise<void>;
   prepare: (d: Distro) => Promise<string>;
@@ -467,12 +467,15 @@ export const useStore = create<Store>((set, get) => ({
     }
   },
 
-  deleteVm: async (id) => {
+  deleteVm: async (id, shred = false) => {
     try {
-      await api.deleteVm(id);
+      await api.deleteVm(id, shred);
       if (get().displayVm === id) set({ displayVm: null });
       await get().refreshVms();
-      get().toast("Virtual machine deleted", "success");
+      get().toast(
+        shred ? "Virtual machine securely deleted (disk overwritten first)" : "Virtual machine deleted",
+        "success",
+      );
     } catch (e) {
       get().toast(String(e), "error");
     }

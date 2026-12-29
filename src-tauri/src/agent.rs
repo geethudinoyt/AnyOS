@@ -304,7 +304,21 @@ fn set_mtime(path: &Path, mtime: f64) {
     }
 }
 
-fn local_manifest(root: &Path) -> Vec<Entry> {
+/// Does any folder/file name in the path match one of the machine's extra
+/// sync excludes? Matching is case-insensitive and by whole component, so
+/// excluding "build" skips `build/` and `src/build/` but not "builder.txt".
+fn excluded_by(rel: &str, excludes: &[String]) -> bool {
+    if excludes.is_empty() {
+        return false;
+    }
+    rel.split('/').any(|part| {
+        excludes
+            .iter()
+            .any(|ex| part.eq_ignore_ascii_case(ex.trim()))
+    })
+}
+
+fn local_manifest(root: &Path, excludes: &[String]) -> Vec<Entry> {
     let mut out = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
@@ -314,11 +328,18 @@ fn local_manifest(root: &Path) -> Vec<Entry> {
         for item in rd.flatten() {
             let path = item.path();
             let Ok(meta) = item.metadata() else { continue };
+            let name = item.file_name();
+            let name = name.to_string_lossy();
+            let name = name.as_ref();
+            let extra_excluded = excludes
+                .iter()
+                .any(|ex| name.eq_ignore_ascii_case(ex.trim()));
+            if extra_excluded {
+                continue;
+            }
             if meta.is_dir() {
                 // Package caches, build trees and virtual environments churn
                 // constantly and would dominate the sync; working files matter.
-                let name = item.file_name();
-                let name = name.to_string_lossy();
                 if IGNORED_DIRS
                     .iter()
                     .any(|ignored| name.eq_ignore_ascii_case(ignored))
@@ -446,6 +467,106 @@ fn conflict_target(host_dir: &Path, rel: &Path) -> PathBuf {
     }
 }
 
+/// One entry in a machine's sync activity log (item 64). Only ticks that
+/// changed something (or hit an error) are logged, newest last in the file.
+#[derive(Serialize, serde::Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct SyncEvent {
+    pub time: String,
+    pub sent: u32,
+    pub received: u32,
+    pub deleted: u32,
+    pub conflicts: u32,
+    pub bytes_sent: u64,
+    pub bytes_received: u64,
+    pub errors: u32,
+    pub duration_ms: u64,
+}
+
+const SYNC_LOG_LIMIT: usize = 200;
+
+fn activity_log_path(state_path: &Path) -> PathBuf {
+    state_path.with_file_name("sync-log.jsonl")
+}
+
+fn append_activity(state_path: &Path, event: &SyncEvent) {
+    let path = activity_log_path(state_path);
+    let mut lines: Vec<String> = std::fs::read_to_string(&path)
+        .map(|s| {
+            s.lines()
+                .filter(|l| !l.trim().is_empty())
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    if let Ok(line) = serde_json::to_string(event) {
+        lines.push(line);
+    }
+    if lines.len() > SYNC_LOG_LIMIT {
+        let drop = lines.len() - SYNC_LOG_LIMIT;
+        lines.drain(0..drop);
+    }
+    let mut body = lines.join("\n");
+    body.push('\n');
+    let _ = std::fs::write(&path, body);
+}
+
+/// Newest-first sync activity for a machine (up to `limit` events).
+pub fn read_activity(id: &str, limit: usize) -> Vec<SyncEvent> {
+    let path = store::vm_dir(id).join("sync-log.jsonl");
+    let mut events: Vec<SyncEvent> = std::fs::read_to_string(&path)
+        .map(|s| {
+            s.lines()
+                .filter_map(|l| serde_json::from_str::<SyncEvent>(l).ok())
+                .collect()
+        })
+        .unwrap_or_default();
+    events.reverse();
+    events.truncate(limit);
+    events
+}
+
+/// Sync activity log for the Sharing panel.
+#[tauri::command]
+pub fn sync_activity(id: String, limit: Option<u32>) -> Vec<SyncEvent> {
+    read_activity(&id, limit.unwrap_or(20).clamp(1, 200) as usize)
+}
+
+fn nudge_slots() -> &'static Mutex<HashSet<String>> {
+    static NUDGES: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    NUDGES.get_or_init(Default::default)
+}
+
+/// Ask a running sync loop to sync immediately instead of waiting for its
+/// timer (used by "Sync now" and after changing sync controls).
+pub fn nudge_sync(id: &str) {
+    if let Ok(mut set) = nudge_slots().lock() {
+        set.insert(id.to_string());
+    }
+}
+
+fn take_nudge(id: &str) -> bool {
+    nudge_slots()
+        .lock()
+        .map(|mut s| s.remove(id))
+        .unwrap_or(false)
+}
+
+/// Sync the shared folder right now instead of waiting for the next tick.
+#[tauri::command]
+pub fn sync_now(id: String) -> Result<(), String> {
+    let rec = store::load(&id).map_err(|e| e.to_string())?;
+    if !crate::vm::record_alive(&rec) {
+        return Err(
+            "Start the machine first — folder sync only runs while Linux is running.".into(),
+        );
+    }
+    if rec.sync_paused {
+        return Err("Folder sync is paused for this machine. Resume it first.".into());
+    }
+    nudge_sync(&id);
+    Ok(())
+}
+
 async fn pull_remote(
     http: &reqwest::Client,
     base: &str,
@@ -454,25 +575,21 @@ async fn pull_remote(
     rel: &Path,
     host_dir: &Path,
     as_conflict: bool,
-) -> bool {
+) -> Result<u64, String> {
     if e.size > 200 * 1024 * 1024 {
-        return false;
+        return Err("file is larger than the 200 MB sync limit".into());
     }
-    let Ok(res) = http
+    let res = http
         .get(format!("{base}/file"))
         .query(&[("p", &e.p)])
         .bearer_auth(token)
         .send()
         .await
-    else {
-        return false;
-    };
+        .map_err(|err| err.to_string())?;
     if !res.status().is_success() {
-        return false;
+        return Err(format!("HTTP {}", res.status()));
     }
-    let Ok(bytes) = res.bytes().await else {
-        return false;
-    };
+    let bytes = res.bytes().await.map_err(|err| err.to_string())?;
     let target = if as_conflict {
         conflict_target(host_dir, rel)
     } else {
@@ -484,17 +601,17 @@ async fn pull_remote(
     let tmp = target.with_extension("anyos-tmp");
     if std::fs::write(&tmp, &bytes).is_err() {
         let _ = std::fs::remove_file(&tmp);
-        return false;
+        return Err("could not write the local copy".into());
     }
     if target.exists() {
         let _ = std::fs::remove_file(&target);
     }
     if std::fs::rename(&tmp, &target).is_err() {
         let _ = std::fs::remove_file(&tmp);
-        return false;
+        return Err("could not replace the local copy".into());
     }
     set_mtime(&target, e.mtime);
-    true
+    Ok(bytes.len() as u64)
 }
 
 async fn push_local(
@@ -504,27 +621,56 @@ async fn push_local(
     e: &Entry,
     rel: &Path,
     host_dir: &Path,
-) -> bool {
+) -> Result<u64, String> {
     if e.size > 200 * 1024 * 1024 {
-        return false;
+        return Err("file is larger than the 200 MB sync limit".into());
     }
-    let Ok(body) = std::fs::read(host_path(host_dir, rel)) else {
-        return false;
-    };
-    http.put(format!("{base}/file"))
+    let body = std::fs::read(host_path(host_dir, rel)).map_err(|err| err.to_string())?;
+    let len = body.len() as u64;
+    let ok = http
+        .put(format!("{base}/file"))
         .query(&[("p", &e.p), ("m", &format!("{:.3}", e.mtime))])
         .bearer_auth(token)
         .body(body)
         .send()
         .await
         .map(|r| r.status().is_success())
-        .unwrap_or(false)
+        .unwrap_or(false);
+    if ok {
+        Ok(len)
+    } else {
+        Err("Linux did not accept the file".into())
+    }
+}
+
+/// Sleep for the configured sync interval, waking early on "Sync now" or when
+/// the person pauses syncing.
+async fn wait_for_next(id: &str, interval_secs: u64) {
+    let mut waited = 0u64;
+    while waited < interval_secs * 1000 {
+        if take_nudge(id) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        waited += 500;
+        if waited % 1000 == 0 {
+            if let Ok(rec) = store::load(id) {
+                if rec.sync_paused {
+                    return;
+                }
+            }
+        }
+    }
+    let _ = take_nudge(id);
 }
 
 /// Keep a machine's `~/AnyOS` and its Windows folder in step.
 ///
 /// Polling a manifest is deliberate: it needs no inotify plumbing, survives a
-/// guest reboot, and the folder is small enough that a 3 s cadence is free.
+/// guest reboot, and the folder is small enough for a short cadence to be
+/// free. The controls (paused, interval, extra excludes) and the activity log
+/// live beside the machine record, so changes from the UI apply on the next
+/// tick without restarting the loop.
 #[allow(clippy::too_many_arguments)]
 pub async fn sync_loop(
     id: String,
@@ -543,19 +689,40 @@ pub async fn sync_loop(
     {
         return;
     }
-    let _slot = SyncSlot(id);
+    let _slot = SyncSlot(id.clone());
     // Large files can take longer than a health check; this client lives for
     // the whole sync session.
     let http = client_with_timeout(300);
     let base = format!("http://127.0.0.1:{agent_port}");
     let mut state = load_state(&state_path);
 
+    // Let the guest finish booting before the first manifest request.
+    tokio::time::sleep(Duration::from_secs(3)).await;
+
     loop {
-        tokio::time::sleep(Duration::from_secs(3)).await;
         if !crate::vm::machine_alive(monitor_port, pid, pid_start) {
             return;
         }
+        let Ok(rec) = store::load(&id) else {
+            return;
+        };
+        if rec.sync_paused {
+            // Paused from the AnyOS UI: keep checking liveness, do no I/O.
+            tokio::time::sleep(Duration::from_millis(800)).await;
+            continue;
+        }
+        let interval = rec.sync_interval_secs.clamp(2, 60) as u64;
+        let excludes = rec.sync_excludes.clone();
         let _ = std::fs::create_dir_all(&host_dir);
+
+        let tick_started = std::time::Instant::now();
+        let mut sent = 0u32;
+        let mut received = 0u32;
+        let mut deleted = 0u32;
+        let mut conflicts = 0u32;
+        let mut bytes_sent = 0u64;
+        let mut bytes_received = 0u64;
+        let mut errors = 0u32;
 
         let remote = match http
             .get(format!("{base}/sync"))
@@ -565,21 +732,33 @@ pub async fn sync_loop(
         {
             Ok(res) if res.status().is_success() => match res.json::<Manifest>().await {
                 Ok(m) => m.files,
-                Err(_) => continue,
+                Err(_) => {
+                    wait_for_next(&id, interval).await;
+                    continue;
+                }
             },
-            _ => continue,
+            _ => {
+                wait_for_next(&id, interval).await;
+                continue;
+            }
         };
 
-        let local = local_manifest(&host_dir);
+        let local = local_manifest(&host_dir, &excludes);
         let mut local_by: std::collections::HashMap<String, Entry> = Default::default();
         for e in &local {
-            if safe_rel_path(&e.p).is_some() && !e.p.ends_with(".anyos-tmp") {
+            if safe_rel_path(&e.p).is_some()
+                && !e.p.ends_with(".anyos-tmp")
+                && !excluded_by(&e.p, &excludes)
+            {
                 local_by.insert(e.p.clone(), e.clone());
             }
         }
         let mut remote_by: std::collections::HashMap<String, Entry> = Default::default();
         for e in &remote {
-            if safe_rel_path(&e.p).is_some() && !e.p.ends_with(".anyos-tmp") {
+            if safe_rel_path(&e.p).is_some()
+                && !e.p.ends_with(".anyos-tmp")
+                && !excluded_by(&e.p, &excludes)
+            {
                 remote_by.insert(e.p.clone(), e.clone());
             }
         }
@@ -593,6 +772,9 @@ pub async fn sync_loop(
             let Some(rel) = safe_rel_path(&path) else {
                 continue;
             };
+            if excluded_by(&path, &excludes) {
+                continue;
+            }
             let l = local_by.get(&path);
             let r = remote_by.get(&path);
             let baseline = state.files.get(&path);
@@ -608,12 +790,37 @@ pub async fn sync_loop(
                         // Both sides edited the same file. Keep the Windows
                         // copy, preserve the Linux copy as a conflict file
                         // instead of silently throwing either edit away.
-                        let _ = pull_remote(&http, &base, &token, r, &rel, &host_dir, true).await;
-                        let _ = push_local(&http, &base, &token, l, &rel, &host_dir).await;
+                        conflicts += 1;
+                        match pull_remote(&http, &base, &token, r, &rel, &host_dir, true).await {
+                            Ok(n) => {
+                                received += 1;
+                                bytes_received += n;
+                            }
+                            Err(_) => errors += 1,
+                        }
+                        match push_local(&http, &base, &token, l, &rel, &host_dir).await {
+                            Ok(n) => {
+                                sent += 1;
+                                bytes_sent += n;
+                            }
+                            Err(_) => errors += 1,
+                        }
                     } else if r.mtime > l.mtime + 0.5 {
-                        let _ = pull_remote(&http, &base, &token, r, &rel, &host_dir, false).await;
+                        match pull_remote(&http, &base, &token, r, &rel, &host_dir, false).await {
+                            Ok(n) => {
+                                received += 1;
+                                bytes_received += n;
+                            }
+                            Err(_) => errors += 1,
+                        }
                     } else {
-                        let _ = push_local(&http, &base, &token, l, &rel, &host_dir).await;
+                        match push_local(&http, &base, &token, l, &rel, &host_dir).await {
+                            Ok(n) => {
+                                sent += 1;
+                                bytes_sent += n;
+                            }
+                            Err(_) => errors += 1,
+                        }
                     }
                 }
                 (Some(l), None) => {
@@ -623,28 +830,48 @@ pub async fn sync_loop(
                             let target = host_path(&host_dir, &rel);
                             if std::fs::remove_file(&target).is_ok() {
                                 remove_empty_parents(&host_dir, target.parent());
+                                deleted += 1;
                             }
                             continue;
                         }
                     }
                     // New or edited on Windows (possibly while deleted in Linux).
-                    let _ = push_local(&http, &base, &token, l, &rel, &host_dir).await;
+                    match push_local(&http, &base, &token, l, &rel, &host_dir).await {
+                        Ok(n) => {
+                            sent += 1;
+                            bytes_sent += n;
+                        }
+                        Err(_) => errors += 1,
+                    }
                 }
                 (None, Some(r)) => {
                     if let Some(b) = baseline {
                         if !changed_since(r, b) {
                             // Deleted on Windows while unchanged in Linux.
-                            let _ = http
+                            let ok = http
                                 .delete(format!("{base}/file"))
                                 .query(&[("p", &path)])
                                 .bearer_auth(&token)
                                 .send()
-                                .await;
+                                .await
+                                .map(|resp| resp.status().is_success())
+                                .unwrap_or(false);
+                            if ok {
+                                deleted += 1;
+                            } else {
+                                errors += 1;
+                            }
                             continue;
                         }
                     }
                     // New or edited in Linux (possibly while deleted on Windows).
-                    let _ = pull_remote(&http, &base, &token, r, &rel, &host_dir, false).await;
+                    match pull_remote(&http, &base, &token, r, &rel, &host_dir, false).await {
+                        Ok(n) => {
+                            received += 1;
+                            bytes_received += n;
+                        }
+                        Err(_) => errors += 1,
+                    }
                 }
                 (None, None) => {}
             }
@@ -662,16 +889,22 @@ pub async fn sync_loop(
         {
             Ok(res) if res.status().is_success() => match res.json::<Manifest>().await {
                 Ok(m) => m.files,
-                Err(_) => continue,
+                Err(_) => {
+                    wait_for_next(&id, interval).await;
+                    continue;
+                }
             },
-            _ => continue,
+            _ => {
+                wait_for_next(&id, interval).await;
+                continue;
+            }
         };
         let remote_names: std::collections::HashSet<String> = remote_after
             .into_iter()
             .map(|e| e.p)
-            .filter(|p| safe_rel_path(p).is_some())
+            .filter(|p| safe_rel_path(p).is_some() && !excluded_by(p, &excludes))
             .collect();
-        let after = local_manifest(&host_dir);
+        let after = local_manifest(&host_dir, &excludes);
         state.files = after
             .into_iter()
             .filter(|e| safe_rel_path(&e.p).is_some() && remote_names.contains(&e.p))
@@ -686,6 +919,24 @@ pub async fn sync_loop(
             })
             .collect();
         save_state(&state_path, &state);
+
+        if sent + received + deleted + conflicts + errors > 0 {
+            append_activity(
+                &state_path,
+                &SyncEvent {
+                    time: chrono::Utc::now().to_rfc3339(),
+                    sent,
+                    received,
+                    deleted,
+                    conflicts,
+                    bytes_sent,
+                    bytes_received,
+                    errors,
+                    duration_ms: tick_started.elapsed().as_millis() as u64,
+                },
+            );
+        }
+        wait_for_next(&id, interval).await;
     }
 }
 
@@ -925,6 +1176,17 @@ mod tests {
             safe_rel_path("src/main.py"),
             Some(std::path::PathBuf::from("src").join("main.py"))
         );
+    }
+
+    #[test]
+    fn extra_sync_excludes_match_whole_path_components() {
+        let ex = vec!["build".to_string(), "Footage".to_string()];
+        assert!(super::excluded_by("build/out.bin", &ex));
+        assert!(super::excluded_by("src/build/out.bin", &ex));
+        assert!(super::excluded_by("Work/footage/clip.mp4", &ex));
+        assert!(!super::excluded_by("builder.txt", &ex));
+        assert!(!super::excluded_by("notes.md", &ex));
+        assert!(!super::excluded_by("anything", &[]));
     }
 
     #[test]

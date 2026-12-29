@@ -7,6 +7,7 @@ mod catalog;
 mod clipboard;
 mod display;
 mod doctor;
+mod fileshare;
 mod gpu;
 mod health;
 mod insight;
@@ -114,6 +115,25 @@ pub fn run() {
             qemu::open_target,
             clipboard::clipboard_read_text,
             clipboard::clipboard_write_text,
+            clipboard::clipboard_history,
+            clipboard::clipboard_clear_history,
+            fileshare::guest_list_dir,
+            fileshare::guest_read_file,
+            fileshare::guest_mkdir,
+            fileshare::guest_rename,
+            fileshare::guest_delete,
+            fileshare::guest_upload_file,
+            fileshare::guest_download_file,
+            fileshare::list_share_files,
+            fileshare::transfer_share_files,
+            fileshare::share_health,
+            fileshare::repair_share_folder,
+            agent::sync_activity,
+            agent::sync_now,
+            vm::set_vm_offline,
+            vm::set_vm_ephemeral,
+            vm::reset_vm_now,
+            vm::set_sync_controls,
             bootstrap::bootstrap_status,
             bootstrap::bootstrap_run,
             bootstrap::bootstrap_check_updates,

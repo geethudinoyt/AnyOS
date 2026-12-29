@@ -1,5 +1,17 @@
 import { useEffect, useState } from "react";
-import { Cpu, Gauge, HardDrive, Loader2, MemoryStick, Monitor, RotateCcw, Save, X } from "lucide-react";
+import {
+  Cpu,
+  Gauge,
+  HardDrive,
+  Loader2,
+  MemoryStick,
+  Monitor,
+  RefreshCcw,
+  RotateCcw,
+  Save,
+  WifiOff,
+  X,
+} from "lucide-react";
 import { api } from "../lib/api";
 import { useStore } from "../lib/store";
 import type { HostCapacity, RecommendedResources, Vm } from "../types";
@@ -42,6 +54,10 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
     | "balanced"
     | "high";
   const [perfMode, setPerfMode] = useState<"low" | "balanced" | "high">(initialPerf);
+  const [offline, setOffline] = useState(Boolean(vm.offline));
+  const [ephemeral, setEphemeral] = useState(Boolean(vm.ephemeral));
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -63,6 +79,22 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
   const diskChanged = diskGb > vm.disk_gb;
   const gpuChanged = gpuMode !== (vm.gpu_mode || "auto");
   const perfChanged = perfMode !== initialPerf;
+  const offlineChanged = offline !== Boolean(vm.offline);
+  const ephemeralChanged = ephemeral !== Boolean(vm.ephemeral);
+
+  const resetNow = async () => {
+    setResetting(true);
+    try {
+      const msg = await api.resetVmNow(vm.id);
+      toast(msg, "success");
+      await refreshVms();
+      setConfirmReset(false);
+    } catch (e) {
+      toast(String(e), "error");
+    } finally {
+      setResetting(false);
+    }
+  };
 
   const applyRecommended = () => {
     if (!recommended) return;
@@ -89,10 +121,28 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
     try {
       await api.updateVmResources(vm.id, ramGb * 1024, cpus, diskGb, perfMode);
       if (gpuChanged) await api.setVmGpuMode(vm.id, gpuMode);
+      if (offlineChanged) await api.setVmOffline(vm.id, offline);
+      if (ephemeralChanged) await api.setVmEphemeral(vm.id, ephemeral);
       await refreshVms();
       const modeName = PERF_MODES.find((m) => m.id === perfMode)?.name.split(" ")[0] ?? perfMode;
       if (diskChanged) {
         toast("Disk grown — Linux will expand its filesystem the next time it starts", "success");
+      } else if (offlineChanged && running) {
+        toast(
+          offline
+            ? "Offline practice mode is on — internet and LAN access inside Linux is blocked now"
+            : "Offline practice mode is off — Linux can reach the network again",
+          "success",
+        );
+      } else if (offlineChanged || ephemeralChanged) {
+        toast(
+          offlineChanged && !running
+            ? "Saved — offline practice mode applies the next time the machine starts"
+            : ephemeralChanged && ephemeral
+              ? "Ephemeral machine saved — it resets to a clean disk every time it shuts down"
+              : "Machine settings updated",
+          "success",
+        );
       } else if (running && (memChanged || cpuChanged || gpuChanged || perfChanged)) {
         toast("Saved — stop and start the machine to apply the new settings", "success");
       } else if (perfChanged) {
@@ -302,7 +352,73 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
             )}
           </div>
 
-          {(memChanged || cpuChanged || gpuChanged || perfChanged) && running && (
+          <div className="field" style={{ marginTop: 18 }}>
+            <label>
+              <WifiOff size={13} style={{ verticalAlign: -2, marginRight: 5 }} />
+              Practice &amp; privacy
+            </label>
+            <label className="check-line">
+              <input
+                type="checkbox"
+                checked={offline}
+                onChange={(e) => setOffline(e.target.checked)}
+                disabled={saving || (running && Boolean(vm.safe_mode))}
+              />
+              <span>
+                <b>Offline practice machine</b> — the network kill switch blocks internet and LAN
+                access from inside Linux while the terminal, agent and AnyOS tools keep working.
+                Applies immediately on a running machine and on every start.
+              </span>
+            </label>
+            <label className="check-line">
+              <input
+                type="checkbox"
+                checked={ephemeral}
+                onChange={(e) => setEphemeral(e.target.checked)}
+                disabled={saving}
+              />
+              <span>
+                <b>Ephemeral machine</b> — its disk resets to a clean copy of the base image every
+                time it shuts down, like a fresh practice PC. Files in the shared folder are kept.
+              </span>
+            </label>
+            {ephemeral && (
+              <div className="tune-reset-row">
+                {confirmReset ? (
+                  <>
+                    <span className="confirm-q">
+                      Reset {vm.name} to a clean disk now? Everything inside Linux except the
+                      shared folder will be erased.
+                    </span>
+                    <button className="btn sm ghost" onClick={() => setConfirmReset(false)} disabled={resetting}>
+                      Cancel
+                    </button>
+                    <button className="btn sm danger" onClick={() => void resetNow()} disabled={running || resetting}>
+                      {resetting ? <Loader2 size={12} className="spin" /> : <RotateCcw size={12} />}
+                      {resetting ? "Resetting…" : "Reset now"}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <span>
+                      {running
+                        ? "Stop the machine to reset its disk now."
+                        : "You can also reset the disk right now instead of waiting for shutdown."}
+                    </span>
+                    <button
+                      className="btn sm"
+                      onClick={() => setConfirmReset(true)}
+                      disabled={running || saving}
+                    >
+                      <RefreshCcw size={12} /> Reset disk now
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          {(memChanged || cpuChanged || gpuChanged || perfChanged || (offlineChanged && !running)) && running && (
             <div className="settings-note" style={{ color: "var(--amber)", paddingBottom: 0, marginTop: 12 }}>
               This machine is still using its current resources and display mode. Stop it and start
               it again to apply the changes.
@@ -319,7 +435,13 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
             onClick={save}
             disabled={
               saving ||
-              (!memChanged && !cpuChanged && !diskChanged && !gpuChanged && !perfChanged) ||
+              (!memChanged &&
+                !cpuChanged &&
+                !diskChanged &&
+                !gpuChanged &&
+                !perfChanged &&
+                !offlineChanged &&
+                !ephemeralChanged) ||
               (running && diskChanged)
             }
           >
