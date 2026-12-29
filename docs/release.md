@@ -334,6 +334,19 @@ Public bootstrap.json and latest.json report 0.6.0 with matching hashes/notes; a
 
 Version 0.8.0 ships the next roadmap batch (13 items): a per-machine offline practice network kill switch (nftables inside Linux, live toggle and on every start); a built-in Files browser over SSH (preview, upload, download, new folder, rename, delete); shared-folder sync controls (pause/resume, Sync now, 2-60 s interval, skip names); a sync activity log; a shared-folder health check with repair; sending files to another machine; a "Send to PC (AnyOS)" Thunar right-click action; local clipboard history with an auto-clear timer and a never-remember-secrets rule; ephemeral machines that reset to a clean overlay on every shutdown (shared files kept); a secure-wipe disk option on delete; and clear secret warnings on backups and config export. See `docs/ROADMAP.md` (13 shipped v0.8.0, 11 v0.7.0, 10 v0.6.0, 15 v0.5.1, 11 v0.5.0, 5 earlier, 13 partial, 72 planned) and `docs/PLAN.md` section "v0.8.0" for E2E evidence.
 
+### v0.8.0 published
+
+CI run `52447507719` passed and Release workflow run `52447519663` succeeded (Workbench image job 9m09s, installer and content job 13m16s). Published at <https://github.com/geethudinoyt/AnyOS/releases/tag/v0.8.0> on 2026-12-29T04:41:25Z with 8 assets:
+
+| Asset | Size | SHA-256 |
+|---|---:|---|
+| `AnyOS_0.8.0_x64-setup.exe` | 14,143,940 bytes | `7ff90038824713e9b8bb715aa82f4e1ba39f402c5b059aa8cbfade4dca5e4d3a` |
+| `AnyOS_0.8.0_x64_en-US.msi` | 16,191,488 bytes | `b006e09be66fbb794d22cdbbeb5d8c9c1c362ad53646f1d563571c156d696d54` |
+| `anyos-engine-0.8.0.zip` | 88,318,756 bytes | `88a6cc3fc13cf7278cba33933e3d2a9d13c413d0ef528a2d680ca5ba4782d28b` |
+| `anyos-workbench-0.8.0.qcow2` | 1,977,318,912 bytes (1.84 GiB) | `27f911b915615d22ca33402a9498901e70d3d384436c2d4dcd3aeff5085a4863` |
+
+Public bootstrap.json and latest.json report 0.8.0 with matching hashes/notes; all asset URLs return HTTP 200 with matching lengths. Release body updated with the v0.8.0 highlights.
+
 ## v0.7.0 graphics, power & responsiveness
 
 Version 0.7.0 ships the next roadmap batch (11 items): Low/Balanced/High performance modes in Tune; a reliable opt-in Hardware 3D (virgl) presenter with automatic VNC fallback; "What can this PC run?" per-app GPU guidance on the GPU & CUDA page; automatic idle suspend/resume with a Keep-running-while-away switch; pause on battery and resume on AC; quiet mode (also with Windows Battery Saver); a host CPU load guard; optional Workbench preload at launch; a Linux volume/mute popover in the desktop toolbar; remembered window size and position; and a restore-point retention policy. See `docs/ROADMAP.md` (11 shipped v0.7.0, 10 v0.6.0, 15 v0.5.1, 11 v0.5.0, 5 earlier, 13 partial, 85 planned) and `docs/PLAN.md` section "v0.7.0" for E2E evidence.
