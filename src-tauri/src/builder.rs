@@ -632,6 +632,14 @@ fn stop_builder_locked(log: &mut RunLog) -> Result<(), String> {
     rec.suspended = false;
     rec.suspend_reason = None;
     let _ = store::save(&rec);
+    // Give the monitor socket a moment to close so an immediate status check
+    // reports the builder as stopped rather than "still booting".
+    for _ in 0..30 {
+        if rec.monitor_port == 0 || !crate::vm::monitor_alive(rec.monitor_port) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
     crate::audit::record("builder.stop", "Stopped AnyOS Builder");
     Ok(())
 }
