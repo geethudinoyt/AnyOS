@@ -58,6 +58,7 @@ interface Store {
   refreshBootstrap: () => Promise<BootstrapStatus | null>;
   runBootstrap: () => Promise<void>;
   runEngineSetup: () => Promise<void>;
+  installWorkbench: () => Promise<void>;
   afterSetupReady: (vmId?: string | null) => Promise<void>;
   dismissSetup: () => void;
   refreshCatalog: () => Promise<void>;
@@ -296,9 +297,9 @@ export const useStore = create<Store>((set, get) => ({
     }
   },
 
-  // First-run distro picker: install only the small engine. The chosen
-  // distro image is downloaded separately by SetupScreen, so Workbench's
-  // 1.8 GB image is never fetched unless the person picks Workbench.
+  // First run only installs the small AnyOS engine. No distro image is
+  // downloaded from the setup screen: when this finishes the Library opens
+  // and the person picks a Linux there.
   runEngineSetup: async () => {
     if (get().setupRunning) return;
     set({ setupRunning: true, setupError: null });
@@ -314,6 +315,71 @@ export const useStore = create<Store>((set, get) => ({
       api.qemuStatus().catch(() => get().qemu),
     ]);
     set({ bootstrap, qemu });
+  },
+
+  // Explicitly choose AnyOS Workbench from the Library. Unlike runBootstrap,
+  // this does not stop early just because first-run engine setup is complete.
+  installWorkbench: async () => {
+    if (get().setupRunning) return;
+    const before = await api.bootstrapStatus().catch(() => get().bootstrap);
+    if (!before) {
+      const msg = "Could not read the setup state. Try again.";
+      set({ setupError: msg });
+      throw new Error(msg);
+    }
+    if (before.workbench_installed) {
+      const id = await api.createWorkbenchVm();
+      await api.saveSetupChoice("workbench", "anyos-workbench", "AnyOS Workbench");
+      const [bootstrap, qemu, catalog, vms] = await Promise.all([
+        api.bootstrapStatus().catch(() => get().bootstrap),
+        api.qemuStatus().catch(() => get().qemu),
+        api.catalog().catch(() => get().catalog),
+        api.listVms().catch(() => get().vms),
+      ]);
+      set({
+        bootstrap,
+        qemu,
+        catalog,
+        vms,
+        setupVmId: id,
+        setupError: null,
+        setupRunning: false,
+      });
+      return;
+    }
+    if (before.message) {
+      set({ bootstrap: before, setupError: before.message });
+      throw new Error(before.message);
+    }
+    set({ setupRunning: true, setupError: null, bootstrap: before });
+    let failure: string | null = null;
+    try {
+      await api.bootstrapRun();
+    } catch (e) {
+      failure = String(e);
+    }
+    const [bootstrap, qemu, catalog, vms] = await Promise.all([
+      api.bootstrapStatus().catch(() => get().bootstrap),
+      api.qemuStatus().catch(() => get().qemu),
+      api.catalog().catch(() => get().catalog),
+      api.listVms().catch(() => get().vms),
+    ]);
+    const wb = vms.find((v) => v.source_kind === "workbench" && !v.builder);
+    const error =
+      failure ??
+      (bootstrap?.workbench_installed
+        ? null
+        : get().setupError ?? "AnyOS Workbench did not finish installing.");
+    set({
+      bootstrap,
+      qemu,
+      catalog,
+      vms,
+      setupVmId: wb?.id ?? get().setupVmId,
+      setupError: error,
+      setupRunning: false,
+    });
+    if (error) throw new Error(error);
   },
 
   dismissSetup: () => set({ setupDismissed: true }),

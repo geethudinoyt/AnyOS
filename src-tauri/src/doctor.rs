@@ -128,15 +128,15 @@ pub fn check_now() -> DoctorReport {
             true,
         ));
     } else {
-        let distro_mode = bootstrap::read_setup_choice()
-            .map(|c| c.mode == "distro")
-            .unwrap_or(false);
-        if distro_mode {
+        let workbench_optional = bootstrap::read_setup_choice()
+            .map(|c| c.mode != "workbench")
+            .unwrap_or(true);
+        if workbench_optional {
             checks.push(check(
                 "workbench",
                 "AnyOS Workbench",
                 "ok",
-                "Not installed - optional because you chose another distro. AnyOS Build downloads it on first use when needed.",
+                "Not installed - optional. Pick it from the Library for the ready-made desktop; AnyOS Build downloads it on first use when needed.",
                 false,
             ));
         } else {

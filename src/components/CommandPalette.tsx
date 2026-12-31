@@ -87,7 +87,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     ];
 
     const machineItems: PaletteItem[] = [];
-    for (const vm of vms) {
+    for (const vm of vms.filter((v) => !v.builder)) {
       const state = vm.running ? (vm.suspended ? "Paused" : "Running") : "Stopped";
       if (vm.running) {
         machineItems.push({

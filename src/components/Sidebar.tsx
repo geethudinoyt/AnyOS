@@ -6,6 +6,8 @@ export function Sidebar({ onNew }: { onNew: () => void }) {
   const route = useRoute();
   const vms = useStore((s) => s.vms);
   const qemu = useStore((s) => s.qemu);
+  // The headless AnyOS Builder is not one of the person's machines.
+  const machineCount = vms.filter((v) => !v.builder).length;
 
   const items: { id: Route["name"]; label: string; icon: typeof LayoutGrid; route: Route }[] = [
     { id: "library", label: "Library", icon: LayoutGrid, route: { name: "library" } },
@@ -37,7 +39,7 @@ export function Sidebar({ onNew }: { onNew: () => void }) {
         >
           <Icon size={17} strokeWidth={1.9} />
           <span>{label}</span>
-          {id === "library" && vms.length > 0 && <span className="count">{vms.length}</span>}
+          {id === "library" && machineCount > 0 && <span className="count">{machineCount}</span>}
         </button>
       ))}
 

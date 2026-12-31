@@ -447,9 +447,9 @@ export function Settings() {
             <div className="path-line" title={shareRoot}>
               {shareRoot || "—"}
             </div>
-            {vms.length > 0 && (
+            {vms.some((vm) => !vm.builder) && (
               <div className="share-list">
-                {vms.map((vm) => (
+                {vms.filter((vm) => !vm.builder).map((vm) => (
                   <button
                     key={vm.id}
                     className="share-chip"

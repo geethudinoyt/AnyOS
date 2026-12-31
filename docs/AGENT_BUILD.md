@@ -1,4 +1,4 @@
-# AnyOS Build — a local Linux build worker for coding agents
+# AnyOS Build - a local Linux build worker for coding agents
 
 AnyOS Build turns the AnyOS already installed on a Windows PC into an on-demand
 Linux build environment for coding agents. No GitHub Actions minutes, no second
@@ -8,24 +8,32 @@ the artifacts.
 
 ## How it works
 
+- **Engine first, Library second.** First-run setup only installs the small
+  AnyOS engine (about 84 MB) and then opens the Library. Choosing (and
+  downloading) a Linux happens in the Library's **Choose the Linux you want**
+  picker; Workbench is never downloaded silently.
 - **One dedicated headless VM.** `anyos-build` creates a machine named
   **AnyOS Builder** from the Workbench base image with a copy-on-write overlay.
   It is separate from the person's desktop machines, is not auto-paused when the
-  AnyOS window is minimised or closed, and is shown in the Library like any
-  other machine.
+  AnyOS window is minimised or closed, and is hidden from the Library's machine
+  list (the Library header shows a small "AI build worker running" note while
+  it is active).
 - **No second Linux.** The builder reuses the Workbench image already installed
-  under `%LOCALAPPDATA%\AnyOS\images`. If the person chose another distro during
-  first-run setup, the first `anyos-build` call downloads Workbench once
-  (SHA-256 verified) and reuses it for every later build and by the desktop app.
+  under `%LOCALAPPDATA%\AnyOS\images`. If the person has not installed Workbench
+  yet, the first `anyos-build` call downloads it once (SHA-256 verified) and
+  reuses it for every later build and by the desktop app.
 - **Source over SSH, not a shared-folder mirror.** The project is streamed with
   Windows' built-in `tar` over SSH into `~/anyos-builds/<project>/work` inside
   Linux. `.git`, `node_modules`, `target`, `dist`, `.venv`, `venv`,
   `__pycache__`, `.pytest_cache`, `.cache`, `.anyos-build`, `.DS_Store`,
   `Thumbs.db` and `*.pyc` are excluded by default; add project-specific names
   to `.anyosignore`.
-- **Caches stay in Linux.** `target/` and `.venv` are symlinked into a
-  per-project persistent cache inside the VM, so warm builds are incremental.
-  Each sync replaces the source tree, so deleted files never linger.
+- **Caches stay in Linux.** Each sync replaces the source tree so deleted files
+  never linger. Cargo's `target/` is a symlink into a per-project cache inside
+  the VM (`cache/cargo-target`), so warm Rust builds are incremental. The Python
+  auto recipe keeps its virtualenv in `cache/venv` and links it into the fresh
+  work tree after creation. npm, Go and pip caches live in the Linux home
+  directory.
 - **Real exit codes and logs.** Steps run with `set -euo pipefail` under a
   remote `timeout`; output is streamed, saved to a log file and returned as a
   tail for tools.
@@ -36,18 +44,139 @@ the artifacts.
   `<project>/dist/linux`, with a SHA-256 for each file and a
   `anyos-artifacts.json` manifest.
 
-## Build and install the helper
+## Build, install and connect in one command
 
 ```powershell
 cd D:\games\anyos
 cargo build --manifest-path src-tauri/Cargo.toml --release --bin anyos-build
-New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\AnyOS\bin" | Out-Null
-Copy-Item src-tauri\target\release\anyos-build.exe "$env:LOCALAPPDATA\AnyOS\bin\anyos-build.exe"
+
+# Installs the helper into %LOCALAPPDATA%\AnyOS\bin, detects installed agents,
+# backs up their config and adds the AnyOS Build MCP server.
+.\src-tauri\target\release\anyos-build.exe connect --write
 ```
 
-Add `%LOCALAPPDATA%\AnyOS\bin` to `PATH` if you want to type `anyos-build`
-directly. It can also be invoked from a source checkout as
-`cargo run --manifest-path src-tauri/Cargo.toml --bin anyos-build -- <args>`.
+`connect` is safe to run repeatedly: already-connected agents are left alone,
+updated helper paths replace the old entry, and every modified config gets a
+timestamped `.bak-anyos-<stamp>` backup next to it. If an agent is currently
+running `anyos-build.exe mcp` on Windows, the updater renames the running copy
+aside and puts the new helper in place, so a live agent session never blocks an
+update and never breaks.
+
+Helper path: `%LOCALAPPDATA%\AnyOS\bin\anyos-build.exe`.
+
+## Connect any AI agent
+
+### One command
+
+```powershell
+anyos-build connect                       # show what is detected / already connected
+anyos-build connect --write               # connect every detected agent
+anyos-build connect --client antigravity --write   # connect one client explicitly
+anyos-build connect --client generic      # copy-paste snippets for any MCP client
+anyos-build doctor                        # engine, WHPX, Workbench, helper, builder, last build
+```
+
+Supported clients and where `connect` writes:
+
+| Client id | Client | Config file |
+|---|---|---|
+| `opencode` | OpenCode | `~/.config/opencode/opencode.json` (uses existing `mcp.servers` shape or `mcp` directly) |
+| `antigravity` | Google Antigravity (app, IDE and CLI share this) | `~/.gemini/config/mcp_config.json` |
+| `gemini` | Gemini CLI | `~/.gemini/settings.json` |
+| `claude` | Claude Code | `~/.claude.json` |
+| `claude-desktop` | Claude Desktop | `%APPDATA%\Claude\claude_desktop_config.json` |
+| `cursor` | Cursor | `~/.cursor/mcp.json` |
+| `vscode` | VS Code (user profile) | `%APPDATA%\Code\User\mcp.json` |
+| `windsurf` | Windsurf | `~/.codeium/windsurf/mcp_config.json` |
+| `codex` | Codex CLI | `~/.codex/config.toml` (`[mcp_servers.anyos-build]`) |
+| `generic` | Anything else | prints the standard JSON / TOML snippets |
+
+All entries run `"<helper>" mcp`. The JSON clients use their native shape
+(`mcpServers`, OpenCode `mcp`, or VS Code `servers`); Antigravity uses
+`mcpServers`. UTF-8 BOMs in existing configs are handled, and discovery is
+conservative: a client is only auto-configured when its config file or install
+marker exists.
+
+If a config is JSONC (comments), `connect` prints the snippet instead of
+rewriting it. Shell-only agents without MCP can call the helper directly; see
+`--client generic` output.
+
+### Manual MCP configuration
+
+Standard local stdio shape used by Claude, Cursor, Antigravity, Windsurf and
+Gemini CLI:
+
+```json
+{
+  "mcpServers": {
+    "anyos-build": {
+      "command": "C:\\Users\\<you>\\AppData\\Local\\AnyOS\\bin\\anyos-build.exe",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+OpenCode:
+
+```json
+{
+  "mcp": {
+    "anyos-build": {
+      "type": "local",
+      "command": ["C:\\Users\\<you>\\AppData\\Local\\AnyOS\\bin\\anyos-build.exe", "mcp"],
+      "enabled": true
+    }
+  }
+}
+```
+
+VS Code uses `"servers": { "anyos-build": { "type": "stdio", "command": "...", "args": ["mcp"] } }`.
+Codex CLI uses:
+
+```toml
+[mcp_servers.anyos-build]
+command = 'C:\Users\<you>\AppData\Local\AnyOS\bin\anyos-build.exe'
+args = ["mcp"]
+```
+
+Restart or reload the agent after adding the server. The first call starts the
+AnyOS Builder automatically.
+
+## MCP server
+
+`anyos-build mcp` is a stdio MCP server (newline-delimited JSON-RPC 2.0) with
+tool annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`,
+`openWorldHint`) and structured results:
+
+| Tool | What it does |
+|---|---|
+| `anyos_env_status` | Workbench availability, builder state, resources, active job |
+| `anyos_env_ensure` | Starts the builder (creates it or downloads Workbench once if needed) |
+| `anyos_env_stop` | Stops the builder after the active job (or `wait_seconds`) |
+| `anyos_env_reset` | Destructive: resets the builder disk (clears build caches/packages inside the builder only) |
+| `anyos_build` | Syncs + builds a project, returns `BuildResult` with artifacts and hashes |
+| `anyos_exec` | Syncs + runs an arbitrary command in the project workspace |
+
+`anyos_build` arguments:
+
+- `project_dir` (required) - absolute path (or path relative to the server's
+  working directory) of the project folder.
+- `recipe` - `auto` (default), `rust`, `node`, `go`, `python`, `file`, or a
+  named custom recipe.
+- `release` - default `true` for auto-detected recipes.
+- `timeout_secs` - overrides the recipe timeout (default 1800).
+- `wait_seconds` - how long to queue behind another build (default 1800).
+
+`anyos_exec` arguments: `project_dir`, `command`, `timeout_secs` (default 900),
+`wait_seconds`.
+
+Tool failures use MCP's `isError: true` result with a `structuredContent`
+object carrying the error or the failed `BuildResult`, plus a short tail of the
+last output, so an agent can read the exit code, output and log path without
+parsing prose. Successful `anyos_exec` results include the command's output
+tail; successful `anyos_build` results list artifact paths, sizes and SHA-256
+hashes.
 
 ## CLI
 
@@ -60,6 +189,11 @@ anyos-build build [--project DIR] [--recipe NAME] [--release|--debug]
                   [--timeout SECS] [--wait SECS] [--json]
 anyos-build exec [--project DIR] [--timeout SECS] [--wait SECS] [--json]
                  -- <command...>
+anyos-build connect [--client auto|all|opencode|antigravity|gemini|claude|
+                     claude-desktop|cursor|vscode|windsurf|codex|generic]
+                    [--write] [--json]
+anyos-build install [--json]
+anyos-build doctor [--json]
 anyos-build mcp
 anyos-build version
 ```
@@ -91,51 +225,6 @@ stdout. Without it, logs stream live and a short summary is printed at the end.
 The process exits with the build's real exit code (1 for setup/config errors,
 2 for usage errors).
 
-## MCP server for agents
-
-`anyos-build mcp` is a stdio MCP server (newline-delimited JSON-RPC 2.0). It
-exposes:
-
-| Tool | What it does |
-|---|---|
-| `anyos_env_status` | Workbench availability, builder state, active job |
-| `anyos_env_ensure` | Starts the builder (creates it or downloads Workbench once if needed) |
-| `anyos_env_stop` | Stops the builder after the active job (or `wait_seconds`) |
-| `anyos_build` | Syncs + builds a project, returns `BuildResult` with artifacts and hashes |
-| `anyos_exec` | Syncs + runs an arbitrary command in the project workspace |
-
-Example client configuration (path and shape depend on your agent client;
-this is the OpenCode local MCP form):
-
-```json
-{
-  "mcp": {
-    "anyos-build": {
-      "type": "local",
-      "command": ["C:\\Users\\<you>\\AppData\\Local\\AnyOS\\bin\\anyos-build.exe", "mcp"],
-      "enabled": true
-    }
-  }
-}
-```
-
-`anyos_build` arguments:
-
-- `project_dir` (required) — absolute path (or path relative to the server's
-  working directory) of the project folder.
-- `recipe` — `auto` (default), `rust`, `node`, `go`, `python`, `file`, or a
-  named custom recipe.
-- `release` — default `true` for auto-detected recipes.
-- `timeout_secs` — overrides the recipe timeout (default 1800).
-- `wait_seconds` — how long to queue behind another build (default 1800).
-
-`anyos_exec` arguments: `project_dir`, `command`, `timeout_secs` (default 900),
-`wait_seconds`.
-
-Tool failures use MCP's `isError: true` result with a `structuredContent`
-object carrying the error (or the failed `BuildResult`), so an agent can read
-the exit code, log tail and next step without parsing prose.
-
 ## Recipes
 
 ### Auto-detection
@@ -147,7 +236,7 @@ With no `anyos.build.yaml`, `anyos-build build` detects:
 | Rust | `Cargo.toml` | `cargo build [--release]` | `target/<profile>/<package>`, `*.so`, `*.a` |
 | Node | `package.json` | `npm ci` (or `npm install`), `npm run build` if present | `dist/**` (only if a build script exists) |
 | Go | `go.mod` | `go build -trimpath -o build/<folder> .` | `build/*` |
-| Python | `pyproject.toml` or `setup.py` | create `.venv`, install `build`, `python -m build` | `dist/*` |
+| Python | `pyproject.toml` or `setup.py` | reuse/create cached venv, install `build`, `python -m build` | `dist/*` |
 
 Rust auto builds apt-install `build-essential`, `pkg-config`, `rustc`, `cargo`
 and `ca-certificates` once, then skip the install on later builds. Node, Go and
@@ -180,15 +269,16 @@ timeout_secs: 1800
 
 Fields:
 
-- `packages` — Debian package names installed once with `apt-get` when missing.
+- `packages` - Debian package names installed once with `apt-get` when missing.
   Only letters, digits, `+`, `.`, `-` and `_` are accepted.
-- `steps` — one shell line per step; they run in order in the project workspace.
-- `artifacts` — relative paths or globs (`*`, `**`, `?`, `[...]`), no absolute
+- `steps` - one shell line per step; they run in order in the project workspace.
+- `artifacts` - relative paths or globs (`*`, `**`, `?`, `[...]`), no absolute
   paths, no `..`, no whitespace or shell metacharacters. A build that succeeds
   with no matching artifacts is still `ok: true` and adds a warning.
-- `env` — extra environment variables for the steps. `ANYOS_BUILD=1`,
-  `ANYOS_RELEASE=0|1` and `CARGO_TERM_COLOR=never` are always set.
-- `timeout_secs` — 10 to 86400; the CLI `--timeout` flag wins.
+- `env` - extra environment variables for the steps. `ANYOS_BUILD=1`,
+  `ANYOS_RELEASE=0|1`, `BASE` (the project's folder inside the builder) and
+  `CARGO_TERM_COLOR=never` are always set.
+- `timeout_secs` - 10 to 86400; the CLI `--timeout` flag wins.
 
 Auto-detected recipes can be forced with `--recipe rust|node|go|python`.
 `--recipe file` forces `anyos.build.yaml`. A recipe file always wins over
@@ -220,6 +310,8 @@ auto-detection when present.
 - The MCP server runs as the current user over stdio and adds no network
   listener. Any process that can spawn it already has the user's privileges;
   do not expose it through a remote shell.
+- `connect` only writes an MCP server entry (command + `mcp` argument). It never
+  prints or copies API keys, tokens or other entries from the agent configs.
 
 ## Honest limits
 
@@ -234,6 +326,9 @@ auto-detection when present.
 - Tauri, Electron, AppImage, deb/rpm and similar desktop packaging need their
   system packages declared in `anyos.build.yaml`. Auto-detection builds the
   project's language artifacts, not a desktop installer.
+- Debian's apt `rustc`/`cargo` is 1.85; projects that need a newer Rust should
+  install upstream Rust in a recipe. The Node auto recipe uses the distro's
+  Node/npm and runs `npm run build`; it does not build Electron installers.
 - One builder runs one job at a time by default. The queue is fair by arrival
   and survives a crashed caller via PID-aware stale-lock cleanup.
 - There is no separate cancel tool yet: use a shorter `timeout_secs` to bound a
@@ -244,25 +339,49 @@ auto-detection when present.
   and `suspend_all`.
 - Workbench is downloaded on first build only if it is not already installed.
   On a slow connection that first call can take a few minutes.
+- Config file locations can change between agent releases. `connect --client
+  generic` always prints snippets, and `connect --json` includes the resolved
+  paths and snippets.
 
 ## Verified locally (2027-01-01)
 
-- Fresh data dir (`ANYOS_DATA_DIR` + `ANYOS_BOOTSTRAP_MANIFEST`): setup showed
-  the distro picker, downloaded the 84.2 MB engine plus Debian 13 Trixie
-  (326 MB) only, skipped the 1.8 GB Workbench, created the Debian machine with
-  4 GB / 4 vCPU / 40 GB and booted it from the Ready screen.
-- Stale pinned SHA-512 for Debian's rolling cloud image was updated to the
-  vendor's current value; image downloads now also consult `SHA512SUMS` next to
-  the URL when a pinned SHA-512 moves.
-- On-demand Workbench install from a distro-only data dir: 1.84 GB downloaded,
-  SHA-256 verified, builder created and SSH-ready, then stopped.
-- Rust auto recipe: first build (including one-time apt install of rustc, cargo,
-  build-essential and pkg-config) 12.1 s; warm build 0.8 s; ELF 64-bit artifact
-  ran inside the builder and printed `Hello from AnyOS Build on linux!`.
-- Custom YAML recipe (`gcc` + `hello.c`): built in 0.7 s, artifact collected.
-- `exec` preserved exit code 7 and exit code 3 through CLI and MCP.
-- Two concurrent `exec` calls queued correctly (second logged the wait).
-- MCP stdio test: initialize, tools/list, env status, exec, build, failure
-  result and unknown-tool error all passed.
-- `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`
-  and `npm run build` pass (100 Rust tests).
+- **Fresh engine-only setup:** empty data dir -> SetupScreen downloaded only the
+  84.2 MB engine -> auto-opened the Library -> "Choose the Linux you want" grid
+  of 10 options.
+- **Library distro flow:** selected Debian 13 Trixie in the Library, machine
+  size Balanced (4 GB / 4 vCPU / 40 GB) -> downloaded only Debian's 326 MB image
+  with a progress bar -> created the VM -> Library showed the Debian card with
+  Start. `setup-choice.json` recorded `mode: distro`.
+- **Library Workbench flow:** with Workbench already installed and no VMs,
+  selecting AnyOS Workbench offered "Create Workbench machine", created
+  "My Linux PC" (8 GB / 8 vCPU / 64 GB) and saved `mode: workbench`.
+- **On-demand Workbench install** from a Workbench-less data dir: 1.84 GB
+  downloaded, SHA-256 verified, builder created and SSH-ready, then stopped.
+- **Rust auto recipe:** first build (including one-time apt install of rustc,
+  cargo, build-essential and pkg-config) 12.1 s; warm build 0.8 s; ELF 64-bit
+  artifact ran inside the builder and printed `Hello from AnyOS Build on linux!`.
+- **Node auto recipe:** `npm install`, `npm run build`, artifact copied; the
+  generated JS ran with Node inside the builder.
+- **Go auto recipe:** `go build` produced an ELF that ran inside the builder
+  (`hello from Go build on linux/amd64`).
+- **Python auto recipe:** cached venv + `python -m build` produced both a wheel
+  and an sdist in 4.6 s.
+- **Custom YAML recipe:** `gcc` + `hello.c` built in 0.7 s, artifact collected.
+- **`exec`:** exit codes 7 (CLI) and 3/1 (MCP) propagated; output tail returned.
+- **Concurrency:** two simultaneous `exec` calls queued correctly (the second
+  logged the wait).
+- **Agent connection:** `anyos-build connect --write` configured OpenCode,
+  Google Antigravity (`~/.gemini/config/mcp_config.json`) and VS Code on this
+  PC; a second run reported "Already connected". The existing OpenCode config
+  was verified to be identical after removing just the added
+  `mcp.servers.anyos-build` entry, with a timestamped backup beside it. The new
+  MCP server was loaded live by OpenCode, and `anyos_env_status` plus
+  `anyos_exec` calls succeeded through it.
+- **Catalog checksum audit:** all pinned SHA-256/SHA-512 values that have a
+  vendor sums file (Ubuntu 24.04, Ubuntu 26.04, Debian 13, AlmaLinux 9, Ubuntu
+  Desktop 24.04, Linux Mint 22, plus direct vendor checks for Alpine 3.23,
+  Rocky 9 and Fedora 45) match the vendor's current published checksums.
+- **Gates:** 108 Rust tests, `cargo clippy --all-targets -- -D warnings`,
+  `cargo fmt --check`, `npm run build`, catalog validation, guest helper
+  compile and secret scan all pass; release `anyos.exe`, `anyos-build.exe` and
+  unsigned NSIS/MSI bundles were built locally.

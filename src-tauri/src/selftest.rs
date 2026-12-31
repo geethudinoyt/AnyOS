@@ -296,15 +296,15 @@ pub async fn run_self_test(id: Option<String>) -> Result<SelfTestReport, String>
             t.elapsed().as_millis(),
         ));
     } else {
-        let distro_mode = bootstrap::read_setup_choice()
-            .map(|c| c.mode == "distro")
-            .unwrap_or(false);
-        if distro_mode {
+        let workbench_optional = bootstrap::read_setup_choice()
+            .map(|c| c.mode != "workbench")
+            .unwrap_or(true);
+        if workbench_optional {
             steps.push(step(
                 "workbench",
                 "AnyOS Workbench",
                 "skip",
-                "Not installed because you chose another distro in setup. AnyOS Build downloads it on first use if needed.",
+                "Not installed. Pick AnyOS Workbench in the Library for the ready-made desktop; AnyOS Build downloads it on first use if needed.",
                 t.elapsed().as_millis(),
             ));
         } else {

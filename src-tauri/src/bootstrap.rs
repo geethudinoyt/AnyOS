@@ -402,11 +402,17 @@ fn setup_choice_path() -> PathBuf {
     store::data_dir().join("setup-choice.json")
 }
 
-/// Read the distro the person chose during first-run setup, if any.
+/// Read the setup choice saved on this PC, if any.
+///
+/// Modes:
+/// - `engine`: first-run engine is installed; the Library is where the person
+///   chooses (or skips choosing) a Linux. This is the normal fresh-install mode.
+/// - `distro`: a distro was chosen and its machine was created.
+/// - `workbench`: the prebuilt Workbench desktop was chosen.
 pub fn read_setup_choice() -> Option<SetupChoice> {
     let raw = fs::read_to_string(setup_choice_path()).ok()?;
     let choice: SetupChoice = serde_json::from_str(&raw).ok()?;
-    matches!(choice.mode.as_str(), "workbench" | "distro").then_some(choice)
+    matches!(choice.mode.as_str(), "workbench" | "distro" | "engine").then_some(choice)
 }
 
 fn write_setup_choice(choice: &SetupChoice) -> Result<(), String> {
@@ -432,8 +438,8 @@ fn save_setup_choice_inner(
     distro_name: &str,
 ) -> Result<SetupChoice, String> {
     let mode = mode.trim().to_ascii_lowercase();
-    if mode != "workbench" && mode != "distro" {
-        return Err("Setup choice must be either 'workbench' or 'distro'.".into());
+    if !matches!(mode.as_str(), "workbench" | "distro" | "engine") {
+        return Err("Setup choice must be 'workbench', 'distro' or 'engine'.".into());
     }
     let manifest = parsed_manifest()?;
     let engine_ok = manifest
@@ -449,7 +455,9 @@ fn save_setup_choice_inner(
         .iter()
         .filter(|c| c.id == "workbench")
         .all(installed_ok);
-    let (distro_id, distro_name) = if mode == "workbench" {
+    let (distro_id, distro_name) = if mode == "engine" {
+        (String::new(), String::new())
+    } else if mode == "workbench" {
         if !workbench_ok {
             return Err("AnyOS Workbench is not installed yet.".into());
         }
@@ -504,7 +512,7 @@ pub fn status() -> BootstrapStatus {
             disk_free_bytes: free,
             data_dir: data.display().to_string(),
             message: Some(message),
-            setup_mode: "choose".into(),
+            setup_mode: "pending".into(),
             selected_distro_id: None,
             selected_distro_name: None,
             engine_installed: false,
@@ -522,12 +530,26 @@ pub fn status() -> BootstrapStatus {
                 .filter(|c| c.id == "workbench")
                 .all(installed_ok);
             let choice = read_setup_choice();
-            let setup_mode = match &choice {
-                Some(c) => c.mode.clone(),
-                None if engine_ok && workbench_ok => "workbench".into(),
-                None => "choose".into(),
+            let (setup_mode, selected_distro_id, selected_distro_name) = match &choice {
+                Some(c) if c.mode == "engine" => ("engine".to_string(), None, None),
+                Some(c) => (
+                    c.mode.clone(),
+                    Some(c.distro_id.clone()),
+                    Some(c.distro_name.clone()),
+                ),
+                None if engine_ok && workbench_ok => (
+                    "workbench".to_string(),
+                    Some("anyos-workbench".to_string()),
+                    Some("AnyOS Workbench".to_string()),
+                ),
+                None if engine_ok => ("engine".to_string(), None, None),
+                None => ("pending".to_string(), None, None),
             };
-            let distro_mode = setup_mode == "distro";
+            // Workbench is only required when it is the chosen desktop. The
+            // normal first run installs the small engine and opens the
+            // Library; Workbench is chosen from there (or fetched on demand
+            // by AnyOS Build) and never downloaded behind the person's back.
+            let workbench_required = setup_mode == "workbench";
             let components: Vec<ComponentStatus> = manifest
                 .components
                 .iter()
@@ -538,23 +560,16 @@ pub fn status() -> BootstrapStatus {
                     version: c.version.clone(),
                     kind: c.kind.clone(),
                     installed: installed_ok(c),
-                    // Workbench is optional when the person chose another
-                    // distro: it is only needed for AnyOS Build or if they
-                    // later want the prebuilt desktop.
-                    required: c.required && !(distro_mode && c.id == "workbench"),
+                    required: c.required && (c.id != "workbench" || workbench_required),
                     size_bytes: c.size_bytes,
                     extract_bytes: c.extract_bytes,
                 })
                 .collect();
-            // Before a choice is made, first-run only needs the small engine;
-            // the distro image is downloaded by the picker after selection.
             let missing: Vec<&Component> = manifest
                 .components
                 .iter()
                 .filter(|c| {
-                    c.required
-                        && !installed_ok(c)
-                        && !((setup_mode == "choose" || distro_mode) && c.id == "workbench")
+                    c.required && !installed_ok(c) && (c.id != "workbench" || workbench_required)
                 })
                 .collect();
             let total_download_bytes = missing.iter().map(|c| c.size_bytes).sum();
@@ -564,12 +579,9 @@ pub fn status() -> BootstrapStatus {
                 .sum();
             let ready = engine_ok
                 && match setup_mode.as_str() {
-                    "distro" => true,
                     "workbench" => workbench_ok,
-                    _ => false,
+                    _ => true,
                 };
-            let selected_distro_id = choice.as_ref().map(|c| c.distro_id.clone());
-            let selected_distro_name = choice.as_ref().map(|c| c.distro_name.clone());
             BootstrapStatus {
                 ready,
                 version: env!("CARGO_PKG_VERSION").to_string(),
@@ -691,11 +703,12 @@ async fn run_engine_setup(app: &AppHandle) -> Result<(), String> {
         .cloned()
         .collect();
     if missing.is_empty() {
+        remember_engine_choice();
         emit_simple(
             app,
             "installed",
             "AnyOS Engine is ready",
-            "Choose the Linux distribution you want to download next.",
+            "Opening the Library so you can choose the Linux you want.",
         );
         return Ok(());
     }
@@ -730,13 +743,22 @@ async fn run_engine_setup(app: &AppHandle) -> Result<(), String> {
         .await?;
         done_before = done_before.saturating_add(c.size_bytes);
     }
+    remember_engine_choice();
     emit_simple(
         app,
         "installed",
         "AnyOS Engine is ready",
-        "Choose the Linux distribution you want to download next.",
+        "Opening the Library so you can choose the Linux you want.",
     );
     Ok(())
+}
+
+/// First-run engine setup is complete. Record that the Library is now the
+/// landing page unless the person already picked Workbench or a distro.
+fn remember_engine_choice() {
+    if read_setup_choice().is_none() {
+        let _ = save_setup_choice_inner("engine", "", "");
+    }
 }
 
 /// Is a setup, content update or component repair using the download folder?

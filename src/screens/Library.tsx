@@ -11,7 +11,6 @@ import {
   Cpu,
   HardDrive,
   Archive,
-  GraduationCap,
   MonitorPlay,
   MonitorSmartphone,
   TerminalSquare,
@@ -26,12 +25,12 @@ import {
 } from "lucide-react";
 import { useStore } from "../lib/store";
 import { api } from "../lib/api";
-import { navigate } from "../lib/router";
 import { DistroOrb } from "../components/DistroOrb";
 import { TuneModal } from "../components/TuneModal";
 import { PortsModal } from "../components/PortsModal";
 import { BackupsModal } from "../components/BackupsModal";
 import { InsightModal, type InsightTab } from "../components/InsightModal";
+import { ChooseLinux } from "../components/ChooseLinux";
 import type { Vm, VmHealth } from "../types";
 
 export function Library({ onBrowse }: { onBrowse: () => void }) {
@@ -102,121 +101,32 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
   const accentFor = (vm: Vm) =>
     catalog.find((c) => c.id === vm.distro_id)?.accent ?? "#8a8a93";
 
-  // Desktop images, so a first machine boots into a GUI instead of a console.
-  const firstPicks = ["ubuntu-desktop-2404", "linux-mint-22", "zorin-17"]
-    .map((id) => catalog.find((d) => d.id === id))
-    .filter((d): d is NonNullable<typeof d> => !!d);
+  // The headless AnyOS Builder belongs to anyos-build. Keep it out of the
+  // person's machine list (and out of the Library's counts) so the Library is
+  // about their own Linux machines. It is still visible to `anyos-build`.
+  const personalVms = vms.filter((v) => !v.builder);
+  const builderVm = vms.find((v) => v.builder);
 
-  if (vms.length === 0) {
+  if (personalVms.length === 0) {
     return (
       <div className="page fade-in">
-        <div className="welcome">
-          <div className="welcome-head">
-            <div className="empty-orb">
-              <MonitorPlay size={34} strokeWidth={1.4} />
+        <div className="page-head">
+          <div>
+            <div className="page-title">Library</div>
+            <div className="page-sub">
+              {bootstrap?.engine_installed
+                ? "Choose your first Linux - only what you pick is downloaded."
+                : "Getting things ready..."}
+              {builderVm?.running ? "  Your AI build worker is running in the background." : ""}
             </div>
-            <h3>{bootstrap?.ready ? "Your Linux PC is ready" : "Your first Linux machine"}</h3>
-            <p>
-              {bootstrap?.ready
-                ? "AnyOS Workbench is installed and checked. Open your Linux desktop to browse, write code, make things and learn — everything runs inside AnyOS, never on Windows itself."
-                : "Choose a Linux system and AnyOS will download, verify and start it for you."}
-            </p>
           </div>
-          <div className="welcome-steps">
-            {bootstrap?.ready ? (
-              <>
-                <div className="welcome-step">
-                  <span className="num">1</span>
-                  <div>
-                    <b>Open your ready Linux PC</b>
-                    <span>
-                      Workbench is already installed, checked and waiting. It starts in seconds.
-                    </span>
-                  </div>
-                </div>
-                <div className="welcome-step">
-                  <span className="num">2</span>
-                  <div>
-                    <b>Your files stay with you</b>
-                    <span>
-                      Everything in Linux's ~/AnyOS folder appears in your Windows AnyOS folder.
-                    </span>
-                  </div>
-                </div>
-                <div className="welcome-step">
-                  <span className="num">3</span>
-                  <div>
-                    <b>Experiment without fear</b>
-                    <span>
-                      Save a restore point on the machine card, or delete the machine and start
-                      fresh — Windows is never touched.
-                    </span>
-                  </div>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="welcome-step">
-                  <span className="num">1</span>
-                  <div>
-                    <b>Pick a distro</b>
-                    <span>Ubuntu is the easiest first one — most guides online assume it.</span>
-                  </div>
-                </div>
-                <div className="welcome-step">
-                  <span className="num">2</span>
-                  <div>
-                    <b>It downloads once, then boots</b>
-                    <span>You confirm the download first; later machines start from the cache.</span>
-                  </div>
-                </div>
-                <div className="welcome-step">
-                  <span className="num">3</span>
-                  <div>
-                    <b>Experiment without fear</b>
-                    <span>Delete or restore a machine without touching Windows.</span>
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
-          <div className="welcome-actions">
-            {bootstrap?.ready && (
-              <button className="btn primary" onClick={() => void startWorkbench()}>
-                <Play size={15} /> Open my Linux PC
-              </button>
-            )}
-            <button className={`btn ${bootstrap?.ready ? "" : "primary"}`} onClick={onBrowse}>
-              <Compass size={16} /> Explore other Linux systems
-            </button>
-            <button className="btn" onClick={() => navigate({ name: "learn" })}>
-              <GraduationCap size={15} /> What is Linux?
-            </button>
-            <button className="btn" onClick={() => setBackupsOpen({ vmId: null })}>
-              <Archive size={15} /> Backups
+          <div style={{ display: "flex", gap: 8 }}>
+            <button className="btn" onClick={onBrowse}>
+              <Compass size={15} /> Browse all distros
             </button>
           </div>
-          {firstPicks.length > 0 && (
-            <div className="welcome-picks">
-              <span>Boots straight to a desktop:</span>
-              {firstPicks.map((d) => (
-                <button
-                  key={d.id}
-                  className="welcome-pick"
-                  onClick={() => navigate({ name: "distro", id: d.id })}
-                >
-                  <DistroOrb
-                    name={d.name}
-                    accent={d.accent}
-                    distroId={d.id}
-                    size={20}
-                  />
-                  {d.name}
-                </button>
-              ))}
-            </div>
-          )}
         </div>
+        <ChooseLinux onBrowse={onBrowse} />
       </div>
     );
   }
@@ -227,12 +137,13 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
         <div>
           <div className="page-title">Library</div>
           <div className="page-sub">
-            {vms.length} machine{vms.length === 1 ? "" : "s"} ·{" "}
-            {vms.filter((v) => v.running).length} running
+            {personalVms.length} machine{personalVms.length === 1 ? "" : "s"} -{" "}
+            {personalVms.filter((v) => v.running).length} running
+            {builderVm?.running ? " - AI build worker running" : ""}
           </div>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          {bootstrap?.ready && bootstrap.workbench_installed && !vms.some((v) => v.source_kind === "workbench" && !v.builder) && (
+          {bootstrap?.ready && bootstrap.workbench_installed && !personalVms.some((v) => v.source_kind === "workbench") && (
             <button className="btn" onClick={() => void startWorkbench()}>
               <Play size={14} /> New Workbench PC
             </button>
@@ -247,7 +158,7 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
       </div>
 
       <div className="vm-grid">
-        {vms.map((vm) => {
+        {personalVms.map((vm) => {
           const accent = accentFor(vm);
           return (
             <div className="card vm-card" key={vm.id}>

@@ -1125,67 +1125,94 @@ a { color: inherit; text-decoration: none; }
 }
 .setup-foot code { font-family: ui-monospace, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
 
-/* First-run distro picker: people choose what Linux to download instead of
-   being forced through the 1.8 GB Workbench image. */
-.setup-choices {
-  display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; max-height: 246px;
-  overflow-y: auto; overflow-x: hidden;
-  padding: 2px 4px 2px 2px; margin: 0 -4px 0 -2px; scrollbar-width: thin;
+/* Library: choose your first Linux. The setup screen only installs the small
+   engine; this is where the person picks Workbench or a distro and sees the
+   real download size and machine-size preferences. */
+.choose-linux { display: flex; flex-direction: column; gap: 16px; }
+.choose-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap; }
+.choose-eyebrow { font-size: 10px; font-weight: 650; letter-spacing: 0.14em; color: var(--text-3); margin-bottom: 6px; }
+.choose-head h2 { margin: 0; font-size: 24px; letter-spacing: -0.03em; font-weight: 640; }
+.choose-head p { margin: 7px 0 0; max-width: 640px; font-size: 12.8px; line-height: 1.6; color: var(--text-2); }
+.choose-points { display: flex; flex-direction: column; gap: 6px; font-size: 11px; color: var(--text-3); }
+.choose-points span { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.choose-points svg { color: var(--green); flex: none; }
+.linux-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.linux-card {
+  display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 5px;
+  padding: 12px 13px 11px; min-height: 126px; border-radius: 14px; min-width: 0;
+  border: 1px solid var(--border);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.028), rgba(255, 255, 255, 0.012));
+  color: var(--text); cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
 }
-.setup-choices.compact { max-height: 200px; }
-.setup-choice {
-  display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; overflow: hidden;
-  padding: 8px 10px; border-radius: 12px; text-align: left; cursor: pointer;
-  background: rgba(255, 255, 255, 0.022); border: 1px solid var(--border);
-  color: var(--text); transition: border-color 160ms ease, background 160ms ease;
+.linux-card:hover:not(:disabled) { border-color: rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.045); transform: translateY(-1px); }
+.linux-card.active {
+  border-color: rgba(111, 156, 245, 0.6);
+  background: linear-gradient(180deg, rgba(111, 156, 245, 0.13), rgba(111, 156, 245, 0.045));
+  box-shadow: inset 0 0 0 1px rgba(111, 156, 245, 0.15), 0 10px 30px -18px rgba(111, 156, 245, 0.55);
 }
-.setup-choice:hover { background: rgba(255, 255, 255, 0.045); border-color: rgba(255, 255, 255, 0.16); }
-.setup-choice.active {
-  border-color: rgba(111, 156, 245, 0.55); background: rgba(111, 156, 245, 0.1);
-  box-shadow: inset 0 0 0 1px rgba(111, 156, 245, 0.14);
+.linux-card:disabled { cursor: default; opacity: 0.72; }
+.linux-card.active:disabled { opacity: 1; }
+.linux-card-top { display: flex; align-items: center; justify-content: space-between; width: 100%; margin-bottom: 3px; }
+.linux-card-badge {
+  font-size: 9.5px; font-weight: 600; letter-spacing: 0.03em; padding: 3px 7px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.055); border: 1px solid var(--border); color: var(--text-3); white-space: nowrap;
 }
-.setup-choice .distro-orb { flex: none; }
-.setup-choice-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.setup-choice-text b {
-  font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+.linux-card.workbench .linux-card-badge { color: #b8c9ff; border-color: rgba(111, 156, 245, 0.25); background: rgba(111, 156, 245, 0.1); }
+.linux-card-badge.verified { color: #8ee0aa; border-color: rgba(74, 222, 128, 0.18); background: rgba(74, 222, 128, 0.06); }
+.linux-card-name { font-size: 13.5px; font-weight: 620; letter-spacing: -0.012em; overflow-wrap: anywhere; }
+.linux-card-name i { font-style: normal; font-weight: 450; color: var(--text-2); margin-left: 3px; font-size: 12px; }
+.linux-card-sub {
+  font-size: 11.2px; line-height: 1.45; color: var(--text-3); flex: 1;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
-.setup-choice-text b i { font-style: normal; font-weight: 450; color: var(--text-3); }
-.setup-choice-text span {
-  font-size: 10.8px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+.linux-card-foot { display: flex; align-items: center; gap: 8px; margin-top: 3px; font-size: 11px; color: var(--text-3); }
+.linux-card-foot b { color: var(--text-2); font-weight: 590; font-variant-numeric: tabular-nums; }
+.linux-card.active .linux-card-foot b { color: #dbe6ff; }
+.linux-hint { font-size: 12px; line-height: 1.6; color: var(--text-3); padding: 2px 2px 0; }
+.link-btn { background: none; border: 0; padding: 0; color: #b8c9ff; font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.link-btn:hover { color: #dbe6ff; }
+.linux-config {
+  border: 1px solid var(--border); border-radius: 16px; padding: 14px 16px 13px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.014));
+  display: flex; flex-direction: column; gap: 9px;
 }
-.setup-choice-meta {
-  flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 1px;
-  font-size: 11.5px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap;
-}
-.setup-choice-meta em { font-style: normal; font-size: 9.5px; color: var(--text-3); letter-spacing: 0.02em; }
-.setup-choice.active .setup-choice-meta em { color: #b8c9ff; }
-.setup-prefs {
-  margin-top: 8px; padding: 8px 10px; border-radius: 12px;
-  background: rgba(255, 255, 255, 0.022); border: 1px solid var(--border);
-}
-.setup-pref-row { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0; }
-.setup-pref-label { font-size: 10.8px; color: var(--text-3); flex: none; }
-.setup-presets {
-  display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; flex: none;
+.linux-config-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.linux-config-label { font-size: 11.5px; color: var(--text-3); }
+.linux-presets {
+  display: inline-flex; gap: 3px; padding: 2px; border-radius: 9px;
   background: rgba(255, 255, 255, 0.035); border: 1px solid var(--border);
 }
-.setup-preset {
-  border: 0; background: transparent; color: var(--text-3); font-size: 10.4px;
-  padding: 4px 7px; border-radius: 7px; cursor: pointer; white-space: nowrap;
+.linux-preset { border: 0; background: transparent; color: var(--text-3); font-size: 11px; padding: 5px 10px; border-radius: 7px; cursor: pointer; white-space: nowrap; }
+.linux-preset:hover:not(:disabled) { color: var(--text); }
+.linux-preset.active { background: rgba(111, 156, 245, 0.18); color: #dbe6ff; }
+.linux-config-value { margin-left: auto; font-size: 11.5px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.linux-config-note { font-size: 11.5px; line-height: 1.5; color: var(--text-3); }
+.linux-error {
+  display: flex; align-items: flex-start; gap: 8px; padding: 9px 11px; border-radius: 10px;
+  background: rgba(248, 113, 113, 0.07); border: 1px solid rgba(248, 113, 113, 0.26);
+  color: #f2b3b3; font-size: 11.8px; line-height: 1.5; overflow-wrap: anywhere;
 }
-.setup-preset:hover { color: var(--text); }
-.setup-preset.active { background: rgba(111, 156, 245, 0.18); color: #dbe6ff; }
-.setup-pref-value {
-  margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
-  font-size: 10.5px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap;
+.linux-error svg { flex: none; margin-top: 1px; }
+.linux-progress {
+  display: flex; flex-direction: column; gap: 6px; padding: 10px 11px; border-radius: 11px;
+  background: rgba(111, 156, 245, 0.055); border: 1px solid rgba(111, 156, 245, 0.2);
 }
-.setup-estimate { margin-top: 6px; font-size: 10.8px; line-height: 1.45; color: var(--text-3); }
+.linux-progress-head { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; }
+.linux-progress-head b { font-weight: 590; }
+.linux-progress-head span { color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.linux-progress-meta { display: flex; justify-content: space-between; gap: 14px; font-size: 11px; line-height: 1.45; color: var(--text-3); flex-wrap: wrap; }
+.linux-config-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 1px; }
+.linux-go { min-width: 200px; justify-content: center; height: 38px; }
+.linux-config-footnote { font-size: 11px; color: var(--text-3); }
+@media (max-width: 1000px) {
+  .choose-points { flex-direction: row; flex-wrap: wrap; gap: 12px; }
+}
 
 @media (max-width: 940px) {
   .setup-body { grid-template-columns: 1fr; gap: 24px; align-content: start; overflow-y: auto; padding: 18px 28px 30px; }
   .setup-intro h1 { font-size: 36px; }
   .setup-points { display: none; }
-  .setup-choices { max-height: 260px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .setup-progress-fill, .setup-progress-fill::after, .setup-dots::after { animation: none; transition: none; }

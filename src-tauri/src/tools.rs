@@ -1141,7 +1141,7 @@ pub fn learning_milestones() -> Vec<Milestone> {
             id: "first-machine".into(),
             label: "First machine".into(),
             description: "Create your first Linux machine".into(),
-            achieved: !vms.is_empty(),
+            achieved: vms.iter().any(|v| !v.builder),
         },
         Milestone {
             id: "first-desktop".into(),

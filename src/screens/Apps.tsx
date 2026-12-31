@@ -41,7 +41,7 @@ function formatMb(mb: number): string {
 export function Apps() {
   const vms = useStore((s) => s.vms);
   const toast = useStore((s) => s.toast);
-  const running = vms.filter((v) => v.running);
+  const running = vms.filter((v) => v.running && !v.builder);
 
   const [vmId, setVmId] = useState<string | null>(null);
   const [apps, setApps] = useState<AppEntry[]>([]);

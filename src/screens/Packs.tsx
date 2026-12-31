@@ -26,7 +26,7 @@ function formatMb(mb: number): string {
 export function Packs() {
   const vms = useStore((s) => s.vms);
   const toast = useStore((s) => s.toast);
-  const running = vms.filter((v) => v.running);
+  const running = vms.filter((v) => v.running && !v.builder);
   const aptMachines = running.filter((v) =>
     /workbench|ubuntu|debian|mint|kali|pop|zorin/i.test(`${v.distro_id} ${v.distro_name}`),
   );

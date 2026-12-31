@@ -185,7 +185,7 @@ export interface BootstrapStatus {
   disk_free_bytes: number;
   data_dir: string;
   message: string | null;
-  setup_mode: "workbench" | "distro" | "choose";
+  setup_mode: "pending" | "engine" | "workbench" | "distro";
   selected_distro_id: string | null;
   selected_distro_name: string | null;
   engine_installed: boolean;
@@ -193,7 +193,7 @@ export interface BootstrapStatus {
 }
 
 export interface SetupChoice {
-  mode: "workbench" | "distro";
+  mode: "engine" | "workbench" | "distro";
   distro_id: string;
   distro_name: string;
   created_at: string;

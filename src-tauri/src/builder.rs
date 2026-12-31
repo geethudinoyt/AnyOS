@@ -1345,7 +1345,10 @@ fn python_recipe(project: &Path) -> Result<Recipe, String> {
             "ca-certificates".into(),
         ],
         steps: vec![
-            "python3 -m venv .venv".into(),
+            // Reuse a venv stored in the per-project cache. Creating a venv
+            // into a path that is already a symlink fails, so the cache is the
+            // real directory and work/.venv links to it after creation.
+            "if [ ! -x \"$BASE/cache/venv/bin/python\" ]; then rm -rf \"$BASE/cache/venv\" && python3 -m venv \"$BASE/cache/venv\"; fi && ln -sfn \"$BASE/cache/venv\" .venv".into(),
             ". .venv/bin/activate && python -m pip install --upgrade pip build".into(),
             ". .venv/bin/activate && python -m build".into(),
         ],
@@ -1398,7 +1401,7 @@ fn project_key(project: &Path) -> String {
 
 fn base_script(key: &str) -> String {
     format!(
-        "set -euo pipefail\nexport PATH=\"$HOME/.local/bin:$PATH\"\nBASE=\"$HOME/anyos-builds/{key}\"\n"
+        "set -euo pipefail\nexport PATH=\"$HOME/.local/bin:$PATH\"\nBASE=\"$HOME/anyos-builds/{key}\"\nexport BASE\n"
     )
 }
 
@@ -1496,16 +1499,13 @@ fn upload_project(
         ));
     }
 
-    // Keep build caches inside the Linux disk, not in the uploaded source:
-    // target/ and .venv are symlinks into the persistent cache for this project.
+    // Keep the Cargo build cache inside the Linux disk, not in the uploaded
+    // source: target/ is a symlink into this project's persistent cache.
+    // (The Python recipe links its cached venv into place itself, after
+    // creating it, because `python -m venv` rejects an existing symlink.)
     let mut links = String::new();
     if project.join("Cargo.toml").is_file() {
         links.push_str("mkdir -p \"$BASE/cache/cargo-target\"\nln -sfn ../cache/cargo-target \"$BASE/work/target\"\n");
-    }
-    if project.join("pyproject.toml").is_file() || project.join("setup.py").is_file() {
-        links.push_str(
-            "mkdir -p \"$BASE/cache/venv\"\nln -sfn ../cache/venv \"$BASE/work/.venv\"\n",
-        );
     }
     if !links.is_empty() {
         let script =
@@ -2054,12 +2054,25 @@ USAGE
                     [--timeout SECS] [--wait SECS] [--json]
   anyos-build exec [--project DIR] [--timeout SECS] [--wait SECS] [--json]
                    -- <command...>
+  anyos-build connect [--client auto|all|opencode|antigravity|gemini|claude|
+                       claude-desktop|cursor|vscode|windsurf|codex|generic]
+                      [--write] [--json]
+  anyos-build install [--json]
+  anyos-build doctor [--json]
   anyos-build mcp
   anyos-build version
 
 The builder is a dedicated headless AnyOS Workbench machine. Source is synced
 over SSH, build caches stay inside Linux, and recipe artifacts are copied back
-to <project>/dist/linux. Custom recipes live in anyos.build.yaml."#,
+to <project>/dist/linux. Custom recipes live in anyos.build.yaml.
+
+CONNECT AN AI AGENT
+  Run `anyos-build connect --write` once. It installs the helper into
+  %LOCALAPPDATA%\\AnyOS\\bin, detects OpenCode, Google Antigravity, Claude,
+  Cursor, VS Code, Gemini CLI, Windsurf and Codex CLI, backs up their config
+  and adds the AnyOS Build MCP server. Use `--client <id>` to choose one, or
+  `--client generic` for copy-paste snippets. Shell-only agents can call
+  `anyos-build build` and `anyos-build exec` directly."#,
         env!("CARGO_PKG_VERSION")
     );
 }
@@ -2453,6 +2466,13 @@ pub fn cli_main() -> i32 {
         "env" => cli_env(&args[1..]),
         "build" => cli_build(&args[1..]),
         "exec" => cli_exec(&args[1..]),
+        "connect" | "agents" => crate::agent_connect::cli_connect(&args[1..]),
+        "install" => {
+            let mut connect_args = args[1..].to_vec();
+            connect_args.push("--install-only".into());
+            crate::agent_connect::cli_connect(&connect_args)
+        }
+        "doctor" => crate::agent_connect::cli_doctor(&args[1..]),
         "mcp" => mcp_serve(),
         other => {
             eprintln!("Unknown command '{other}'. Run `anyos-build --help`.");
@@ -2465,32 +2485,75 @@ pub fn cli_main() -> i32 {
 // MCP server (stdio, newline-delimited JSON-RPC 2.0)
 // ---------------------------------------------------------------------------
 
+fn log_excerpt(result: &Value, max_lines: usize, max_chars: usize) -> String {
+    let tail = result
+        .get("log_tail")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let lines: Vec<&str> = tail.lines().collect();
+    let start = lines.len().saturating_sub(max_lines);
+    let mut text = lines[start..].join("\n");
+    if text.chars().count() > max_chars {
+        let skip = text.chars().count() - max_chars;
+        text = text.chars().skip(skip).collect();
+        text.insert_str(0, "...\n");
+    }
+    text
+}
+
 fn mcp_text(value: &Value, is_error: bool) -> Value {
     let text = if is_error {
-        value
-            .get("error")
-            .and_then(|v| v.as_str())
-            .map(str::to_string)
-            .unwrap_or_else(|| serde_json::to_string(value).unwrap_or_default())
+        if let Some(result) = value.get("result") {
+            let error = result
+                .get("error")
+                .and_then(|v| v.as_str())
+                .unwrap_or("unknown error");
+            let mut out = format!("Failed: {error}");
+            let excerpt = log_excerpt(result, 25, 1800);
+            if !excerpt.is_empty() {
+                out.push_str("\n\nLast output:\n");
+                out.push_str(&excerpt);
+            }
+            if let Some(log) = result.get("log_path").and_then(|v| v.as_str()) {
+                out.push_str(&format!("\n\nFull log: {log}"));
+            }
+            out
+        } else {
+            value
+                .get("error")
+                .and_then(|v| v.as_str())
+                .map(str::to_string)
+                .unwrap_or_else(|| serde_json::to_string(value).unwrap_or_default())
+        }
     } else if let Some(result) = value.get("result") {
         let ok = result.get("ok").and_then(|v| v.as_bool());
         if ok == Some(false) {
-            format!(
-                "Build failed: {}",
-                result
-                    .get("error")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("unknown error")
-            )
+            let error = result
+                .get("error")
+                .and_then(|v| v.as_str())
+                .unwrap_or("unknown error");
+            let mut out = format!("Build failed: {error}");
+            let excerpt = log_excerpt(result, 25, 1800);
+            if !excerpt.is_empty() {
+                out.push_str("\n\nLast output:\n");
+                out.push_str(&excerpt);
+            }
+            out
         } else if let Some(arts) = result.get("artifacts").and_then(|v| v.as_array()) {
             if result.get("recipe").and_then(|v| v.as_str()) == Some("exec") {
-                format!(
+                let mut out = format!(
                     "Command exited with code {}.",
                     result
                         .get("exit_code")
                         .and_then(|v| v.as_i64())
                         .unwrap_or(0)
-                )
+                );
+                let excerpt = log_excerpt(result, 20, 1800);
+                if !excerpt.is_empty() {
+                    out.push_str("\n\nOutput:\n");
+                    out.push_str(&excerpt);
+                }
+                out
             } else {
                 let mut lines = vec![format!(
                     "Build succeeded in {:.1}s; exit code {}; {} artifact(s).",
@@ -2513,6 +2576,10 @@ fn mcp_text(value: &Value, is_error: bool) -> Value {
                     ) {
                         lines.push(format!("- {path} ({}, sha256 {sha})", format_mb(bytes)));
                     }
+                }
+                let excerpt = log_excerpt(result, 8, 1200);
+                if !excerpt.is_empty() {
+                    lines.push(format!("Last output:\n{excerpt}"));
                 }
                 if let Some(log) = result.get("log_path").and_then(|v| v.as_str()) {
                     lines.push(format!("Log: {log}"));
@@ -2544,12 +2611,28 @@ fn mcp_tools() -> Value {
     json!([
         {
             "name": "anyos_env_status",
-            "description": "Check the AnyOS Linux build worker: whether the Workbench image and builder VM exist, whether it is running and whether a build is active.",
+            "title": "AnyOS Build worker status",
+            "description": "Check the AnyOS Linux build worker: whether the Workbench image and builder VM exist, whether it is running, resources, and whether a build is active.",
+            "annotations": {
+                "title": "AnyOS Build worker status",
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
             "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false}
         },
         {
             "name": "anyos_env_ensure",
-            "description": "Start the dedicated headless AnyOS Builder VM (creating it on first use). Downloads the Workbench image once on first use if the user chose another distro during AnyOS setup.",
+            "title": "Start AnyOS Builder",
+            "description": "Start the dedicated headless AnyOS Builder VM (creating it on first use). Downloads the Workbench image once on first use if the user has not installed it yet.",
+            "annotations": {
+                "title": "Start AnyOS Builder",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": true
+            },
             "inputSchema": {
                 "type": "object",
                 "properties": {"wait_seconds": {"type": "number", "description": "How long to wait for another build to finish (default 1800)."}},
@@ -2558,7 +2641,15 @@ fn mcp_tools() -> Value {
         },
         {
             "name": "anyos_env_stop",
+            "title": "Stop AnyOS Builder",
             "description": "Shut down the AnyOS Builder VM. Build caches and files inside it are kept.",
+            "annotations": {
+                "title": "Stop AnyOS Builder",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
             "inputSchema": {
                 "type": "object",
                 "properties": {"wait_seconds": {"type": "number", "description": "How long to wait for an active build to finish before stopping (default 60)."}},
@@ -2566,8 +2657,33 @@ fn mcp_tools() -> Value {
             }
         },
         {
+            "name": "anyos_env_reset",
+            "title": "Reset AnyOS Builder disk",
+            "description": "Reset the AnyOS Builder VM to a clean copy-on-write overlay. Destructive: deletes all build caches, installed packages and files inside the builder, but not the Workbench image or the user's own machines. Only use when the build environment is broken.",
+            "annotations": {
+                "title": "Reset AnyOS Builder disk",
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "inputSchema": {
+                "type": "object",
+                "properties": {"wait_seconds": {"type": "number", "description": "How long to wait for an active build to finish before resetting (default 60)."}},
+                "additionalProperties": false
+            }
+        },
+        {
             "name": "anyos_build",
-            "description": "Build a local project inside AnyOS's Linux builder. Syncs source over SSH, installs packages declared by the recipe once, runs the build, and returns artifact paths and SHA-256 hashes. Supports auto-detected Rust, Node, Go and Python projects, and custom anyos.build.yaml recipes.",
+            "title": "Build a project in Linux",
+            "description": "Build a local project inside AnyOS's Linux builder. Syncs source over SSH, installs packages declared by the recipe once, runs the build, and returns artifact paths and SHA-256 hashes. Supports auto-detected Rust, Node, Go and Python projects, and custom anyos.build.yaml recipes. Use this instead of GitHub Actions or a local Linux setup when the user wants Linux artifacts (ELF binaries, AppImage/deb with a recipe, wheels, etc.).",
+            "annotations": {
+                "title": "Build a project in Linux",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": true
+            },
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -2583,7 +2699,15 @@ fn mcp_tools() -> Value {
         },
         {
             "name": "anyos_exec",
-            "description": "Sync a local project into the AnyOS Linux builder and run a shell command in its workspace, returning exit code, log tail and log path. Use for custom build/test commands before writing a full recipe.",
+            "title": "Run a command in AnyOS Linux",
+            "description": "Sync a local project into the AnyOS Linux builder and run a shell command in its workspace, returning exit code, output tail and log path. Use for tests, ad-hoc builds or inspecting the Linux environment. The command runs inside the isolated builder VM, not on Windows.",
+            "annotations": {
+                "title": "Run a command in AnyOS Linux",
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "idempotentHint": false,
+                "openWorldHint": true
+            },
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -2623,6 +2747,17 @@ fn mcp_tool_call(name: &str, args: &Value) -> Result<Value, String> {
                 .unwrap_or(60);
             let mut sink = no_log;
             match env_stop(wait, &mut sink) {
+                Ok(st) => Ok(mcp_tool_ok(serde_json::to_value(st).unwrap_or_default())),
+                Err(e) => Ok(mcp_text(&json!({"error": e}), true)),
+            }
+        }
+        "anyos_env_reset" => {
+            let wait = args
+                .get("wait_seconds")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(60);
+            let mut sink = no_log;
+            match env_reset(wait, &mut sink) {
                 Ok(st) => Ok(mcp_tool_ok(serde_json::to_value(st).unwrap_or_default())),
                 Err(e) => Ok(mcp_text(&json!({"error": e}), true)),
             }
@@ -2730,7 +2865,7 @@ fn mcp_serve() -> i32 {
                         "title": "AnyOS Build",
                         "version": env!("CARGO_PKG_VERSION")
                     },
-                    "instructions": "Use anyos_build to build Rust/Node/Go/Python projects (or anyos.build.yaml recipes) inside the user's local AnyOS Linux builder. Use anyos_exec for ad-hoc commands and anyos_env_status to inspect the builder. Artifacts are copied back to <project>/dist/linux."
+                    "instructions": "Use anyos_build to build Rust, Node, Go or Python projects (or anyos.build.yaml recipes) inside the user's local AnyOS Linux builder instead of GitHub Actions or a separate Linux setup. It returns artifact paths, SHA-256 hashes, exit code and the last output. If a build fails, read error and log_tail, fix the project, and call anyos_build again; caches and installed packages stay warm in the builder. Use anyos_exec for tests or ad-hoc commands inside the isolated Linux builder, anyos_env_status to inspect it, anyos_env_ensure to start it, and anyos_env_reset only when the build environment is broken (destructive: clears build caches inside the builder only). Artifacts are copied to <project>/dist/linux."
                 }))
             }
             "ping" => Ok(json!({})),

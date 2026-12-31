@@ -374,7 +374,7 @@ export function SelfCare() {
               value={selectedVm}
               onChange={(e) => setSelectedVm(e.target.value)}
             >
-              {vms.map((v) => (
+              {vms.filter((v) => !v.builder).map((v) => (
                 <option key={v.id} value={v.id}>
                   {v.name}
                   {v.running ? " (running)" : " (stopped)"}

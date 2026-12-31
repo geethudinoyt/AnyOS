@@ -1,4 +1,5 @@
 mod agent;
+mod agent_connect;
 mod apps;
 mod audit;
 mod backups;
