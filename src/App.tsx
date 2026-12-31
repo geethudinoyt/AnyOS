@@ -62,7 +62,7 @@ export default function App() {
     if (!settings.preload_workbench) return;
     preloadStarted.current = true;
     const st = useStore.getState();
-    const vm = st.vms.find((v) => v.source_kind === "workbench");
+    const vm = st.vms.find((v) => v.source_kind === "workbench" && !v.builder);
     if (!vm || vm.running || vm.suspended) return;
     api
       .startVm(vm.id, Math.round(window.screen.width), Math.round(window.screen.height), false)

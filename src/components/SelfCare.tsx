@@ -106,7 +106,11 @@ export function SelfCare() {
   useEffect(() => {
     setSelectedVm((prev) => {
       if (prev && vms.some((v) => v.id === prev)) return prev;
-      return (vms.find((v) => v.source_kind === "workbench") ?? vms[0])?.id ?? "";
+      return (
+        (vms.find((v) => v.source_kind === "workbench" && !v.builder) ??
+          vms.find((v) => !v.builder) ??
+          vms[0])?.id ?? ""
+      );
     });
   }, [vms]);
 

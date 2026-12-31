@@ -86,7 +86,9 @@ fn health_from(
                 h.load1, h.cpus
             ));
         }
-    } else if running && rec.agent_port != 0 {
+    } else if running && rec.agent_port != 0 && !rec.builder {
+        // The headless build worker is driven over SSH by anyos-build; it does
+        // not run the desktop guest agent, so that is not a problem.
         warns.push("Guest agent is not answering yet".into());
     }
     let status = if !errors.is_empty() {

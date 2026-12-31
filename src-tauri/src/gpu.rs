@@ -708,7 +708,8 @@ pub fn gpu_add_example() -> Result<Vec<GpuScript>, String> {
     let machines = store::list();
     let Some(rec) = machines
         .iter()
-        .find(|r| r.source_kind == "workbench")
+        .find(|r| r.source_kind == "workbench" && !r.builder)
+        .or_else(|| machines.iter().find(|r| !r.builder))
         .or_else(|| machines.first())
     else {
         return Err(

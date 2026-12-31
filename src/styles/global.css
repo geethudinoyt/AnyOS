@@ -1124,10 +1124,68 @@ a { color: inherit; text-decoration: none; }
   border-top: 1px solid var(--border); font-size: 10.5px; color: var(--text-3); min-width: 0;
 }
 .setup-foot code { font-family: ui-monospace, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+
+/* First-run distro picker: people choose what Linux to download instead of
+   being forced through the 1.8 GB Workbench image. */
+.setup-choices {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; max-height: 246px;
+  overflow-y: auto; overflow-x: hidden;
+  padding: 2px 4px 2px 2px; margin: 0 -4px 0 -2px; scrollbar-width: thin;
+}
+.setup-choices.compact { max-height: 200px; }
+.setup-choice {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; overflow: hidden;
+  padding: 8px 10px; border-radius: 12px; text-align: left; cursor: pointer;
+  background: rgba(255, 255, 255, 0.022); border: 1px solid var(--border);
+  color: var(--text); transition: border-color 160ms ease, background 160ms ease;
+}
+.setup-choice:hover { background: rgba(255, 255, 255, 0.045); border-color: rgba(255, 255, 255, 0.16); }
+.setup-choice.active {
+  border-color: rgba(111, 156, 245, 0.55); background: rgba(111, 156, 245, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(111, 156, 245, 0.14);
+}
+.setup-choice .distro-orb { flex: none; }
+.setup-choice-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.setup-choice-text b {
+  font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.setup-choice-text b i { font-style: normal; font-weight: 450; color: var(--text-3); }
+.setup-choice-text span {
+  font-size: 10.8px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.setup-choice-meta {
+  flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 1px;
+  font-size: 11.5px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.setup-choice-meta em { font-style: normal; font-size: 9.5px; color: var(--text-3); letter-spacing: 0.02em; }
+.setup-choice.active .setup-choice-meta em { color: #b8c9ff; }
+.setup-prefs {
+  margin-top: 8px; padding: 8px 10px; border-radius: 12px;
+  background: rgba(255, 255, 255, 0.022); border: 1px solid var(--border);
+}
+.setup-pref-row { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0; }
+.setup-pref-label { font-size: 10.8px; color: var(--text-3); flex: none; }
+.setup-presets {
+  display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; flex: none;
+  background: rgba(255, 255, 255, 0.035); border: 1px solid var(--border);
+}
+.setup-preset {
+  border: 0; background: transparent; color: var(--text-3); font-size: 10.4px;
+  padding: 4px 7px; border-radius: 7px; cursor: pointer; white-space: nowrap;
+}
+.setup-preset:hover { color: var(--text); }
+.setup-preset.active { background: rgba(111, 156, 245, 0.18); color: #dbe6ff; }
+.setup-pref-value {
+  margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  font-size: 10.5px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.setup-estimate { margin-top: 6px; font-size: 10.8px; line-height: 1.45; color: var(--text-3); }
+
 @media (max-width: 940px) {
   .setup-body { grid-template-columns: 1fr; gap: 24px; align-content: start; overflow-y: auto; padding: 18px 28px 30px; }
   .setup-intro h1 { font-size: 36px; }
   .setup-points { display: none; }
+  .setup-choices { max-height: 260px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .setup-progress-fill, .setup-progress-fill::after, .setup-dots::after { animation: none; transition: none; }

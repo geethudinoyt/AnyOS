@@ -232,7 +232,7 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
           </div>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          {bootstrap?.ready && !vms.some((v) => v.source_kind === "workbench") && (
+          {bootstrap?.ready && bootstrap.workbench_installed && !vms.some((v) => v.source_kind === "workbench" && !v.builder) && (
             <button className="btn" onClick={() => void startWorkbench()}>
               <Play size={14} /> New Workbench PC
             </button>

@@ -57,6 +57,7 @@ interface Store {
   refreshQemu: () => Promise<void>;
   refreshBootstrap: () => Promise<BootstrapStatus | null>;
   runBootstrap: () => Promise<void>;
+  runEngineSetup: () => Promise<void>;
   afterSetupReady: (vmId?: string | null) => Promise<void>;
   dismissSetup: () => void;
   refreshCatalog: () => Promise<void>;
@@ -203,7 +204,7 @@ export const useStore = create<Store>((set, get) => ({
       api.getSettings().catch(() => null),
       api.profiles().catch(() => [] as DistroProfile[]),
     ]);
-    const workbench = vms.find((v) => v.source_kind === "workbench");
+    const workbench = vms.find((v) => v.source_kind === "workbench" && !v.builder);
     const engineReady = Boolean(qemu?.found && qemu?.qemu_img);
     const prepared = Boolean(bootstrap?.ready && engineReady);
     // An existing installation (engine + machines) keeps going even when a
@@ -243,7 +244,10 @@ export const useStore = create<Store>((set, get) => ({
       api.listVms().catch(() => get().vms),
     ]);
     const resolvedVm =
-      vmId ?? get().setupVmId ?? vms.find((v) => v.source_kind === "workbench")?.id ?? null;
+      vmId ??
+      get().setupVmId ??
+      vms.find((v) => v.source_kind === "workbench" && !v.builder)?.id ??
+      null;
     set({
       bootstrap,
       qemu,
@@ -290,6 +294,26 @@ export const useStore = create<Store>((set, get) => ({
         }
       }
     }
+  },
+
+  // First-run distro picker: install only the small engine. The chosen
+  // distro image is downloaded separately by SetupScreen, so Workbench's
+  // 1.8 GB image is never fetched unless the person picks Workbench.
+  runEngineSetup: async () => {
+    if (get().setupRunning) return;
+    set({ setupRunning: true, setupError: null });
+    try {
+      await api.bootstrapPrepareEngine();
+    } catch (e) {
+      set({ setupError: String(e), setupRunning: false });
+      throw e;
+    }
+    set({ setupRunning: false });
+    const [bootstrap, qemu] = await Promise.all([
+      api.bootstrapStatus().catch(() => get().bootstrap),
+      api.qemuStatus().catch(() => get().qemu),
+    ]);
+    set({ bootstrap, qemu });
   },
 
   dismissSetup: () => set({ setupDismissed: true }),

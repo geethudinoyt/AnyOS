@@ -135,9 +135,9 @@ echo ANYOS_DISK_OK
 /// The system disk is attached with an explicit QEMU block id so a running
 /// machine's virtual disk can be grown live through the monitor with
 /// `block_resize disk0 <size>`.
-const QEMU_DISK_DEVICE: &str = "virtio-blk-pci,drive=disk0";
+pub(crate) const QEMU_DISK_DEVICE: &str = "virtio-blk-pci,drive=disk0";
 
-fn disk_drive_option(disk_opt: &str) -> String {
+pub(crate) fn disk_drive_option(disk_opt: &str) -> String {
     format!(
         "if=none,id=disk0,file={disk_opt},format=qcow2,cache=writeback,discard=unmap,detect-zeroes=unmap"
     )
@@ -439,7 +439,9 @@ pub(crate) fn resume_auto_suspended(rec: &store::VmRecord) -> bool {
 /// comes back to a running desktop instead of a cold boot.
 pub fn suspend_all() {
     for rec in store::list() {
-        if rec.suspended {
+        // The headless builder belongs to anyos-build. Closing the desktop app
+        // must never pause an agent's build.
+        if rec.suspended || rec.builder {
             continue;
         }
         if rec.monitor_port != 0 && record_alive(&rec) {
@@ -1068,6 +1070,7 @@ pub fn create_vm_inner(mut req: CreateVmRequest) -> Result<store::VmRecord, Stri
         disk_gb: req.disk_gb,
         created_at: chrono::Utc::now().to_rfc3339(),
         source_kind: req.source_kind,
+        builder: false,
         iso_path: req.iso_path,
         cloud_image: if is_workbench {
             Some(store::workbench_image().display().to_string())
@@ -1126,7 +1129,7 @@ pub fn create_workbench_vm() -> Result<String, String> {
 pub fn ensure_workbench_vm() -> Result<String, String> {
     if let Some(existing) = store::list()
         .into_iter()
-        .find(|r| r.source_kind == "workbench")
+        .find(|r| r.source_kind == "workbench" && !r.builder)
     {
         return Ok(existing.id);
     }
@@ -1205,7 +1208,7 @@ pub(crate) fn ssh_ready(port: u16) -> bool {
 }
 
 /// QEMU option values separate on commas; double them inside a file path.
-fn escape_drive_path(path: &str) -> String {
+pub(crate) fn escape_drive_path(path: &str) -> String {
     path.replace(',', ",,")
 }
 
@@ -1223,7 +1226,7 @@ fn forward_port_available(port: u16, protocol: &str) -> bool {
 
 /// QEMU user-netdev string with the internal SSH/agent forwards and user
 /// rules appended. Every forward binds to loopback on Windows only.
-fn netdev_option(rec: &store::VmRecord, forwards: &[store::PortForward]) -> String {
+pub(crate) fn netdev_option(rec: &store::VmRecord, forwards: &[store::PortForward]) -> String {
     let mut out = format!(
         "user,id=n0,hostfwd=tcp:127.0.0.1:{}-:22,hostfwd=tcp:127.0.0.1:{}-:7788",
         rec.ssh_port, rec.agent_port

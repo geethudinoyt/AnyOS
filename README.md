@@ -4,7 +4,7 @@
 
 **Linux on Windows, without the setup homework.**
 
-A small Windows app that prepares itself: it downloads, verifies and installs the engine and a complete Linux desktop the first time it runs, then opens a real Linux machine in one click.
+A small Windows app that prepares itself: it downloads the engine and only the Linux you choose, opens it in one click, and doubles as a local Linux build worker for coding agents.
 
 [![CI](https://github.com/geethudinoyt/AnyOS/actions/workflows/ci.yml/badge.svg)](https://github.com/geethudinoyt/AnyOS/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3fb950.svg)](LICENSE)
@@ -24,19 +24,19 @@ A small Windows app that prepares itself: it downloads, verifies and installs th
 
 Most people who want to try Linux do not want a hypervisor lesson. They want a computer that works.
 
-AnyOS is a small shell, like a game launcher: the installer stays tiny, and the first launch downloads the engine and a ready-made Linux Workbench with a clear **Getting AnyOS Ready** screen. Everything is checked before it is used, interrupted downloads resume, dead mirrors are skipped automatically, and nothing is installed system-wide or needs an administrator prompt.
+AnyOS is a small shell, like a game launcher: the installer stays tiny, and the first launch asks which Linux you want, then downloads only the small engine and that distro. You are not forced through the 1.8 GB Workbench image - it stays an option for a ready-made Xfce desktop, and AnyOS Build fetches it once on demand if an agent later needs it. Everything is checked before it is used, interrupted downloads resume, dead mirrors are skipped automatically, and nothing is installed system-wide or needs an administrator prompt.
 
 Once setup finishes, the Linux desktop and its tools work offline. There is no terminal required — but the terminal is there when you want it, with full root access inside the machine.
 
 ## What happens on first launch
 
-1. **Checking this PC** — disk space, hardware information.
-2. **Downloading the AnyOS Engine** — a portable QEMU runtime stored inside the AnyOS data folder.
-3. **Verifying and unpacking the engine** — SHA-256 checked, in-process zip extraction.
-4. **Downloading AnyOS Workbench** — a prebuilt Debian 13 + Xfce desktop image with tools already installed.
-5. **Verifying Workbench** — SHA-256 checked.
-6. **Creating your first Linux machine** — a copy-on-write overlay, user account, SSH key, timezone and shared folder, sized for this PC (for example 8 GB RAM, 8 vCPU and 64 GB disk on a 32 GB / 32-thread machine).
-7. **Starting Linux** — the desktop opens fullscreen, with audio, a 2 GB swap file, Podman containers and all the tools below ready.
+1. **Choosing your Linux** — the setup screen lists AnyOS Workbench (full Xfce desktop, 1.8 GB) and every distro in the catalog with its actual download size. Small cloud images start at 159 MB (Alpine) / 326 MB (Debian 13); Ubuntu, Fedora, Rocky, AlmaLinux, Ubuntu Desktop and Linux Mint are all pickable.
+2. **Downloading only the AnyOS Engine** — an 84 MB portable QEMU runtime stored inside the AnyOS data folder. SHA-256 checked and unpacked in-process. Nothing else is downloaded yet.
+3. **Downloading the distro you picked** — only that image, verified by its published SHA-256 or SHA-512 (rolling cloud images also consult the vendor's current `SHA256SUMS` / `SHA512SUMS` if a pinned hash moved on).
+4. **Picking machine size** — Light / Balanced / Performance sets RAM, vCPU and disk for the new machine. No effect on the download size.
+5. **Creating your first Linux machine** — a copy-on-write overlay, cloud-init user account, SSH key, timezone and shared folder. The first-run choice is saved (`setup-choice.json`) so the picker never returns after setup.
+6. **Starting Linux** — cloud images open a console/terminal first (Debian/Ubuntu families can add a GNOME desktop from the Library); desktop ISOs boot live; Workbench opens the full Xfce desktop with audio, swap and Podman ready.
+7. **Only if you want them later** — AnyOS Workbench, packs, apps and starter kits are installed from the Library or Settings on demand. Choosing a distro never silently downloads the 1.5 GB desktop image.
 
 While this runs:
 
@@ -44,6 +44,28 @@ While this runs:
 - **Downloads are resumable and verified.** Parallel Range chunks, per-file SHA-256, automatic retries with backoff, mirror failover and persistent partial data across app restarts.
 - **No internet is not treated as a crash.** Setup shows "Waiting for the internet connection" and continues automatically when the connection returns.
 - **No admin rights are needed** for the engine or Linux content. Everything lives under `%LOCALAPPDATA%\AnyOS` unless `ANYOS_DATA_DIR` says otherwise.
+
+## Distro-first setup and AnyOS Build (new)
+
+Two additions on top of v0.8.0, both verified end to end in this checkout:
+
+### You choose the distro, AnyOS downloads only that
+
+- **First-run picker.** On a fresh install, AnyOS no longer downloads Workbench automatically. The setup card lists **AnyOS Workbench** plus every distro in the catalog with real sizes (Alpine 159 MB, Debian 13 326 MB, Ubuntu 24.04 580 MB, Fedora 45 579 MB, Ubuntu 26.04 807 MB, Rocky 9, AlmaLinux 9, Ubuntu Desktop ISO, Linux Mint ISO - 10 options).
+- **Only the small engine first.** `bootstrap_prepare_engine` installs just the 84 MB QEMU runtime, then the chosen image is fetched by `prepare_image` with its hash verified and a machine is created with the chosen Light / Balanced / Performance size.
+- **Choice is remembered.** `%LOCALAPPDATA%\AnyOS\setup-choice.json` records `workbench` or `distro`; `bootstrap_status` reports `setup_mode`, `engine_installed` and `workbench_installed`. Settings, Self-check and doctor checks treat Workbench as optional for distro-mode users instead of nagging for a 1.8 GB repair.
+- **Rolling cloud image hashes fixed.** Debian 13's pinned SHA-512 was updated to the vendor's current value and `prepare_image` now checks the vendor's `SHA512SUMS` next to the URL when a pinned SHA-512 moves on (the same fallback SHA-256 already had).
+- **Fresh-dir E2E:** with an empty `ANYOS_DATA_DIR`, picking Debian 13 downloaded the engine (84.2 MB) + Debian (326 MB), never fetched Workbench, created "Debian 13 Trixie" (4 GB RAM / 4 vCPU / 40 GB) and booted it from the Ready screen.
+
+### AnyOS Build: the local Linux build worker for agents
+
+- **What it is.** `anyos-build` (new Rust binary, `src-tauri/src/bin/anyos-build.rs` + `src-tauri/src/builder.rs`) turns the installed AnyOS into an on-demand Linux build box for coding agents. It creates a dedicated headless **AnyOS Builder** VM from the Workbench base image and runs it independently of the desktop window (the GUI's auto-pause and `suspend_all` skip builder machines).
+- **No second Linux download.** It reuses the installed Workbench image; if the person chose another distro in setup, the first build fetches Workbench once (1.84 GB, SHA-256 verified) and reuses it. Verified by running `anyos-build env ensure` against a distro-only data dir.
+- **Real builds, not a toy.** Project source is streamed over SSH (Windows built-in `tar`) into `~/anyos-builds/<project>/work`; build caches (`target/`, `.venv`) live in a persistent in-VM cache; recipes are auto-detected for **Rust, Node, Go and Python** or declared in `anyos.build.yaml`; outputs are copied to `<project>/dist/linux` with SHA-256 hashes and `anyos-artifacts.json`.
+- **CLI:** `anyos-build env status|ensure|stop|reset`, `anyos-build build --project DIR [--json]`, `anyos-build exec --project DIR -- <command>`, `anyos-build mcp`.
+- **MCP server:** `anyos-build mcp` exposes `anyos_env_status`, `anyos_env_ensure`, `anyos_env_stop`, `anyos_build` and `anyos_exec` over stdio, so an agent can ask AnyOS to build/test a Linux app and get back artifact paths, hashes, exit code and log tail.
+- **Verified locally:** first Rust build including one-time `apt` install of rustc/cargo took 12.1 s; warm build 0.8 s; produced ELF 64-bit binary ran inside the builder (`Hello from AnyOS Build on linux!`); custom YAML C recipe built with `gcc` in 0.7 s; exit code 7 / 3 propagated through CLI and MCP; two concurrent jobs queued correctly; the MCP stdio test passed.
+- **Docs:** full CLI, MCP config, recipe schema, output locations, security model and honest limits are in [docs/AGENT_BUILD.md](docs/AGENT_BUILD.md).
 
 ## Beyond the old VM limits (v0.4.0)
 
@@ -267,6 +289,17 @@ npm run tauri dev
 ```
 
 `file://` URLs in a manifest are accepted only in development builds or when `ANYOS_BOOTSTRAP_MANIFEST` is set; release builds require HTTPS.
+
+To build the agent helper too:
+
+```powershell
+cargo build --manifest-path src-tauri/Cargo.toml --release --bin anyos-build
+# optional: put it on PATH for agents
+New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\AnyOS\bin" | Out-Null
+Copy-Item src-tauri\target\release\anyos-build.exe "$env:LOCALAPPDATA\AnyOS\bin\anyos-build.exe"
+```
+
+See [docs/AGENT_BUILD.md](docs/AGENT_BUILD.md) for `anyos-build` usage, the MCP config snippet and `anyos.build.yaml` recipes.
 
 ### Content packs and the setup manifest
 

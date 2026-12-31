@@ -59,6 +59,7 @@ import type {
   StorageExtendResult,
   StorageReport,
   Settings,
+  SetupChoice,
   UpdateCheck,
   Vm,
   VncBridge,
@@ -68,6 +69,10 @@ export const api = {
   qemuStatus: () => invoke<QemuStatus>("qemu_status"),
   bootstrapStatus: () => invoke<BootstrapStatus>("bootstrap_status"),
   bootstrapRun: () => invoke<void>("bootstrap_run"),
+  bootstrapPrepareEngine: () => invoke<void>("bootstrap_prepare_engine"),
+  setupChoice: () => invoke<SetupChoice | null>("setup_choice"),
+  saveSetupChoice: (mode: "workbench" | "distro", distroId: string, distroName: string) =>
+    invoke<SetupChoice>("save_setup_choice", { mode, distroId, distroName }),
   bootstrapCheckUpdates: () => invoke<UpdateCheck>("bootstrap_check_updates"),
   bootstrapInstallUpdate: () => invoke<UpdateCheck>("bootstrap_install_update"),
   checkAppUpdate: (channel?: string) =>

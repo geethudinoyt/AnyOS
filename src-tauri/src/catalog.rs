@@ -372,7 +372,7 @@ pub async fn prepare_image(
             // image, so a pinned hash goes stale and a perfectly good download
             // would be deleted forever. Ask the vendor for its own checksum
             // before rejecting the file: same host, same trust, current data.
-            let vendor = vendor_checksum(&url, &filename).await;
+            let vendor = vendor_checksum(&url, &filename, 64).await;
             if !vendor
                 .as_deref()
                 .is_some_and(|v| v.eq_ignore_ascii_case(&actual))
@@ -386,10 +386,19 @@ pub async fn prepare_image(
     } else if !sha512.is_empty() {
         let actual = sha512_file(&path).map_err(|e| e.to_string())?;
         if !actual.eq_ignore_ascii_case(&sha512) {
-            let _ = std::fs::remove_file(&path);
-            return Err(format!(
-                "checksum mismatch: expected {sha512}, got {actual}. The image was removed; try again."
-            ));
+            // Debian and Alpine publish SHA512SUMS next to rolling cloud
+            // images. Check the vendor's current list before rejecting a
+            // freshly rebuilt image whose pinned hash moved on.
+            let vendor = vendor_checksum(&url, &filename, 128).await;
+            if !vendor
+                .as_deref()
+                .is_some_and(|v| v.eq_ignore_ascii_case(&actual))
+            {
+                let _ = std::fs::remove_file(&path);
+                return Err(format!(
+                    "checksum mismatch: expected {sha512}, got {actual}. The image was removed; try again."
+                ));
+            }
         }
     }
 
@@ -428,7 +437,7 @@ fn sha512_file(path: &std::path::Path) -> anyhow::Result<String> {
 /// The vendor's published SHA-256 for `filename`, if one can be found next to
 /// the download URL. Handles the common `SHA256SUMS`-style files (Ubuntu,
 /// Debian, Rocky, Alma, …) without a per-distro table.
-async fn vendor_checksum(url: &str, filename: &str) -> Option<String> {
+async fn vendor_checksum(url: &str, filename: &str, hash_len: usize) -> Option<String> {
     let base = url.rsplit_once('/')?.0;
     // The vendor's checksum file lists the name from the URL, which is often
     // not the name AnyOS stores the image under.
@@ -437,15 +446,27 @@ async fn vendor_checksum(url: &str, filename: &str) -> Option<String> {
         .timeout(std::time::Duration::from_secs(20))
         .build()
         .ok()?;
-    for name in [
-        "SHA256SUMS",
-        "SHA256SUMS.txt",
-        "sha256sums.txt",
-        "SHA256SUM",
-        "CHECKSUM",
-        "CHECKSUM.sha256",
-        "checksums.txt",
-    ] {
+    let names: &[&str] = if hash_len == 128 {
+        &[
+            "SHA512SUMS",
+            "SHA512SUMS.txt",
+            "sha512sums.txt",
+            "SHA512SUM",
+            "CHECKSUM.sha512",
+            "checksums.txt",
+        ]
+    } else {
+        &[
+            "SHA256SUMS",
+            "SHA256SUMS.txt",
+            "sha256sums.txt",
+            "SHA256SUM",
+            "CHECKSUM",
+            "CHECKSUM.sha256",
+            "checksums.txt",
+        ]
+    };
+    for name in names {
         let Ok(resp) = client.get(format!("{base}/{name}")).send().await else {
             continue;
         };
@@ -455,8 +476,8 @@ async fn vendor_checksum(url: &str, filename: &str) -> Option<String> {
         let Ok(text) = resp.text().await else {
             continue;
         };
-        if let Some(hash) =
-            checksum_from_sums(&text, remote).or_else(|| checksum_from_sums(&text, filename))
+        if let Some(hash) = checksum_from_sums_len(&text, remote, hash_len)
+            .or_else(|| checksum_from_sums_len(&text, filename, hash_len))
         {
             return Some(hash);
         }
@@ -474,8 +495,14 @@ fn url_file_name(url: &str) -> &str {
         .unwrap_or("")
 }
 
-/// Pull `filename`'s hash out of a SHA256SUMS-style file.
+/// Pull `filename`'s 64-character SHA-256 out of a SHA256SUMS-style file.
+#[cfg(test)]
 fn checksum_from_sums(text: &str, filename: &str) -> Option<String> {
+    checksum_from_sums_len(text, filename, 64)
+}
+
+/// Pull `filename`'s hash of `hash_len` hex characters out of a checksum list.
+fn checksum_from_sums_len(text: &str, filename: &str, hash_len: usize) -> Option<String> {
     for line in text.lines() {
         // "<hex>  <file>" or "<hex> *<file>", sometimes prefixed with a path.
         let mut parts = line.split_whitespace();
@@ -484,7 +511,7 @@ fn checksum_from_sums(text: &str, filename: &str) -> Option<String> {
         };
         let file = file.trim_start_matches('*');
         let matches = file == filename || file.ends_with(&format!("/{filename}"));
-        if matches && hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit()) {
+        if matches && hash.len() == hash_len && hash.chars().all(|c| c.is_ascii_hexdigit()) {
             return Some(hash.to_string());
         }
     }
@@ -508,7 +535,7 @@ fn sha256_file(path: &std::path::Path) -> anyhow::Result<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::checksum_from_sums;
+    use super::{checksum_from_sums, checksum_from_sums_len};
 
     const SUM: &str = "8b30889c4dd7210ebb9a875fb57ea0a678064afcbeea2c73fc921352dacf8757 *noble-server-cloudimg-amd64.img\n\
                        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  other.iso";
@@ -519,6 +546,18 @@ mod tests {
             checksum_from_sums(SUM, "noble-server-cloudimg-amd64.img").as_deref(),
             Some("8b30889c4dd7210ebb9a875fb57ea0a678064afcbeea2c73fc921352dacf8757")
         );
+    }
+
+    #[test]
+    fn finds_a_sha512_from_a_vendor_sums_file() {
+        let hash = "4ed4ca0324d7467c10414767eb175df9f72e8e848c3d5fcc708de1809980fadbda640d108b25124ec2b575391229f24392d95e6ee3c7f4039f7c42dbf70ab4cd";
+        let sums = format!("{hash}  debian-13-genericcloud-amd64.qcow2\n");
+        assert_eq!(
+            checksum_from_sums_len(&sums, "debian-13-genericcloud-amd64.qcow2", 128).as_deref(),
+            Some(hash)
+        );
+        // A SHA-256 lookup must not accept the 128-character line.
+        assert!(checksum_from_sums(&sums, "debian-13-genericcloud-amd64.qcow2").is_none());
     }
 
     #[test]

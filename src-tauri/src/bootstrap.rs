@@ -73,6 +73,25 @@ pub struct BootstrapStatus {
     pub disk_free_bytes: u64,
     pub data_dir: String,
     pub message: Option<String>,
+    /// "workbench" (prebuilt full desktop), "distro" (user picked a catalog
+    /// distro) or "choose" (first run, waiting for the choice).
+    pub setup_mode: String,
+    pub selected_distro_id: Option<String>,
+    pub selected_distro_name: Option<String>,
+    pub engine_installed: bool,
+    pub workbench_installed: bool,
+}
+
+/// The Linux the person chose during first-run setup. It keeps setup ready
+/// when Workbench was intentionally skipped, so nobody is forced to download
+/// the 1.8 GB Workbench image just to use a distro they picked.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct SetupChoice {
+    /// "workbench" or "distro".
+    pub mode: String,
+    pub distro_id: String,
+    pub distro_name: String,
+    pub created_at: String,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -379,6 +398,97 @@ pub fn reset_component_marker(id: &str) -> bool {
     existed
 }
 
+fn setup_choice_path() -> PathBuf {
+    store::data_dir().join("setup-choice.json")
+}
+
+/// Read the distro the person chose during first-run setup, if any.
+pub fn read_setup_choice() -> Option<SetupChoice> {
+    let raw = fs::read_to_string(setup_choice_path()).ok()?;
+    let choice: SetupChoice = serde_json::from_str(&raw).ok()?;
+    matches!(choice.mode.as_str(), "workbench" | "distro").then_some(choice)
+}
+
+fn write_setup_choice(choice: &SetupChoice) -> Result<(), String> {
+    let path = setup_choice_path();
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let tmp = path.with_extension("json.tmp");
+    fs::write(
+        &tmp,
+        serde_json::to_vec_pretty(choice).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+    if path.exists() {
+        let _ = fs::remove_file(&path);
+    }
+    fs::rename(&tmp, &path).map_err(|e| e.to_string())
+}
+
+fn save_setup_choice_inner(
+    mode: &str,
+    distro_id: &str,
+    distro_name: &str,
+) -> Result<SetupChoice, String> {
+    let mode = mode.trim().to_ascii_lowercase();
+    if mode != "workbench" && mode != "distro" {
+        return Err("Setup choice must be either 'workbench' or 'distro'.".into());
+    }
+    let manifest = parsed_manifest()?;
+    let engine_ok = manifest
+        .components
+        .iter()
+        .filter(|c| c.id == "engine")
+        .all(installed_ok);
+    if !engine_ok {
+        return Err("The AnyOS engine is not installed yet. Finish installing it first.".into());
+    }
+    let workbench_ok = manifest
+        .components
+        .iter()
+        .filter(|c| c.id == "workbench")
+        .all(installed_ok);
+    let (distro_id, distro_name) = if mode == "workbench" {
+        if !workbench_ok {
+            return Err("AnyOS Workbench is not installed yet.".into());
+        }
+        ("anyos-workbench".to_string(), "AnyOS Workbench".to_string())
+    } else {
+        let id: String = distro_id.trim().chars().take(80).collect();
+        let name: String = distro_name.trim().chars().take(120).collect();
+        if id.is_empty() || name.is_empty() {
+            return Err("A distro id and name are required for distro setup.".into());
+        }
+        (id, name)
+    };
+    let choice = SetupChoice {
+        mode,
+        distro_id,
+        distro_name,
+        created_at: chrono::Utc::now().to_rfc3339(),
+    };
+    write_setup_choice(&choice)?;
+    Ok(choice)
+}
+
+#[tauri::command]
+pub fn setup_choice() -> Option<SetupChoice> {
+    read_setup_choice()
+}
+
+/// Remember the Linux the person picked. For a distro this is called after
+/// the image is verified and its machine exists; for Workbench, after the
+/// classic setup pipeline finishes.
+#[tauri::command]
+pub fn save_setup_choice(
+    mode: String,
+    distro_id: String,
+    distro_name: String,
+) -> Result<SetupChoice, String> {
+    save_setup_choice_inner(&mode, &distro_id, &distro_name)
+}
+
 pub fn status() -> BootstrapStatus {
     let data = store::data_dir();
     let _ = fs::create_dir_all(&data);
@@ -394,8 +504,30 @@ pub fn status() -> BootstrapStatus {
             disk_free_bytes: free,
             data_dir: data.display().to_string(),
             message: Some(message),
+            setup_mode: "choose".into(),
+            selected_distro_id: None,
+            selected_distro_name: None,
+            engine_installed: false,
+            workbench_installed: false,
         },
         Ok(manifest) => {
+            let engine_ok = manifest
+                .components
+                .iter()
+                .filter(|c| c.id == "engine")
+                .all(installed_ok);
+            let workbench_ok = manifest
+                .components
+                .iter()
+                .filter(|c| c.id == "workbench")
+                .all(installed_ok);
+            let choice = read_setup_choice();
+            let setup_mode = match &choice {
+                Some(c) => c.mode.clone(),
+                None if engine_ok && workbench_ok => "workbench".into(),
+                None => "choose".into(),
+            };
+            let distro_mode = setup_mode == "distro";
             let components: Vec<ComponentStatus> = manifest
                 .components
                 .iter()
@@ -406,22 +538,38 @@ pub fn status() -> BootstrapStatus {
                     version: c.version.clone(),
                     kind: c.kind.clone(),
                     installed: installed_ok(c),
-                    required: c.required,
+                    // Workbench is optional when the person chose another
+                    // distro: it is only needed for AnyOS Build or if they
+                    // later want the prebuilt desktop.
+                    required: c.required && !(distro_mode && c.id == "workbench"),
                     size_bytes: c.size_bytes,
                     extract_bytes: c.extract_bytes,
                 })
                 .collect();
+            // Before a choice is made, first-run only needs the small engine;
+            // the distro image is downloaded by the picker after selection.
             let missing: Vec<&Component> = manifest
                 .components
                 .iter()
-                .filter(|c| c.required && !installed_ok(c))
+                .filter(|c| {
+                    c.required
+                        && !installed_ok(c)
+                        && !((setup_mode == "choose" || distro_mode) && c.id == "workbench")
+                })
                 .collect();
             let total_download_bytes = missing.iter().map(|c| c.size_bytes).sum();
             let total_required_bytes = missing
                 .iter()
                 .map(|c| c.size_bytes.saturating_add(c.extract_bytes))
                 .sum();
-            let ready = missing.is_empty();
+            let ready = engine_ok
+                && match setup_mode.as_str() {
+                    "distro" => true,
+                    "workbench" => workbench_ok,
+                    _ => false,
+                };
+            let selected_distro_id = choice.as_ref().map(|c| c.distro_id.clone());
+            let selected_distro_name = choice.as_ref().map(|c| c.distro_name.clone());
             BootstrapStatus {
                 ready,
                 version: env!("CARGO_PKG_VERSION").to_string(),
@@ -432,6 +580,11 @@ pub fn status() -> BootstrapStatus {
                 disk_free_bytes: free,
                 data_dir: data.display().to_string(),
                 message: None,
+                setup_mode,
+                selected_distro_id,
+                selected_distro_name,
+                engine_installed: engine_ok,
+                workbench_installed: workbench_ok,
             }
         }
     }
@@ -477,6 +630,114 @@ pub async fn bootstrap_run(app: AppHandle) -> Result<(), String> {
 }
 
 static SETUP_RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Download and verify only the small AnyOS engine for the distro picker.
+/// The 1.8 GB Workbench image is never fetched here: once the person picks a
+/// distro, the frontend downloads just that image and creates its machine.
+#[tauri::command]
+pub async fn bootstrap_prepare_engine(app: AppHandle) -> Result<(), String> {
+    if !SETUP_RUNNING.swap(true, Ordering::SeqCst) {
+        let result = run_engine_setup(&app).await;
+        SETUP_RUNNING.store(false, Ordering::SeqCst);
+        if let Err(err) = &result {
+            emit(
+                &app,
+                SetupEvent {
+                    phase: "error".into(),
+                    component: None,
+                    title: "Setup could not finish".into(),
+                    message: err.clone(),
+                    downloaded: 0,
+                    total: 0,
+                    overall_downloaded: 0,
+                    overall_total: 0,
+                    speed_bps: 0,
+                    vm_id: None,
+                },
+            );
+        }
+        result
+    } else {
+        Ok(())
+    }
+}
+
+async fn run_engine_setup(app: &AppHandle) -> Result<(), String> {
+    store::ensure_dirs().map_err(|e| format!("Could not create the data folder: {e}"))?;
+    emit_simple(
+        app,
+        "checking",
+        "Checking this PC",
+        "Preparing the small AnyOS engine first...",
+    );
+    let manifest = parsed_manifest()?;
+    let mut engine_components: Vec<Component> = manifest
+        .components
+        .iter()
+        .filter(|c| c.required && c.id == "engine")
+        .cloned()
+        .collect();
+    if engine_components.is_empty() {
+        engine_components = manifest
+            .components
+            .iter()
+            .filter(|c| c.required && c.id != "workbench")
+            .cloned()
+            .collect();
+    }
+    let missing: Vec<Component> = engine_components
+        .iter()
+        .filter(|c| !installed_ok(c))
+        .cloned()
+        .collect();
+    if missing.is_empty() {
+        emit_simple(
+            app,
+            "installed",
+            "AnyOS Engine is ready",
+            "Choose the Linux distribution you want to download next.",
+        );
+        return Ok(());
+    }
+    let need: u64 = missing
+        .iter()
+        .map(|c| c.size_bytes.saturating_add(c.extract_bytes))
+        .sum::<u64>()
+        .saturating_add(256 * 1024 * 1024);
+    let free = qemu::disk_free_mb(&store::data_dir()).saturating_mul(1024 * 1024);
+    if free > 0 && free < need {
+        return Err(format!(
+            "There is not enough free disk space. Setup needs about {:.1} GB on the drive holding {} and only {:.1} GB is free. Free some space or set ANYOS_DATA_DIR to another drive, then press Retry.",
+            need as f64 / 1024.0 / 1024.0 / 1024.0,
+            store::data_dir().display(),
+            free as f64 / 1024.0 / 1024.0 / 1024.0
+        ));
+    }
+    let client = build_client()?;
+    let overall_total: u64 = missing.iter().map(|c| c.size_bytes).sum();
+    let allow_file = manifest_override().is_some() || cfg!(debug_assertions);
+    let mut done_before = 0u64;
+    for c in &missing {
+        install_component(
+            app,
+            &client,
+            c,
+            allow_file,
+            done_before,
+            overall_total,
+            true,
+        )
+        .await?;
+        done_before = done_before.saturating_add(c.size_bytes);
+    }
+    emit_simple(
+        app,
+        "installed",
+        "AnyOS Engine is ready",
+        "Choose the Linux distribution you want to download next.",
+    );
+    Ok(())
+}
 
 /// Is a setup, content update or component repair using the download folder?
 pub fn setup_busy() -> bool {
@@ -713,6 +974,7 @@ async fn finish_ready(app: &AppHandle) -> Result<(), String> {
         "Creating your personal workspace and shared folder…",
     );
     let vm_id = crate::vm::ensure_workbench_vm()?;
+    let _ = save_setup_choice_inner("workbench", "anyos-workbench", "AnyOS Workbench");
     emit(
         app,
         SetupEvent {

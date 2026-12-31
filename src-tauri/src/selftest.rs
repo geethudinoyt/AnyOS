@@ -53,9 +53,13 @@ fn resolve_vm(vm_id: Option<String>) -> Result<store::VmRecord, String> {
     }
     let all = store::list();
     all.iter()
-        .find(|r| r.source_kind == "workbench" && vm::record_alive(r))
-        .or_else(|| all.iter().find(|r| vm::record_alive(r)))
-        .or_else(|| all.iter().find(|r| r.source_kind == "workbench"))
+        .find(|r| r.source_kind == "workbench" && !r.builder && vm::record_alive(r))
+        .or_else(|| all.iter().find(|r| !r.builder && vm::record_alive(r)))
+        .or_else(|| {
+            all.iter()
+                .find(|r| r.source_kind == "workbench" && !r.builder)
+        })
+        .or_else(|| all.iter().find(|r| !r.builder))
         .or_else(|| all.first())
         .cloned()
         .ok_or_else(|| {
@@ -292,13 +296,26 @@ pub async fn run_self_test(id: Option<String>) -> Result<SelfTestReport, String>
             t.elapsed().as_millis(),
         ));
     } else {
-        steps.push(step(
-            "workbench",
-            "AnyOS Workbench",
-            "fail",
-            "The Workbench image is missing. Repair the Workbench component from Settings → Self-check.",
-            t.elapsed().as_millis(),
-        ));
+        let distro_mode = bootstrap::read_setup_choice()
+            .map(|c| c.mode == "distro")
+            .unwrap_or(false);
+        if distro_mode {
+            steps.push(step(
+                "workbench",
+                "AnyOS Workbench",
+                "skip",
+                "Not installed because you chose another distro in setup. AnyOS Build downloads it on first use if needed.",
+                t.elapsed().as_millis(),
+            ));
+        } else {
+            steps.push(step(
+                "workbench",
+                "AnyOS Workbench",
+                "fail",
+                "The Workbench image is missing. Repair the Workbench component from Settings → Self-check.",
+                t.elapsed().as_millis(),
+            ));
+        }
     }
     let t = Instant::now();
     let boot = bootstrap::status();

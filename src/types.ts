@@ -30,6 +30,7 @@ export interface Vm {
   disk_gb: number;
   created_at: string;
   source_kind: string;
+  builder?: boolean;
   iso_path: string | null;
   cloud_image: string | null;
   seed_path: string | null;
@@ -184,6 +185,18 @@ export interface BootstrapStatus {
   disk_free_bytes: number;
   data_dir: string;
   message: string | null;
+  setup_mode: "workbench" | "distro" | "choose";
+  selected_distro_id: string | null;
+  selected_distro_name: string | null;
+  engine_installed: boolean;
+  workbench_installed: boolean;
+}
+
+export interface SetupChoice {
+  mode: "workbench" | "distro";
+  distro_id: string;
+  distro_name: string;
+  created_at: string;
 }
 
 export interface ComponentUpdate {

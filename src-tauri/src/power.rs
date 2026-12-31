@@ -372,8 +372,12 @@ fn tick(app: &tauri::AppHandle) {
         away_secs,
     );
 
-    // 2. Auto pause / resume machines.
+    // 2. Auto pause / resume machines. The headless build worker belongs to
+    // anyos-build and must keep running while an agent job is active.
     for rec in store::list() {
+        if rec.builder {
+            continue;
+        }
         let alive = vm::record_alive(&rec);
         if !alive {
             if rec.suspend_reason.is_some() {

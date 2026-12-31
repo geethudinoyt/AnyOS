@@ -339,6 +339,7 @@ fn restore_inner(backup_id: &str) -> Result<String, String> {
             disk_gb: meta.disk_gb.max(8),
             created_at: chrono::Utc::now().to_rfc3339(),
             source_kind: meta.source_kind.clone(),
+            builder: false,
             iso_path: None,
             cloud_image,
             seed_path,

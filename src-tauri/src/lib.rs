@@ -3,6 +3,7 @@ mod apps;
 mod audit;
 mod backups;
 mod bootstrap;
+pub mod builder;
 mod catalog;
 mod clipboard;
 mod display;
@@ -136,6 +137,9 @@ pub fn run() {
             vm::set_sync_controls,
             bootstrap::bootstrap_status,
             bootstrap::bootstrap_run,
+            bootstrap::bootstrap_prepare_engine,
+            bootstrap::setup_choice,
+            bootstrap::save_setup_choice,
             bootstrap::bootstrap_check_updates,
             bootstrap::bootstrap_install_update,
             updates::check_app_update,

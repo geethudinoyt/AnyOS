@@ -130,6 +130,11 @@ pub struct VmRecord {
     pub disk_gb: u32,
     pub created_at: String,
     pub source_kind: String,
+    /// Headless build worker owned by `anyos-build`, not a personal machine.
+    /// The GUI shows it, but never auto-pauses it when the window is in the
+    /// background, so local agent builds keep running while AnyOS is closed.
+    #[serde(default)]
+    pub builder: bool,
     pub iso_path: Option<String>,
     pub cloud_image: Option<String>,
     pub seed_path: Option<String>,
