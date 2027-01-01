@@ -1152,8 +1152,8 @@ pub fn learning_milestones() -> Vec<Milestone> {
         Milestone {
             id: "first-terminal".into(),
             label: "Shell starter".into(),
-            description: "Open a real Linux terminal".into(),
-            achieved: has("terminal.open"),
+            description: "Type a command in a real Linux terminal".into(),
+            achieved: has("terminal.command"),
         },
         Milestone {
             id: "first-shared-file".into(),

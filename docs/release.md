@@ -330,6 +330,21 @@ CI run `52360409679` passed and Release workflow run `52360428401` succeeded (Wo
 
 Public bootstrap.json and latest.json report 0.6.0 with matching hashes/notes; all asset URLs return HTTP 200 with matching lengths. Release body updated with the v0.6.0 highlights.
 
+## v0.11.0 Sharing, Packs, Library shortcuts and Help Center
+
+Version 0.11.0 is the current source release on `main`. It has **not** been tagged or published on GitHub yet; the last published GitHub release is v0.8.0 below. It ships 9 more verified roadmap items (checklist 89 done / 7 partial / 54 planned of 150): guided shared-folder demo (#11), Did-you-know loading/empty/success tips (#14), Pack Update (#18), per-pack Keep/Deep-clean removal (#20), hardware-aware Pack recommendations (#26), Library app shortcuts for installed GUI apps (#27), offline Help Center with 12 guides (#106), first-command Shell starter milestone (#149) and a tailored What's New tour (#150). See README "What is new in v0.11.0", `docs/ROADMAP.md` and `BUILD_LIST.md`.
+
+Local unsigned builds from this checkout (release profile, `createUpdaterArtifacts: false` config override):
+
+| Artifact | Size | SHA-256 |
+|---|---:|---|
+| `AnyOS_0.11.0_x64-setup.exe` | 15,119,035 bytes | `d477abd48786bc544782c6a8ee74ccbd2c1de6d52564bc9c2d3d7de82134a5ad` |
+| `AnyOS_0.11.0_x64_en-US.msi` | 17,534,976 bytes | `85b9aa925c0a8e259da5c0f1895ef267ceea8868a37b84e5b4a3b056b3406849` |
+| `anyos-build.exe` | 2,143,744 bytes | `d89a9ab44539ff22d689f6258a0af2a7d42c69cc9d6eb5463e1051b7fb1debcc` |
+| `anyos.exe` (after bundle type patching) | 15,711,232 bytes | `7338bd87b7e6798851341b9fd9746a3e6ea5452841318fb8114846acf6499b56` |
+
+No v0.11.0 engine/Workbench content release or updater signatures were produced locally; push a `v0.11.0` tag to let the Release workflow build and publish those with the production signing key. The installed local Dev helper at `%LOCALAPPDATA%\AnyOS\bin\anyos-build.exe` was updated to this build and passes `doctor` and the piped-capture build test.
+
 ## v0.10.0 Next feature batch (roadmap audit + 15 items)
 
 Version 0.10.0 is the current source release on `main`. It has **not** been tagged or published on GitHub yet; the last published GitHub release is v0.8.0 below. It ships 15 verified roadmap items (80/150 done, 11 partial, 59 planned): contextual Help (#6), first-run PC check wizard (#8), Find a Linux alternative search (#23), one-click Flatpak + Flathub (#30), Starter essentials pack (#32), post-install Open app toast (#35), distro filters/sorting (#37), beginner + compatibility badges (#38/#39), custom ISO auto-detection (#40), release notes & update history viewer (#109), update signing key panel (#119), guest port auto-preview (#132), interactive Learn lessons (#144), and Terminal/toast Explain (#145). See README "What is new in v0.10.0", `docs/ROADMAP.md` and `BUILD_LIST.md`.

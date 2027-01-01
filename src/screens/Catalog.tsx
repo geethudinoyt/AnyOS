@@ -6,6 +6,7 @@ import { navigate } from "../lib/router";
 import { mediaFor } from "../lib/media";
 import { DistroOrb } from "../components/DistroOrb";
 import { HelpButton } from "../components/HelpButton";
+import { DidYouKnow } from "../components/DidYouKnow";
 import { AddDistroModal } from "./AddDistro";
 import {
   COMPAT_LABELS,
@@ -241,6 +242,12 @@ export function Catalog({
       </div>
 
       <div className="distro-grid">
+        {list.length === 0 && (
+          <div className="apps-empty" style={{ gridColumn: "1 / -1" }}>
+            Nothing matches those filters or search.
+            <DidYouKnow seed={7} />
+          </div>
+        )}
         {list.map((d) => {
           const dl = downloads[d.filename];
           const pct = dl && dl.total > 0 ? Math.min(100, (dl.downloaded / dl.total) * 100) : 0;

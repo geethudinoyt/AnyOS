@@ -1,15 +1,27 @@
 import { useEffect, useMemo, useState } from "react";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { Channel } from "@tauri-apps/api/core";
-import { Boxes, Check, Download, Loader2, Search, ShieldCheck, Trash2, X } from "lucide-react";
+import {
+  AlertTriangle,
+  Boxes,
+  Check,
+  Download,
+  Loader2,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Trash2,
+  X,
+} from "lucide-react";
 import { api } from "../lib/api";
 import { useStore } from "../lib/store";
 import { navigate } from "../lib/router";
 import { DidYouKnow } from "../components/DidYouKnow";
 import { HelpButton } from "../components/HelpButton";
-import type { Pack, PackEvent, PackVariant } from "../types";
+import { useEscapeKey } from "../lib/useEscape";
+import type { HostCapacity, Pack, PackEvent, PackVariant } from "../types";
 
-type ActionState = "installing" | "uninstalling" | "error" | "remove-error";
+type ActionState = "installing" | "updating" | "uninstalling" | "error" | "remove-error";
 
 function formatMb(mb: number): string {
   if (mb >= 1024) return `${(mb / 1024).toFixed(1)} GB`;
@@ -43,12 +55,15 @@ export function Packs() {
   const [log, setLog] = useState<{ pack: string; line: string } | null>(null);
   const [variantByPack, setVariantByPack] = useState<Record<string, string>>({});
   const [freeMb, setFreeMb] = useState<number | null>(null);
+  const [hostCap, setHostCap] = useState<HostCapacity | null>(null);
+  const [removing, setRemoving] = useState<Pack | null>(null);
 
   const target = vms.find((v) => v.id === vmId);
   const targetRunning = target?.running ?? false;
 
   useEffect(() => {
     api.listPacks().then(setPacks).catch(() => {});
+    api.hostCapacity().then(setHostCap).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -112,10 +127,16 @@ export function Packs() {
   const recommendations = useMemo(() => {
     const out: Record<string, string> = {};
     if (!targetRunning) return out;
-    const priority = ["starter", "containers", "data-ai", "rust", "gamedev", "study", "electronics", "video", "server", "security", "docker", "design3d"];
+    const priority = ["starter", "containers", "rust", "gamedev", "study", "security", "data-ai", "electronics", "video", "server", "docker", "design3d"];
     const available = packs.filter((p) => !installed.has(p.id));
     if (available.length === 0) return out;
     const free = freeMb; // MB of free space inside Linux
+    const hostMb = hostCap?.memory_mb ?? 0;
+    const hostGb = hostMb / 1024;
+    const hostLowMem = hostCap != null && hostMb < 8192;
+    const hostLowDisk = hostCap != null && hostCap.disk_free_mb > 0 && hostCap.disk_free_mb < 20 * 1024;
+    const vmMemMb = target?.memory_mb ?? 4096;
+    const buildHeavy = ["rust", "gamedev", "data-ai", "design3d"];
     const ordered = [...available].sort((a, b) => {
       const ai = priority.indexOf(a.id);
       const bi = priority.indexOf(b.id);
@@ -138,15 +159,32 @@ export function Packs() {
       }
       const comfortable = free >= full.disk_mb + 512;
       if (comfortable) {
-        out[p.id] = "Fits comfortably on this machine";
+        let reason = "Fits comfortably on this machine";
+        if (hostLowMem) {
+          reason = `Lightweight pick (this PC has ${hostCap ? hostGb.toFixed(0) : "8"} GB RAM)`;
+        } else if (hostLowDisk) {
+          reason = hostCap
+            ? `Modest size - keeps host disk headroom (${Math.round(hostCap.disk_free_mb / 1024)} GB free on this PC)`
+            : reason;
+        } else if (vmMemMb < 4096 && p.id !== "starter" && p.id !== "security" && p.id !== "study") {
+          reason = `Good for a ${Math.round(vmMemMb / 1024)} GB machine`;
+        } else if (
+          buildHeavy.includes(p.id) &&
+          hostCap &&
+          hostCap.cpus >= 8 &&
+          hostMb >= 16 * 1024
+        ) {
+          reason = `Good fit for this ${hostCap.cpus}-thread / ${hostGb.toFixed(0)} GB PC`;
+        }
+        out[p.id] = reason;
         added += 1;
       } else if (lite && free >= lite.disk_mb + 64) {
-        out[p.id] = `Suggested with Lite (${formatMb(lite.disk_mb)} fits your free space)`;
+        out[p.id] = `Suggested with Lite (${formatMb(lite.disk_mb)} fits ${formatMb(free)} free inside Linux)`;
         added += 1;
       }
     }
     return out;
-  }, [packs, installed, freeMb, targetRunning]);
+  }, [packs, installed, freeMb, targetRunning, hostCap, target]);
 
   // Read installed markers from the guest. Poll while this page is open so a
   // machine that is still booting catches up, and refresh after every action.
@@ -267,18 +305,10 @@ export function Packs() {
     }
   };
 
-  const uninstall = async (pack: Pack) => {
+  const performUninstall = async (pack: Pack, deepClean: boolean) => {
     if (!vmId || busy) return;
-    const yes = await ask(
-      `Remove the “${pack.name}” pack from ${target?.name ?? "this Linux machine"}?\n\n` +
-        `Only packages installed by this pack are removed. Packages that came with Workbench ` +
-        `or are still needed by another installed pack are kept.`,
-      { title: "Remove Workbench Pack", kind: "warning" },
-    );
-    if (!yes) return;
-
     setState((s) => ({ ...s, [pack.id]: "uninstalling" }));
-    setLog({ pack: pack.name, line: "Starting…" });
+    setLog({ pack: pack.name, line: deepClean ? "Starting deep clean…" : "Starting (keeping shared dependencies)…" });
 
     const channel = new Channel<PackEvent>();
     channel.onmessage = (event) => {
@@ -295,7 +325,12 @@ export function Packs() {
             delete next[pack.id];
             return next;
           });
-          toast(`${pack.name} pack was removed from Linux`, "success");
+          toast(
+            deepClean
+              ? `${pack.name} pack was removed from Linux with a deep clean`
+              : `${pack.name} pack was removed from Linux (shared dependencies kept)`,
+            "success",
+          );
           setRefreshKey((k) => k + 1);
         } else {
           setState((s) => ({ ...s, [pack.id]: "remove-error" }));
@@ -307,9 +342,49 @@ export function Packs() {
     };
 
     try {
-      await api.uninstallPack(vmId, pack.id, channel);
+      await api.uninstallPack(vmId, pack.id, deepClean, channel);
     } catch (e) {
       setState((s) => ({ ...s, [pack.id]: "remove-error" }));
+      toast(String(e), "error");
+      setLog(null);
+    }
+  };
+
+  const update = async (pack: Pack) => {
+    if (!vmId || busy) return;
+    const yes = await ask(
+      `Update the “${pack.name}” pack inside ${target?.name ?? "this Linux machine"}?\n\n` +
+        `AnyOS refreshes the package lists and upgrades only this pack's packages that are already installed. ` +
+        `Only changed packages are downloaded; the full pack measures about ${formatMb(pack.download_mb)} download / ${formatMb(pack.disk_mb)} inside Linux.`,
+      { title: "Update Workbench Pack", kind: "info" },
+    );
+    if (!yes) return;
+    setState((s) => ({ ...s, [pack.id]: "updating" }));
+    setLog({ pack: pack.name, line: "Checking for updates…" });
+    const channel = new Channel<PackEvent>();
+    channel.onmessage = (event) => {
+      if (event.done) {
+        setLog(null);
+        if (event.ok) {
+          setState((s) => {
+            const next = { ...s };
+            delete next[pack.id];
+            return next;
+          });
+          toast(`${pack.name} pack is up to date`, "success");
+          setRefreshKey((k) => k + 1);
+        } else {
+          setState((s) => ({ ...s, [pack.id]: "error" }));
+          toast(`${pack.name} pack could not be updated`, "error");
+        }
+        return;
+      }
+      setLog({ pack: pack.name, line: event.line });
+    };
+    try {
+      await api.updatePack(vmId, pack.id, channel);
+    } catch (e) {
+      setState((s) => ({ ...s, [pack.id]: "error" }));
       toast(String(e), "error");
       setLog(null);
     }
@@ -396,8 +471,10 @@ export function Packs() {
         {visible.map((pack) => {
           const st = state[pack.id];
           const isInstalled = targetRunning && installed.has(pack.id);
-          const working = st === "installing" || st === "uninstalling";
+          const working = st === "installing" || st === "updating" || st === "uninstalling";
           const variant = variantOf(pack);
+          const spaceShort =
+            !isInstalled && freeMb != null && variant.disk_mb * 1024 > freeMb;
           const hasVariants = pack.variants.length > 1;
           const label = variant.id === "full" ? pack.name : `${pack.name} (${variant.name})`;
           return (
@@ -417,6 +494,13 @@ export function Packs() {
                 <div className="recommend-line">{recommendations[pack.id]}</div>
               )}
               <div className="app-desc">{variant.blurb}</div>
+              {spaceShort && (
+                <div className="pack-space-warn" role="status">
+                  <AlertTriangle size={12} />
+                  Needs about {formatMb(variant.disk_mb)} inside Linux; only {formatMb(freeMb ?? 0)} free.
+                  {hasVariants ? " Choose Lite or" : ""} Grow the disk in Tune if needed.
+                </div>
+              )}
               {hasVariants && (
                 <div
                   className="pack-variants"
@@ -460,7 +544,7 @@ export function Packs() {
                 {working ? (
                   <button className="btn sm" disabled>
                     <Loader2 size={13} className="spin" />
-                    {st === "uninstalling" ? "Removing" : "Installing"}
+                    {st === "uninstalling" ? "Removing" : st === "updating" ? "Updating" : "Installing"}
                   </button>
                 ) : isInstalled ? (
                   <div className="pack-installed-actions">
@@ -469,7 +553,16 @@ export function Packs() {
                     </span>
                     <button
                       className="btn sm ghost"
-                      onClick={() => uninstall(pack)}
+                      onClick={() => void update(pack)}
+                      disabled={busy}
+                      title={`Check for updates to this pack's packages (download at most ${formatMb(pack.download_mb)})`}
+                      aria-label={`Update the ${pack.name} pack`}
+                    >
+                      <RefreshCw size={13} /> Update
+                    </button>
+                    <button
+                      className="btn sm ghost"
+                      onClick={() => setRemoving(pack)}
                       disabled={busy}
                       title={`Remove the ${pack.name} pack`}
                       aria-label={`Remove the ${pack.name} pack`}
@@ -533,6 +626,113 @@ export function Packs() {
         Packs are installed or removed only after you confirm. They come from the Linux machine's
         own signed repositories and live inside that machine, never on Windows. Larger packs offer
         a Lite variant for smaller disks.
+      </div>
+
+      {removing && (
+        <PackRemoveModal
+          pack={removing}
+          machineName={target?.name ?? "this Linux machine"}
+          busy={busy}
+          onCancel={() => setRemoving(null)}
+          onConfirm={(deepClean) => {
+            const pack = removing;
+            setRemoving(null);
+            void performUninstall(pack, deepClean);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function PackRemoveModal({
+  pack,
+  machineName,
+  busy,
+  onCancel,
+  onConfirm,
+}: {
+  pack: Pack;
+  machineName: string;
+  busy: boolean;
+  onCancel: () => void;
+  onConfirm: (deepClean: boolean) => void;
+}) {
+  const [deepClean, setDeepClean] = useState(false);
+  useEscapeKey(onCancel, !busy);
+  return (
+    <div
+      className="overlay"
+      style={{ zIndex: 640 }}
+      onMouseDown={(e) => e.target === e.currentTarget && !busy && onCancel()}
+    >
+      <div
+        className="modal fade-in"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pack-remove-title"
+        style={{ maxWidth: 500 }}
+      >
+        <div className="modal-head">
+          <div className="modal-title" id="pack-remove-title">
+            Remove {pack.name}?
+          </div>
+          <div className="modal-sub">
+            Choose how thoroughly to clean up inside {machineName}. Only packages installed by
+            this pack can be removed; packages that came with Linux or are needed by another
+            installed pack are always kept.
+          </div>
+        </div>
+        <div className="modal-body">
+          <div className="pack-remove-options" role="radiogroup" aria-label="Uninstall cleanup mode">
+            <label className={`pack-remove-option ${!deepClean ? "active" : ""}`}>
+              <input
+                type="radio"
+                name="pack-remove-mode"
+                checked={!deepClean}
+                disabled={busy}
+                onChange={() => setDeepClean(false)}
+              />
+              <div>
+                <b>Keep shared dependencies (recommended)</b>
+                <span>
+                  Removes only the packages this pack installed. Dependencies that other tools
+                  or packs might use stay installed, so nothing else breaks.
+                </span>
+              </div>
+            </label>
+            <label className={`pack-remove-option ${deepClean ? "active" : ""}`}>
+              <input
+                type="radio"
+                name="pack-remove-mode"
+                checked={deepClean}
+                disabled={busy}
+                onChange={() => setDeepClean(true)}
+              />
+              <div>
+                <b>Deep clean</b>
+                <span>
+                  Also runs apt autoremove to remove dependencies nothing else needs. Frees
+                  more disk space, but can remove packages installed outside AnyOS that are no
+                  longer required.
+                </span>
+              </div>
+            </label>
+          </div>
+        </div>
+        <div className="modal-foot">
+          <button type="button" className="btn ghost" onClick={onCancel} disabled={busy}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn danger"
+            onClick={() => onConfirm(deepClean)}
+            disabled={busy}
+          >
+            <Trash2 size={14} /> {deepClean ? "Deep clean & remove" : "Remove pack"}
+          </button>
+        </div>
       </div>
     </div>
   );

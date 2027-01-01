@@ -466,22 +466,31 @@ echo ANYOS_PACK_DONE
 
 /// Removes only the packages the pack itself installed. Empty `packages` is
 /// valid: it means everything was shared or already part of the base image, so
-/// only the pack marker is removed.
-pub fn uninstall_script(pack_id: &str, packages: &[String]) -> Option<String> {
+/// only the pack marker is removed. `deep_clean` additionally runs
+/// `apt-get autoremove`; the default keeps shared dependencies untouched.
+pub fn uninstall_script(pack_id: &str, packages: &[String], deep_clean: bool) -> Option<String> {
     if !valid_package(pack_id) || !packages.iter().all(|p| valid_package(p)) {
         return None;
     }
     let marker = marker_path_script(pack_id);
     let remove = if packages.is_empty() {
-        "echo \"No packages needed removing; shared or pre-existing packages were kept.\""
-            .to_string()
+        if deep_clean {
+            "echo \"No packages were added by this pack; cleaning up unused dependencies...\"\nsudo -n env DEBIAN_FRONTEND=noninteractive apt-get autoremove -y 2>&1 || true"
+                .to_string()
+        } else {
+            "echo \"No packages needed removing; shared or pre-existing packages were kept.\""
+                .to_string()
+        }
     } else {
         let list = packages.join(" ");
+        let cleanup = if deep_clean {
+            "\necho \"Deep clean: removing unused dependencies...\"\nsudo -n env DEBIAN_FRONTEND=noninteractive apt-get autoremove -y 2>&1 || true"
+        } else {
+            "\necho \"Shared dependencies were kept (choose Deep clean next time to remove unused ones).\""
+        };
         format!(
             r#"echo "Removing {list}..."
-sudo -n env DEBIAN_FRONTEND=noninteractive apt-get remove -y {list} 2>&1
-echo "Cleaning up unused dependencies..."
-sudo -n env DEBIAN_FRONTEND=noninteractive apt-get autoremove -y 2>&1 || true"#
+sudo -n env DEBIAN_FRONTEND=noninteractive apt-get remove -y {list} 2>&1{cleanup}"#
         )
     };
     Some(format!(
@@ -650,13 +659,98 @@ pub fn install_pack(
     Ok(())
 }
 
+/// Update the packages of an installed Workbench Pack (apt --only-upgrade).
+#[tauri::command]
+pub fn update_pack(
+    id: String,
+    pack_id: String,
+    on_event: Channel<PackEvent>,
+) -> Result<(), String> {
+    let rec = store::load(&id).map_err(|e| e.to_string())?;
+    if !vm::record_alive(&rec) {
+        return Err("Start the Linux machine first - pack updates run inside it.".into());
+    }
+    let pack = PACKS
+        .iter()
+        .find(|p| p.id == pack_id)
+        .ok_or("Unknown Workbench Pack")?;
+    let packages: Vec<String> = pack.packages.iter().map(|p| (*p).to_string()).collect();
+    let pack_name = pack.name.to_string();
+    let user = rec.user();
+    let ssh_port = rec.ssh_port;
+    let task_vm_id = id.clone();
+    std::thread::spawn(move || {
+        let _task = crate::storage::begin_task(&task_vm_id, format!("Updating {pack_name}"), None);
+        if let Some(script) = update_script(&packages) {
+            let mut ok = false;
+            let finished = vm::ssh_script(ssh_port, &user, &script, |line| {
+                let done = line.contains("ANYOS_PACK_DONE");
+                if done {
+                    ok = true;
+                }
+                let _ = on_event.send(PackEvent {
+                    line: line.to_string(),
+                    done,
+                    ok: done,
+                });
+            });
+            if !finished && !ok {
+                send_failure(
+                    &on_event,
+                    format!("The {pack_name} update did not finish. Read the last messages, then try again."),
+                );
+            } else if ok {
+                crate::audit::record("pack.update", &format!("Updated the {pack_name} pack"));
+            }
+        } else {
+            send_failure(
+                &on_event,
+                "That pack contains an invalid package name.".into(),
+            );
+        }
+    });
+    Ok(())
+}
+
+/// apt-only upgrade of the installed packages belonging to a pack.
+pub fn update_script(packages: &[String]) -> Option<String> {
+    if packages.is_empty() || !packages.iter().all(|p| valid_package(p)) {
+        return None;
+    }
+    let list = packages.join(" ");
+    Some(format!(
+        r#"set -e
+if ! command -v apt-get >/dev/null 2>&1; then
+  echo "Pack updates in AnyOS are available on apt-based machines (Workbench, Ubuntu, Debian, Mint)."
+  exit 1
+fi
+sudo -n env DEBIAN_FRONTEND=noninteractive apt-get update -qq 2>&1 || true
+INSTALLED=""
+for p in {list}; do
+  if dpkg -s "$p" 2>/dev/null | grep -q '^Status: install ok installed'; then
+    INSTALLED="$INSTALLED $p"
+  fi
+done
+if [ -n "$INSTALLED" ]; then
+  echo "Checking updates for$INSTALLED..."
+  sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y --only-upgrade $INSTALLED 2>&1
+else
+  echo "None of the packages for this pack are installed, so there is nothing to update."
+fi
+echo ANYOS_PACK_DONE
+"#
+    ))
+}
+
 /// Uninstall a Workbench Pack from a running machine. Only packages that the
 /// pack installed itself are removed; shared packages and packages the base
-/// image shipped with are kept.
+/// image shipped with are kept unless `deep_clean` asks apt to also autoremove
+/// unused dependencies.
 #[tauri::command]
 pub fn uninstall_pack(
     id: String,
     pack_id: String,
+    deep_clean: Option<bool>,
     on_event: Channel<PackEvent>,
 ) -> Result<(), String> {
     let rec = store::load(&id).map_err(|e| e.to_string())?;
@@ -700,12 +794,17 @@ pub fn uninstall_pack(
             return;
         };
         let remove = removal_plan(pack, &installed, &owned);
-        let Some(script) = uninstall_script(pack.id, &remove) else {
+        let Some(script) = uninstall_script(pack.id, &remove, deep_clean.unwrap_or(false)) else {
             send_failure(
                 &on_event,
                 "That pack contains an invalid package name.".into(),
             );
             return;
+        };
+        let mode = if deep_clean.unwrap_or(false) {
+            "deep clean"
+        } else {
+            "keeping shared dependencies"
         };
         let mut ok = false;
         let finished = vm::ssh_script(ssh_port, &user, &script, |line| {
@@ -727,7 +826,10 @@ pub fn uninstall_pack(
                 ),
             );
         } else if ok {
-            crate::audit::record("pack.uninstall", &format!("Removed the {pack_name} pack"));
+            crate::audit::record(
+                "pack.uninstall",
+                &format!("Removed the {pack_name} pack ({mode})"),
+            );
         }
     });
     Ok(())
@@ -753,7 +855,9 @@ mod tests {
                 assert!(valid_package(pkg), "invalid package name {pkg}");
             }
             assert!(install_script(p.id, &public_pack(p).packages, "anyos").is_some());
-            assert!(uninstall_script(p.id, &public_pack(p).packages).is_some());
+            assert!(uninstall_script(p.id, &public_pack(p).packages, false).is_some());
+            assert!(uninstall_script(p.id, &public_pack(p).packages, true).is_some());
+            assert!(update_script(&public_pack(p).packages).is_some());
         }
         assert!(PACKS.iter().any(|p| p.id == "data-ai"));
         assert!(!PACKS.iter().any(|p| p.id == "gaming"));
@@ -772,15 +876,33 @@ mod tests {
 
     #[test]
     fn uninstall_script_removes_and_clears_marker() {
-        assert!(uninstall_script("data-ai", &["git; rm -rf /".into()]).is_none());
-        let script = uninstall_script("data-ai", &["git".into(), "curl".into()]).unwrap();
-        assert!(script.contains("apt-get remove -y git curl"));
-        assert!(script.contains("apt-get autoremove -y"));
-        assert!(script.contains("rm -f \"$HOME/.local/share/anyos/packs/data-ai.list\""));
-        assert!(script.contains("ANYOS_PACK_DONE"));
-        let empty = uninstall_script("data-ai", &[]).unwrap();
+        assert!(uninstall_script("data-ai", &["git; rm -rf /".into()], false).is_none());
+        let keep = uninstall_script("data-ai", &["git".into(), "curl".into()], false).unwrap();
+        assert!(keep.contains("apt-get remove -y git curl"));
+        assert!(!keep.contains("apt-get autoremove -y"));
+        assert!(keep.contains("Shared dependencies were kept"));
+        assert!(keep.contains("rm -f \"$HOME/.local/share/anyos/packs/data-ai.list\""));
+        assert!(keep.contains("ANYOS_PACK_DONE"));
+        let deep = uninstall_script("data-ai", &["git".into(), "curl".into()], true).unwrap();
+        assert!(deep.contains("apt-get remove -y git curl"));
+        assert!(deep.contains("apt-get autoremove -y"));
+        assert!(deep.contains("Deep clean"));
+        let empty = uninstall_script("data-ai", &[], false).unwrap();
         assert!(empty.contains("No packages needed removing"));
+        assert!(!empty.contains("autoremove"));
         assert!(empty.contains("ANYOS_PACK_DONE"));
+        let empty_deep = uninstall_script("data-ai", &[], true).unwrap();
+        assert!(empty_deep.contains("autoremove"));
+    }
+
+    #[test]
+    fn update_script_only_upgrades_installed_pack_packages() {
+        let script = update_script(&["git".into(), "curl".into()]).unwrap();
+        assert!(script.contains("for p in git curl"));
+        assert!(script.contains("apt-get install -y --only-upgrade $INSTALLED"));
+        assert!(script.contains("ANYOS_PACK_DONE"));
+        assert!(update_script(&["bad; rm -rf /".into()]).is_none());
+        assert!(update_script(&[]).is_none());
     }
 
     #[test]

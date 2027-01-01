@@ -7,6 +7,21 @@ export interface ReleaseNote {
 
 export const APP_RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.11.0",
+    date: "2027-01-01",
+    title: "Sharing demo, pack updates, Library shortcuts and Help Center",
+    highlights: [
+      "Learn → Try the shared folder: guided two-way demo sends a test file from Windows into ~/AnyOS and creates one inside Linux to collect back.",
+      "Library cards of running machines show shortcuts for installed GUI apps (launch_app); clicking opens the app and the desktop.",
+      "Packs: Update upgrades only the pack's installed packages; Remove lets you choose Keep shared dependencies (safe default) or Deep clean (also runs apt autoremove).",
+      "Pack suggestions now use this PC's RAM, CPU threads and host disk alongside free space inside Linux; an inline warning appears when a variant will not fit.",
+      "Library shortcuts and first-command milestone: Shell starter now unlocks when you type your first command in a terminal.",
+      "What's New is tailored to this PC's machines and running state; Did-you-know tips appear in loading and empty states and Learn.",
+      "New offline Help Center in the sidebar and command palette: 12 searchable local guides covering setup, machines, shared folders, apps, packs, ports, backups, GPU, AnyOS Build, troubleshooting and privacy.",
+      "Updated v0.10 features remain: contextual Help buttons, first-run PC check wizard, Linux alternatives search, Flatpak + Flathub, Starter essentials, Distro filters and badges, ISO auto-detection, release notes & signing panel, guest port auto-preview, interactive Learn lessons and Terminal/toast Explain.",
+    ],
+  },
+  {
     version: "0.10.0",
     date: "2027-01-01",
     title: "Next feature batch: help, discovery and developer flow",

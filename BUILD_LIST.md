@@ -1,10 +1,10 @@
 # AnyOS build list: all 150 upgrades
 
-Status as of **AnyOS v0.10.0**. This is the working checklist of every upgrade in the original 150-item list, grouped by theme and in the original order.
+Status as of **AnyOS v0.11.0**. This is the working checklist of every upgrade in the original 150-item list, grouped by theme and in the original order.
 
-- **Done and verified:** 80 of 150 -- checked boxes (`Shipped v0.10.0`, `Shipped v0.8.0`, `Shipped v0.7.0`, `Shipped v0.6.0`, `Shipped v0.5.1`, `Shipped v0.5.0`, `Shipped earlier`)
-- **Started / partial:** 11 -- unchecked, labelled `Partial`
-- **Not started yet:** 59 -- unchecked, labelled `Planned`
+- **Done and verified:** 89 of 150 -- checked boxes (`Shipped v0.11.0`, `Shipped v0.10.0`, `Shipped v0.8.0`, `Shipped v0.7.0`, `Shipped v0.6.0`, `Shipped v0.5.1`, `Shipped v0.5.0`, `Shipped earlier`)
+- **Started / partial:** 7 -- unchecked, labelled `Partial`
+- **Not started yet:** 54 -- unchecked, labelled `Planned`
 - **Details, notes and what shipped for each item:** [docs/ROADMAP.md](docs/ROADMAP.md)
 
 How to use this list:
@@ -16,7 +16,7 @@ How to use this list:
 
 ## Build checklist
 
-### Beginner onboarding & UX (1–15) -- 9/15 done
+### Beginner onboarding & UX (1–15) -- 11/15 done
 
 - [x] **1.** ⭐ Guided first-launch checklist inside Workbench: open browser, terminal, files, save a restore point, share a file — with remembered progress. *(Shipped v0.5.0)*
 - [x] **2.** ⭐ “What do you want to do?” launcher on first desktop open: Learn Linux, Code, Write, Study, Build, Tinker. *(Shipped v0.5.0)*
@@ -28,26 +28,26 @@ How to use this list:
 - [x] **8.** First-run hardware check wizard explaining RAM, CPU and disk, and recommending safe VM defaults. *(Shipped v0.10.0)*
 - [x] **9.** Automatic safe defaults for new VMs based on host capacity and free disk. *(Shipped earlier)*
 - [x] **10.** Friendlier progress copy and “what’s happening now” explanations during setup and downloads. *(Shipped earlier)*
-- [ ] **11.** Guided shared-folder demo: drop a file on Windows, see it in Linux, send one back. *(Planned)*
+- [x] **11.** Guided shared-folder demo: drop a file on Windows, see it in Linux, send one back. *(Shipped v0.11.0)*
 - [ ] **12.** Dismissible desktop tour on first Xfce login pointing out menu, terminal, files and Start Here. *(Partial)*
 - [x] **13.** Keyboard shortcut overlay (`Ctrl+?`) for both AnyOS and the guest desktop. *(Shipped v0.5.1)*
-- [ ] **14.** “Did you know?” tips in loading, empty and success states. *(Partial)*
+- [x] **14.** “Did you know?” tips in loading, empty and success states. *(Shipped v0.11.0)*
 - [x] **15.** One-click “Start over safely” dialog that explains exactly what is kept and what is removed. *(Shipped earlier)*
 
-### Workbench, Packs & apps (16–35) -- 7/20 done
+### Workbench, Packs & apps (16–35) -- 11/20 done
 
 - [x] **16.** ⭐ Install, update and uninstall actions for the Apps catalog, matching Packs. *(Shipped v0.5.0)*
 - [x] **17.** Persist installed app state across restarts like Packs now do. *(Shipped v0.5.0)*
-- [ ] **18.** “Update pack” button with the changed download/disk size. *(Planned)*
+- [x] **18.** “Update pack” button with the changed download/disk size. *(Shipped v0.11.0)*
 - [ ] **19.** Install queue for multiple packs/apps with combined progress and cancel controls. *(Planned)*
-- [ ] **20.** Per-pack uninstall options: keep shared dependencies, or deep clean. *(Planned)*
+- [x] **20.** Per-pack uninstall options: keep shared dependencies, or deep clean. *(Shipped v0.11.0)*
 - [ ] **21.** Offline pack/cache export and import so software can be moved to another PC without internet. *(Planned)*
 - [ ] **22.** App screenshots, icons and “what it replaces on Windows” lines in the catalog. *(Planned)*
 - [x] **23.** “Find a Linux alternative” search: type a Windows app name, get native/Flatpak options. *(Shipped v0.10.0)*
 - [ ] **24.** More Packs: Web Dev, Robotics/ROS 2, LaTeX, Music Production, Photography, Homelab, Kids Coding, Language Learning, Light Video Editing. *(Planned)*
 - [x] **25.** ⭐ “Lite” and “Full” variants for large packs so small disks can install just the core tools. *(Shipped v0.5.0)*
-- [ ] **26.** Pack recommendations based on hardware, free disk and already-installed packs. *(Partial)*
-- [ ] **27.** App shortcuts in the Library that launch a guest application directly. *(Planned)*
+- [x] **26.** Pack recommendations based on hardware, free disk and already-installed packs. *(Shipped v0.11.0)*
+- [x] **27.** App shortcuts in the Library that launch a guest application directly. *(Shipped v0.11.0)*
 - [ ] **28.** Per-package progress, ETA and download speed breakdown during installs. *(Planned)*
 - [ ] **29.** Disk-space warning before installs: “This needs X GB inside Linux; Y GB free.” *(Partial)*
 - [x] **30.** One-click Flatpak + Flathub setup for apt-based machines. *(Shipped v0.10.0)*
@@ -126,7 +126,7 @@ How to use this list:
 - [x] **94.** Benchmark button with score and tuning recommendations. *(Shipped v0.6.0)*
 - [x] **95.** Battery/thermal-aware “quiet mode” for VM workloads. *(Shipped v0.7.0)*
 
-### Reliability, updates & self-care (96–110) -- 10/15 done
+### Reliability, updates & self-care (96–110) -- 11/15 done
 
 - [x] **96.** ⭐ Update channel selector (Stable/Beta) plus notify/download/install preferences. *(Shipped v0.5.0)*
 - [ ] **97.** Content-update progress dialog and an explicit “roll back this content update” button. *(Partial)*
@@ -138,7 +138,7 @@ How to use this list:
 - [x] **103.** “Run self-test” button covering engine, Workbench, shares, network and agent end to end. *(Shipped v0.6.0)*
 - [x] **104.** Safe-mode launch without packs/shares to isolate problems. *(Shipped v0.6.0)*
 - [x] **105.** Per-component repair actions for engine, Workbench, agent and shared folders. *(Shipped v0.6.0)*
-- [ ] **106.** Full offline Help Center installed with the app. *(Planned)*
+- [x] **106.** Full offline Help Center installed with the app. *(Shipped v0.11.0)*
 - [ ] **107.** Storage alerts before downloads with one-click cleanup. *(Planned)*
 - [x] **108.** Health badges and “why is this machine slow?” diagnostics for every VM. *(Shipped v0.6.0)*
 - [x] **109.** In-app release-notes viewer for app and content updates. *(Shipped v0.10.0)*
@@ -180,7 +180,7 @@ How to use this list:
 - [ ] **139.** Localhost-only, token-protected automation API for scripts. *(Planned)*
 - [ ] **140.** Plugin SDK / extension API for custom screens, actions and integrations. *(Planned)*
 
-### Learning, AI & community (141–150) -- 3/10 done
+### Learning, AI & community (141–150) -- 5/10 done
 
 - [x] **141.** ⭐ Offline “Linux coach” assistant that explains errors using local docs and suggests next steps. *(Shipped v0.5.0)*
 - [ ] **142.** Optional user-consented AI helper (bring-your-own key or local model) with a clear privacy badge. *(Planned)*
@@ -190,8 +190,8 @@ How to use this list:
 - [ ] **146.** Curated project gallery with one-click template VMs and screenshots. *(Planned)*
 - [ ] **147.** Community pack and distro recommendations with verified-contributor badges. *(Planned)*
 - [ ] **148.** Shareable setup recipes (safe JSON, no credentials) imported from a URL with preview. *(Planned)*
-- [ ] **149.** Learning milestones: first VM, first terminal command, first shared file, first Pack installed. *(Partial)*
-- [ ] **150.** “What’s new” tour after each update highlighting only features relevant to that user. *(Partial)*
+- [x] **149.** Learning milestones: first VM, first terminal command, first shared file, first Pack installed. *(Shipped v0.11.0)*
+- [x] **150.** “What’s new” tour after each update highlighting only features relevant to that user. *(Shipped v0.11.0)*
 
 ## Definition of done
 

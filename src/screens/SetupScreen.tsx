@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useStore } from "../lib/store";
 import { WinControls } from "../components/WinControls";
+import { DidYouKnow } from "../components/DidYouKnow";
 import type { SetupEvent } from "../types";
 
 function formatBytes(bytes: number): string {
@@ -304,6 +305,12 @@ export function SetupScreen() {
                 </span>
               </div>
             </>
+          )}
+
+          {(ready || (!ready && !visibleError)) && (
+            <div style={{ marginTop: 14 }}>
+              <DidYouKnow seed={ready ? 9 : Math.round(pct) + 2} />
+            </div>
           )}
 
           {ready && (

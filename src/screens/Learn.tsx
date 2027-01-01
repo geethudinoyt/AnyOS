@@ -18,6 +18,8 @@ import { useStore } from "../lib/store";
 import { navigate, useRoute } from "../lib/router";
 import { DistroOrb } from "../components/DistroOrb";
 import { HelpButton } from "../components/HelpButton";
+import { ShareDemoCard } from "../components/ShareDemoCard";
+import { DidYouKnow } from "../components/DidYouKnow";
 import { api } from "../lib/api";
 import type { Milestone } from "../types";
 
@@ -396,6 +398,11 @@ export function Learn() {
         })}
       </div>
 
+      <div className="section-label" id="learn-share">
+        <Boxes size={13} /> Try the shared folder
+      </div>
+      <ShareDemoCard />
+
       <div className="section-label" id="learn-commands">
         <Terminal size={13} /> Ten commands that cover most days
       </div>
@@ -486,6 +493,10 @@ export function Learn() {
           </div>
         </>
       )}
+
+      <div style={{ marginTop: 18 }}>
+        <DidYouKnow seed={11} text="You can reopen this Learn page from the Help button on any screen; it always opens the matching section." />
+      </div>
 
       <div className="learn-foot">
         <Check size={14} />

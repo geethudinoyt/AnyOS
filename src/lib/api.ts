@@ -62,6 +62,7 @@ import type {
   SetupChoice,
   UpdateCheck,
   UpdateSigningInfo,
+  ShareDemoResult,
   Vm,
   VncBridge,
 } from "../types";
@@ -176,8 +177,10 @@ export const api = {
     variantId: string | null,
     onEvent: Channel<PackEvent>,
   ) => invoke<void>("install_pack", { id, packId, variantId, onEvent }),
-  uninstallPack: (id: string, packId: string, onEvent: Channel<PackEvent>) =>
-    invoke<void>("uninstall_pack", { id, packId, onEvent }),
+  updatePack: (id: string, packId: string, onEvent: Channel<PackEvent>) =>
+    invoke<void>("update_pack", { id, packId, onEvent }),
+  uninstallPack: (id: string, packId: string, deepClean: boolean, onEvent: Channel<PackEvent>) =>
+    invoke<void>("uninstall_pack", { id, packId, deepClean, onEvent }),
   hostCapacity: () => invoke<HostCapacity>("host_capacity"),
   recommendedResources: () => invoke<RecommendedResources>("recommended_resources"),
   perfPreset: (mode: string) => invoke<RecommendedResources>("perf_preset", { mode }),
@@ -226,6 +229,8 @@ export const api = {
     invoke<FitResult>("fit_guest_display", { id, width, height }),
   syncShare: (id: string, direction: "pull" | "push") =>
     invoke<number>("sync_share", { id, direction }),
+  shareDemoPush: (id: string) => invoke<ShareDemoResult>("share_demo_push", { id }),
+  shareDemoPull: (id: string) => invoke<ShareDemoResult>("share_demo_pull", { id }),
   storageReport: (id: string) => invoke<StorageReport>("storage_report", { id }),
   extendVmStorage: (id: string, extraGb: number | null) =>
     invoke<StorageExtendResult>("extend_vm_storage", { id, extraGb }),

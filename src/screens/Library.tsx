@@ -22,6 +22,7 @@ import {
   Network,
   ShieldAlert,
   SlidersHorizontal,
+  Rocket,
 } from "lucide-react";
 import { useStore } from "../lib/store";
 import { api } from "../lib/api";
@@ -29,7 +30,7 @@ import { DistroOrb } from "../components/DistroOrb";
 import { ChooseLinux } from "../components/ChooseLinux";
 import { HelpButton } from "../components/HelpButton";
 import type { InsightTab } from "../components/InsightModal";
-import type { Vm, VmHealth } from "../types";
+import type { AppEntry, Vm, VmHealth } from "../types";
 
 // Dialogs are loaded the first time a card action opens them; they do not
 // weigh down the Library's first paint.
@@ -67,6 +68,8 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
   const [insightFor, setInsightFor] = useState<{ vmId: string; tab: InsightTab } | null>(null);
   const [safeFor, setSafeFor] = useState<string | null>(null);
   const [vmHealth, setVmHealth] = useState<Record<string, VmHealth>>({});
+  const [appCatalog, setAppCatalog] = useState<AppEntry[]>([]);
+  const [installedApps, setInstalledApps] = useState<Record<string, string[]>>({});
 
   const openInsight = (vm: Vm, tab: InsightTab = "performance") =>
     setInsightFor({ vmId: vm.id, tab });
@@ -94,6 +97,40 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
       window.clearInterval(timer);
     };
   }, [vms.length, vms.filter((v) => v.running).length]);
+
+  // App shortcuts on running machine cards: read the apps installed through
+  // AnyOS into each machine and show one-click launchers for GUI apps.
+  useEffect(() => {
+    api.listApps().then(setAppCatalog).catch(() => {});
+  }, []);
+
+  const runningIdsKey = vms
+    .filter((v) => v.running && !v.builder)
+    .map((v) => v.id)
+    .join(",");
+  useEffect(() => {
+    if (!runningIdsKey) {
+      setInstalledApps({});
+      return;
+    }
+    let alive = true;
+    const ids = runningIdsKey.split(",");
+    const load = async () => {
+      const next: Record<string, string[]> = {};
+      await Promise.all(
+        ids.map(async (id) => {
+          next[id] = await api.listInstalledApps(id).catch(() => []);
+        }),
+      );
+      if (alive) setInstalledApps(next);
+    };
+    void load();
+    const timer = window.setInterval(() => void load(), 12000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [runningIdsKey]);
 
   // Deleting a machine throws away a disk, so it takes two clicks. An inline
   // confirmation keeps the gesture on the card instead of throwing up a dialog.
@@ -302,6 +339,40 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                         RAM {(used / 1024 ** 3).toFixed(1)}/{(h.mem_total / 1024 ** 3).toFixed(1)} GB
                       </span>
                       <span>{free.toFixed(0)} GB free</span>
+                    </div>
+                  );
+                })()}
+
+                {(() => {
+                  if (!vm.running) return null;
+                  const ids = installedApps[vm.id] ?? [];
+                  const launchable = ids
+                    .map((id) => appCatalog.find((a) => a.id === id))
+                    .filter((a): a is AppEntry => !!a && !!a.exec)
+                    .slice(0, 4);
+                  if (launchable.length === 0) return null;
+                  return (
+                    <div className="vm-apps" aria-label={`Apps installed in ${vm.name}`}>
+                      {launchable.map((app) => (
+                        <button
+                          key={app.id}
+                          type="button"
+                          className="vm-app-shortcut"
+                          title={`Open ${app.name} on the ${vm.name} desktop`}
+                          aria-label={`Open ${app.name} in ${vm.name}`}
+                          onClick={() => {
+                            api
+                              .launchApp(vm.id, app.id)
+                              .then((msg) => {
+                                toast(msg, "success");
+                                openDisplay(vm.id);
+                              })
+                              .catch((e) => toast(String(e), "error"));
+                          }}
+                        >
+                          <Rocket size={11} /> {app.name}
+                        </button>
+                      ))}
                     </div>
                   );
                 })()}

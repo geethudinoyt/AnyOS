@@ -312,6 +312,13 @@ export interface UpdateSigningInfo {
   public_key: string;
 }
 
+export interface ShareDemoResult {
+  filename: string;
+  host_path: string;
+  guest_path: string;
+  message: string;
+}
+
 export interface AppEvent {
   line: string;
   done: boolean;

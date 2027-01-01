@@ -2214,6 +2214,102 @@ pub fn sync_share(id: String, direction: String) -> Result<usize, String> {
     }
 }
 
+/// Result of one step in the guided shared-folder demo.
+#[derive(Serialize, Clone, Debug)]
+pub struct ShareDemoResult {
+    pub filename: String,
+    pub host_path: String,
+    pub guest_path: String,
+    pub message: String,
+}
+
+/// Guided shared-folder demo step 1: drop a file on Windows and copy it into
+/// the running Linux machine's ~/AnyOS folder.
+#[tauri::command]
+pub fn share_demo_push(id: String) -> Result<ShareDemoResult, String> {
+    let rec = store::load(&id).map_err(|e| e.to_string())?;
+    if !record_alive(&rec) || !ssh_ready(rec.ssh_port) {
+        return Err("Start the Linux machine first, then try the shared-folder demo.".into());
+    }
+    let dir = rec.share_dir();
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let filename = "hello-from-windows.txt".to_string();
+    let path = dir.join(&filename);
+    let body = format!(
+        "Hello from Windows!\r\nWritten by AnyOS at {}.\r\n\r\nOpen this file inside Linux at ~/AnyOS/{}.\r\nAny file you copy into this Windows folder appears in Linux within a few seconds.\r\n",
+        crate::clock::utc_rfc3339(),
+        filename
+    );
+    std::fs::write(&path, body).map_err(|e| format!("Could not write {filename}: {e}"))?;
+    push_share(&rec)?;
+    crate::audit::record(
+        "share.demo",
+        &format!(
+            "Wrote {filename} from Windows to {} (shared folder demo)",
+            rec.name
+        ),
+    );
+    Ok(ShareDemoResult {
+        filename: filename.clone(),
+        host_path: path.display().to_string(),
+        guest_path: format!("~/AnyOS/{filename}"),
+        message: format!(
+            "{filename} is in your Windows shared folder and was copied to ~/AnyOS inside {}. Open Thunar in Linux to see it.",
+            rec.name
+        ),
+    })
+}
+
+/// Guided shared-folder demo step 2: create a file inside Linux and collect it
+/// back to the Windows shared folder.
+#[tauri::command]
+pub fn share_demo_pull(id: String) -> Result<ShareDemoResult, String> {
+    let rec = store::load(&id).map_err(|e| e.to_string())?;
+    if !record_alive(&rec) || !ssh_ready(rec.ssh_port) {
+        return Err("Start the Linux machine first, then try the shared-folder demo.".into());
+    }
+    let filename = "hello-from-linux.txt".to_string();
+    let script = format!(
+        "set -e\nmkdir -p \"$HOME/AnyOS\"\nprintf '%s\\n' 'Hello from Linux! Written at {}.' 'This file was created inside Linux and collected into your Windows AnyOS folder.' > \"$HOME/AnyOS/{filename}\"\necho ANYOS_DEMO_OK\n",
+        crate::clock::utc_rfc3339()
+    );
+    let mut ok = false;
+    let finished = ssh_script(rec.ssh_port, &rec.user(), &script, |line| {
+        if line.contains("ANYOS_DEMO_OK") {
+            ok = true;
+        }
+    });
+    if !finished || !ok {
+        return Err(
+            "Could not write the demo file inside Linux. Is the machine still running?".into(),
+        );
+    }
+    pull_share(&rec)?;
+    let host_path = rec.share_dir().join(&filename);
+    if !host_path.is_file() {
+        return Err(
+            "The file was created in Linux but did not arrive in the Windows shared folder yet."
+                .into(),
+        );
+    }
+    crate::audit::record(
+        "share.demo",
+        &format!(
+            "Collected {filename} from {} to Windows (shared folder demo)",
+            rec.name
+        ),
+    );
+    Ok(ShareDemoResult {
+        filename: filename.clone(),
+        host_path: host_path.display().to_string(),
+        guest_path: format!("~/AnyOS/{filename}"),
+        message: format!(
+            "{filename} was written in ~/AnyOS inside {} and collected into your Windows shared folder.",
+            rec.name
+        ),
+    })
+}
+
 /// Install a starter kit inside a freshly booted machine and drop its README in
 /// the shared folder. Runs in the background; progress goes to the UI over the
 /// same event channel as the desktop install.

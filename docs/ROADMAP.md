@@ -1,9 +1,10 @@
 # AnyOS roadmap: the 150 upgrades
 
-Status as of AnyOS **v0.10.0**. Every item from the 150-upgrade list is tracked here; items without a status in the table below are **Planned** (not implemented yet). A tickable working copy of all 150 items is in [BUILD_LIST.md](../BUILD_LIST.md).
+Status as of AnyOS **v0.11.0**. Every item from the 150-upgrade list is tracked here; items without a status in the table below are **Planned** (not implemented yet). A tickable working copy of all 150 items is in [BUILD_LIST.md](../BUILD_LIST.md).
 
 ## Legend
 
+- **Shipped v0.11.0** - sharing and pack polish: guided shared-folder demo, Library app shortcuts, Pack Update and Keep/Deep-clean removal, hardware-aware Pack recommendations, Did-you-know loading/empty tips, first-command milestone, personalised What's New and the offline Help Center.
 - **Shipped v0.10.0** - next feature batch: contextual Help, first-run PC check, Linux alternative search, Flatpak + Flathub setup, Starter essentials pack, post-install Open app, distro filters and compatibility badges, custom ISO auto-detection, release notes viewer, update signing details, guest port auto-preview, interactive lessons and terminal/toast Explain.
 - **Shipped v0.8.0** - implemented and verified in this release (files, sharing & privacy: offline practice kill switch, VM file browser, shared-folder sync controls, activity log and health check, Send to PC right-click action, clipboard history with auto-clear and never-remember-secrets rule, move files between machines, ephemeral reset, secure wipe delete, secret warnings on backups and config export).
 - **Shipped v0.7.0** - graphics, power & responsiveness: Performance modes, Hardware 3D fixes, GPU guidance, idle/battery pausing, quiet mode, load guard, preload, audio, window memory, retention.
@@ -13,6 +14,20 @@ Status as of AnyOS **v0.10.0**. Every item from the 150-upgrade list is tracked 
 - **Shipped earlier** - already delivered in v0.3.x or v0.4.x.
 - **Partial** - a useful part is shipped; the remaining part is still planned.
 - **Planned** - not implemented yet; kept on the backlog.
+
+## v0.11.0 batch (9 shipped)
+
+| # | Upgrade | Status | What shipped |
+| --- | --- | --- | --- |
+| 11 | Guided shared-folder demo: drop a file on Windows, see it in Linux, send one back. | **Shipped v0.11.0** | Learn → Try the shared folder: guided two-way demo (share_demo_push / share_demo_pull) writes hello-from-windows.txt into ~/AnyOS and collects hello-from-linux.txt into the Windows AnyOS folder. Verified live on Workbench: guest saw the Windows file, host share folder received the Linux file. |
+| 14 | Did you know? tips in loading, empty and success states. | **Shipped v0.11.0** | Did you know? tips now appear in loading states (Splash, PageLoading, SetupScreen progress), empty search/filter states (Apps, Packs, Catalog, Learn) and the Learn footer alongside existing tips. |
+| 18 | Update pack button with the changed download/disk size. | **Shipped v0.11.0** | Packs have an Update button (update_pack) that runs apt-get update and installs --only-upgrade for the pack's already-installed packages, streaming output; confirmation notes changed packages only and pack download/disk size. Verified live: Starter essentials pack update completed with 'pack is up to date'. |
+| 20 | Per-pack uninstall options: keep shared dependencies, or deep clean. | **Shipped v0.11.0** | Pack removal opens a modal with Keep shared dependencies (default, no autoremove) or Deep clean (also runs apt-get autoremove); uninstall_script takes deep_clean and audit records the mode. Verified live: Starter essentials removed with shared dependencies kept (marker gone, packages kept) and reinstalled; both script modes unit tested. |
+| 26 | Pack recommendations based on hardware, free disk and already-installed packs. | **Shipped v0.11.0** | Pack recommendations now use hostCapacity (RAM, CPU threads, host free disk), the target machine's memory and free space inside Linux plus already-installed packs, with hardware-specific reasons and Lite suggestions. Verified live: recommendation showed 'Good fit for this 32-thread / 32 GB PC'; inline warning also added when a variant needs more space than free. |
+| 27 | App shortcuts in the Library that launch a guest application directly. | **Shipped v0.11.0** | Running machine cards in the Library show shortcuts for GUI apps installed through AnyOS (launch_app). Verified live with Meld installed: Meld shortcut launched /usr/bin/meld and opened the desktop; only GUI apps with exec metadata are shown. |
+| 106 | Full offline Help Center installed with the app. | **Shipped v0.11.0** | Offline Help Center in the sidebar and command palette: 12 bundled searchable guides (getting started, machines, shared folders, apps, packs, ports, terminal, backups, GPU, AnyOS Build, troubleshooting, privacy) with grouped results and article reader. Verified live: opened from sidebar, searched 'port', read Ports guide, closed with Escape. |
+| 149 | Learning milestones: first VM, first terminal command, first shared file, first Pack installed. | **Shipped v0.11.0** | Shell starter milestone now requires typing a first command in the terminal: write_terminal records terminal.command on the first newline per session and learning_milestones uses it. Verified live: typing echo in the terminal logged terminal.command and marked Shell starter done in Learn. |
+| 150 | What's new tour after each update highlighting only features relevant to that user. | **Shipped v0.11.0** | What's New tour is tailored to this PC: highlights are filtered by whether machines exist / are running, with a 'Tailored to this PC' banner and pointer to full Release notes. Verified live on updated build: tailored banner + machine-relevant items shown; new-user item covers no machines. |
 
 ## v0.10.0 batch (15 shipped)
 
@@ -102,11 +117,11 @@ Status as of AnyOS **v0.10.0**. Every item from the 150-upgrade list is tracked 
 | 117 | Audit log of installs, downloads, updates, shared-file changes and power actions. | **Shipped v0.5.1** | Local audit.log records VM start/stop/delete, terminal opens, Pack/App install/update/uninstall, restore/backup, update installs, home backup, cleanup, compact, config/diagnostics and token rotation; Settings View history lists entries with Clear history. |
 | 123 | Local privacy report proving no telemetry and showing what logs exist. | **Shipped v0.5.1** | Settings Privacy report lists AnyOS network destinations, local files/folders with sizes and notes; confirms telemetry: none. |
 | 124 | One-click guest-agent token rotation. | **Shipped v0.5.1** | Settings Rotate token restarts the guest agent with a fresh secret and folder sync; verified old token returns 401 and new token returns 200 on /health. |
-| 14 | “Did you know?” tips in loading, empty and success states. | **Partial** | Empty/search-state Did-you-know tips appear in Apps and Packs; loading and success-state tips are not everywhere yet. |
-| 26 | Pack recommendations based on hardware, free disk and already-installed packs. | **Partial** | Packs show up to two Suggested badges based on free space inside Linux and installed packs, and auto-suggest Lite when full does not fit; hardware-based heuristics are not included yet. |
+| 14 | “Did you know?” tips in loading, empty and success states. | Shipped v0.11.0 |
+| 26 | Pack recommendations based on hardware, free disk and already-installed packs. | Shipped v0.11.0 |
 | 101 | Update history: installed versions, dates, signatures and changelog. | **Partial** | Update install events (version + channel) are recorded in the local history; signatures/changelog details are not stored per update yet. |
-| 149 | Learning milestones: first VM, first terminal command, first shared file, first Pack installed. | **Partial** | Learn shows six local milestones (first machine, desktop opened, terminal opened, shared file, Pack/App installed, restore point or backup). It tracks opens, not a specific first command. |
-| 150 | “What’s new” tour after each update highlighting only features relevant to that user. | **Partial** | What's-new dialog appears once after version change and on demand with the new feature highlights; it is not personalised per user. |
+| 149 | Learning milestones: first VM, first terminal command, first shared file, first Pack installed. | Shipped v0.11.0 |
+| 150 | “What’s new” tour after each update highlighting only features relevant to that user. | Shipped v0.11.0 |
 ## v0.5.0 sprint (the 10 highlighted items)
 
 | # | Upgrade | Status | What shipped |
@@ -145,7 +160,7 @@ Status as of AnyOS **v0.10.0**. Every item from the 150-upgrade list is tracked 
 | 103 | “Run self-test” button covering engine, Workbench, shares, network and agent end to end. | **Shipped v0.6.0** | run_self_test covers engine, Workbench, content, WHPX, disk, display, agent, share round-trip, network and forwards; verified live. |
 | 109 | In-app release-notes viewer for app and content updates. | **Shipped v0.10.0** | In-app Release notes & update history viewer for app versions and Engine/Workbench content notes; verified in Settings with Escape close. |
 | 145 | “Explain this command/error” button on selected terminal text and toast errors. | **Shipped v0.10.0** | Terminal toolbar Explain selection sends text to Linux Coach; every error toast offers an Explain action that prefills Coach; verified live. |
-| 149 | Learning milestones: first VM, first terminal command, first shared file, first Pack installed. | Partial | The guest First Steps checklist tracks browser, terminal, files, shared file and restore point; there are no cross-app badges/page for all milestones. |
+| 149 | Learning milestones: first VM, first terminal command, first shared file, first Pack installed. | Shipped v0.11.0 |
 
 ## Full list by theme
 
@@ -163,10 +178,10 @@ Status as of AnyOS **v0.10.0**. Every item from the 150-upgrade list is tracked 
 | 8 | First-run hardware check wizard explaining RAM, CPU and disk, and recommending safe VM defaults. | Shipped v0.10.0 |
 | 9 | Automatic safe defaults for new VMs based on host capacity and free disk. | Shipped earlier |
 | 10 | Friendlier progress copy and “what’s happening now” explanations during setup and downloads. | Shipped earlier |
-| 11 | Guided shared-folder demo: drop a file on Windows, see it in Linux, send one back. | Planned |
+| 11 | Guided shared-folder demo: drop a file on Windows, see it in Linux, send one back. | Shipped v0.11.0 |
 | 12 | Dismissible desktop tour on first Xfce login pointing out menu, terminal, files and Start Here. | Partial |
 | 13 | Keyboard shortcut overlay (`Ctrl+?`) for both AnyOS and the guest desktop. | Shipped v0.5.1 |
-| 14 | “Did you know?” tips in loading, empty and success states. | Partial |
+| 14 | “Did you know?” tips in loading, empty and success states. | Shipped v0.11.0 |
 | 15 | One-click “Start over safely” dialog that explains exactly what is kept and what is removed. | Shipped earlier |
 
 ### Workbench, Packs & apps (16–35)
@@ -175,16 +190,16 @@ Status as of AnyOS **v0.10.0**. Every item from the 150-upgrade list is tracked 
 | --- | --- | --- |
 | 16 | ⭐ Install, update and uninstall actions for the Apps catalog, matching Packs. (highlighted) | Shipped v0.5.0 |
 | 17 | Persist installed app state across restarts like Packs now do. | Shipped v0.5.0 |
-| 18 | “Update pack” button with the changed download/disk size. | Planned |
+| 18 | “Update pack” button with the changed download/disk size. | Shipped v0.11.0 |
 | 19 | Install queue for multiple packs/apps with combined progress and cancel controls. | Planned |
-| 20 | Per-pack uninstall options: keep shared dependencies, or deep clean. | Planned |
+| 20 | Per-pack uninstall options: keep shared dependencies, or deep clean. | Shipped v0.11.0 |
 | 21 | Offline pack/cache export and import so software can be moved to another PC without internet. | Planned |
 | 22 | App screenshots, icons and “what it replaces on Windows” lines in the catalog. | Planned |
 | 23 | “Find a Linux alternative” search: type a Windows app name, get native/Flatpak options. | Shipped v0.10.0 |
 | 24 | More Packs: Web Dev, Robotics/ROS 2, LaTeX, Music Production, Photography, Homelab, Kids Coding, Language Learning, Light Video Editing. | Planned |
 | 25 | ⭐ “Lite” and “Full” variants for large packs so small disks can install just the core tools. (highlighted) | Shipped v0.5.0 |
-| 26 | Pack recommendations based on hardware, free disk and already-installed packs. | Partial |
-| 27 | App shortcuts in the Library that launch a guest application directly. | Planned |
+| 26 | Pack recommendations based on hardware, free disk and already-installed packs. | Shipped v0.11.0 |
+| 27 | App shortcuts in the Library that launch a guest application directly. | Shipped v0.11.0 |
 | 28 | Per-package progress, ETA and download speed breakdown during installs. | Planned |
 | 29 | Disk-space warning before installs: “This needs X GB inside Linux; Y GB free.” | Partial |
 | 30 | One-click Flatpak + Flathub setup for apt-based machines. | Shipped v0.10.0 |
@@ -283,7 +298,7 @@ Status as of AnyOS **v0.10.0**. Every item from the 150-upgrade list is tracked 
 | 103 | “Run self-test” button covering engine, Workbench, shares, network and agent end to end. | Shipped v0.6.0 | `run_self_test`: engine, Workbench, content, WHPX, disk, display stream, agent, shared-folder round-trip, Linux network and port forwards. Verified live (running 10 passed/1 skipped, stopped 6/5, Safe mode 9/2). |
 | 104 | Safe-mode launch without packs/shares to isolate problems. | Shipped v0.6.0 | Safe mode start from the machine card: no folder sync, port forwards, audio, agent install or starter extras; always VNC; cleared on stop; pill on card and desktop toolbar. Verified live. |
 | 105 | Per-component repair actions for engine, Workbench, agent and shared folders. | Shipped v0.6.0 | Per-component repair in Settings → Self-check and insights → Self-test: engine, Workbench, guest agent, shared folders. Verified live: share, agent and engine; Workbench shares the engine path (both verified live). |
-| 106 | Full offline Help Center installed with the app. | Planned |
+| 106 | Full offline Help Center installed with the app. | Shipped v0.11.0 |
 | 107 | Storage alerts before downloads with one-click cleanup. | Planned |
 | 108 | Health badges and “why is this machine slow?” diagnostics for every VM. | Shipped v0.6.0 | Library health badges (Healthy / Needs attention / Problem + reason) from `list_vm_health`, and `why_is_it_slow` findings with action buttons. Verified live: boot warning, healthy, and memory-pressure warning. |
 | 109 | In-app release-notes viewer for app and content updates. | Shipped v0.10.0 |
@@ -341,8 +356,8 @@ Status as of AnyOS **v0.10.0**. Every item from the 150-upgrade list is tracked 
 | 146 | Curated project gallery with one-click template VMs and screenshots. | Planned |
 | 147 | Community pack and distro recommendations with verified-contributor badges. | Planned |
 | 148 | Shareable setup recipes (safe JSON, no credentials) imported from a URL with preview. | Planned |
-| 149 | Learning milestones: first VM, first terminal command, first shared file, first Pack installed. | Partial |
-| 150 | “What’s new” tour after each update highlighting only features relevant to that user. | Partial |
+| 149 | Learning milestones: first VM, first terminal command, first shared file, first Pack installed. | Shipped v0.11.0 |
+| 150 | “What’s new” tour after each update highlighting only features relevant to that user. | Shipped v0.11.0 |
 
 ## Summary counts
 

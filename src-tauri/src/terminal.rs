@@ -11,6 +11,8 @@ use std::sync::{Arc, Mutex};
 pub struct TermSession {
     child: Child,
     stdin: Arc<Mutex<ChildStdin>>,
+    vm_name: String,
+    command_seen: bool,
 }
 
 #[derive(Default)]
@@ -161,11 +163,14 @@ pub fn start_terminal(
         });
     }
 
+    let vm_name = rec.name.clone();
     state.terminals.sessions.lock().unwrap().insert(
         session,
         TermSession {
             child,
             stdin: Arc::new(Mutex::new(stdin)),
+            vm_name,
+            command_seen: false,
         },
     );
     crate::audit::record(
@@ -182,13 +187,34 @@ pub fn write_terminal(
     data: String,
 ) -> Result<(), String> {
     let bytes = B64.decode(data).map_err(|e| e.to_string())?;
-    let sessions = state.terminals.sessions.lock().unwrap();
-    let s = sessions.get(&session).ok_or("session closed")?;
-    let mut stdin = s.stdin.lock().unwrap();
-    stdin
-        .write_all(&input_frame(&bytes))
-        .map_err(|e| e.to_string())?;
-    stdin.flush().map_err(|e| e.to_string())
+    // Detect the first actually submitted command (Enter / newline) so the
+    // Learn milestones can tell "opened a terminal" from "typed a command".
+    let has_newline = bytes.iter().any(|b| *b == b'\n' || *b == b'\r');
+    let (stdin, first_command_for) = {
+        let mut sessions = state.terminals.sessions.lock().unwrap();
+        let s = sessions.get_mut(&session).ok_or("session closed")?;
+        let first = if has_newline && !s.command_seen {
+            s.command_seen = true;
+            Some(s.vm_name.clone())
+        } else {
+            None
+        };
+        (s.stdin.clone(), first)
+    };
+    {
+        let mut stdin = stdin.lock().unwrap();
+        stdin
+            .write_all(&input_frame(&bytes))
+            .map_err(|e| e.to_string())?;
+        stdin.flush().map_err(|e| e.to_string())?;
+    }
+    if let Some(vm_name) = first_command_for {
+        crate::audit::record(
+            "terminal.command",
+            &format!("Typed the first command in a terminal for {vm_name}"),
+        );
+    }
+    Ok(())
 }
 
 #[tauri::command]

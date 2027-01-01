@@ -8,8 +8,10 @@ import { CommandPalette } from "./components/CommandPalette";
 import { ShortcutsModal } from "./components/ShortcutsModal";
 import { WhatsNewModal } from "./components/WhatsNewModal";
 import { ReleaseNotesModal } from "./components/ReleaseNotesModal";
+import { HelpCenterModal } from "./components/HelpCenterModal";
 import { Library } from "./screens/Library";
 import { StorageAlertModal } from "./components/StorageAlertModal";
+import { DidYouKnow } from "./components/DidYouKnow";
 import { SetupScreen } from "./screens/SetupScreen";
 import { useStore } from "./lib/store";
 import { api } from "./lib/api";
@@ -53,7 +55,8 @@ export default function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
-  const [appVersion, setAppVersion] = useState("0.10.0");
+  const [helpCenterOpen, setHelpCenterOpen] = useState(false);
+  const [appVersion, setAppVersion] = useState("0.11.0");
   const settings = useStore((s) => s.settings);
   const updateCheckStarted = useRef(false);
   const preloadStarted = useRef(false);
@@ -114,17 +117,20 @@ export default function App() {
     const onShortcuts = () => setShortcutsOpen(true);
     const onWhatsNew = () => setWhatsNewOpen(true);
     const onReleaseNotes = () => setReleaseNotesOpen(true);
+    const onHelpCenter = () => setHelpCenterOpen(true);
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("anyos:open-palette", onOpen);
     window.addEventListener("anyos:shortcuts", onShortcuts);
     window.addEventListener("anyos:whats-new", onWhatsNew);
     window.addEventListener("anyos:release-notes", onReleaseNotes);
+    window.addEventListener("anyos:help-center", onHelpCenter);
     return () => {
       window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("anyos:open-palette", onOpen);
       window.removeEventListener("anyos:shortcuts", onShortcuts);
       window.removeEventListener("anyos:whats-new", onWhatsNew);
       window.removeEventListener("anyos:release-notes", onReleaseNotes);
+      window.removeEventListener("anyos:help-center", onHelpCenter);
     };
   }, []);
 
@@ -391,6 +397,7 @@ export default function App() {
           onClose={() => setReleaseNotesOpen(false)}
         />
       )}
+      {helpCenterOpen && <HelpCenterModal onClose={() => setHelpCenterOpen(false)} />}
 
       <div className="toast-wrap" role="region" aria-label="Notifications" aria-live="polite">
         {toasts.map((t) => (
@@ -458,8 +465,11 @@ function PageLoading() {
       aria-busy="true"
       aria-live="polite"
     >
-      <div style={{ display: "flex", alignItems: "center", gap: 10, color: "var(--text-2)", fontSize: 13 }}>
-        <Loader2 size={16} className="spin" /> Loading…
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, color: "var(--text-2)", fontSize: 13 }}>
+          <Loader2 size={16} className="spin" /> Loading…
+        </div>
+        <DidYouKnow seed={3} />
       </div>
     </div>
   );
@@ -496,6 +506,7 @@ function Splash() {
         <div style={{ fontSize: 12.5, color: "var(--text-3)", letterSpacing: "0.02em" }}>
           Starting AnyOS…
         </div>
+        <DidYouKnow seed={1} />
       </div>
     </div>
   );

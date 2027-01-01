@@ -1,4 +1,4 @@
-import { LayoutGrid, Compass, Cpu, GraduationCap, PackageOpen, Boxes, Settings, Plus, LifeBuoy, Search } from "lucide-react";
+import { LayoutGrid, Compass, Cpu, GraduationCap, PackageOpen, Boxes, Settings, Plus, LifeBuoy, Search, BookOpen } from "lucide-react";
 import { useStore } from "../lib/store";
 import { navigate, useRoute, type Route } from "../lib/router";
 
@@ -44,6 +44,15 @@ export function Sidebar({ onNew }: { onNew: () => void }) {
       ))}
 
       <div className="sidebar-foot">
+        <button
+          type="button"
+          className="palette-trigger"
+          onClick={() => window.dispatchEvent(new Event("anyos:help-center"))}
+          title="Open the offline Help Center"
+          aria-label="Open Help Center"
+        >
+          <BookOpen size={13} /> Help Center
+        </button>
         <button
           type="button"
           className="palette-trigger"

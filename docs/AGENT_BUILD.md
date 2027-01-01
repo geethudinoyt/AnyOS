@@ -461,7 +461,24 @@ auto-detection when present.
   selection and automatic Explain action on every error toast prefilling
   offline Linux Coach (#145). Roadmap checklist now 80 done / 11 partial /
   59 planned of 150.
-- **Gates (v0.10.0):** 119 Rust tests (plus one network test under
+- **v0.11.0 roadmap batch (9 items):** guided shared-folder demo in Learn
+  (`share_demo_push` / `share_demo_pull`; live: `hello-from-windows.txt`
+  arrived in guest `~/AnyOS`, `hello-from-linux.txt` collected to the host
+  share folder) (#11); Did-you-know tips in Splash, PageLoading, Setup progress
+  and Catalog empty state (#14); Pack Update (`update_pack`, verified live on
+  Starter essentials) (#18); Pack removal modal Keep shared dependencies vs
+  Deep clean (`uninstall_pack` deep_clean; live keep path + reinstall, both
+  scripts unit tested) (#20); hardware-aware Pack recommendations using host
+  RAM/CPU/disk (live: "Good fit for this 32-thread / 32 GB PC") (#26);
+  Library app shortcuts for installed GUI apps (live: Meld shortcut launched
+  `/usr/bin/meld` and opened the display) (#27); offline Help Center with 12
+  searchable guides in the sidebar/command palette (live search + article +
+  Escape) (#106); Shell starter milestone from `terminal.command` on first
+  submitted command (live: typed `echo` logged terminal.command and marked
+  the milestone done) (#149); tailored What's New by machines/running state
+  (live: Tailored to this PC banner + relevant items) (#150). Roadmap
+  checklist now 89 done / 7 partial / 54 planned of 150.
+- **Gates (v0.11.0):** 120 Rust tests (plus one network test under
   `--ignored`, passing), `cargo clippy --all-targets -- -D warnings`,
   `cargo fmt --check`, `npm run build`, catalog validation, guest helper
   compile, secret scan, `npm audit` and `cargo audit` all pass; release

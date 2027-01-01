@@ -63,6 +63,24 @@ Shipped in v0.9.0 and verified end to end in this checkout:
 - **Hardening from the bug hunt:** fixed a Windows pipe-inheritance bug where QEMU started by a short-lived CLI kept the caller's stdout/stderr pipes open (agent harnesses capturing `--json` output could hang); the builder now launches with `bInheritHandles = FALSE`. YAML recipes reject unknown fields and wrong versions, atomic agent-config writes use `MoveFileExW` with unique backup names, rolling-image checksum fallback handles BSD lists, sidecars and versioned checksum files, and `zip` was upgraded to 9.9.0 (all three Dependabot alerts) alongside patched `serde_json`, `serde`, `zbus`, `zvariant` and `field-offset` locks; `cargo audit` reports 0 vulnerabilities.
 - **Docs:** [docs/AGENT_BUILD.md](docs/AGENT_BUILD.md) has CLI, agent connection paths, MCP tools, recipe schema, security model, honest limits and verification notes.
 
+## What is new in v0.11.0
+
+Another roadmap pass: **9 more items shipped** (4 partial items completed plus 5 planned items) - the checklist is now **89 done, 7 partial and 54 planned** of 150:
+
+- **Guided shared-folder demo (item 11).** Learn → **Try the shared folder** writes `hello-from-windows.txt` into the Windows AnyOS folder and pushes it into `~/AnyOS` inside the running Linux machine, then writes `hello-from-linux.txt` inside Linux and collects it back to Windows. Verified live on Workbench in both directions.
+- **Did you know? tips everywhere (item 14, completed).** Tips now appear in loading states (splash, page loading, setup progress), empty search/filter results (Apps, Packs, Catalog) and Learn as well as the existing Apps/Packs tips.
+- **Update pack (item 18).** Installed Packs have an **Update** button (`update_pack`): refreshes package lists, upgrades only the pack's already-installed packages with `apt-get install --only-upgrade`, and streams output. Confirmation states that only changed packages download and shows the pack's full download/disk size. Verified live: Starter essentials update finished with “pack is up to date”.
+- **Per-pack uninstall options (item 20).** Remove opens a modal with **Keep shared dependencies** (safe default, no `autoremove`) or **Deep clean** (also runs `apt-get autoremove`); audit records which mode was used. Verified live: Starter essentials removed keeping shared dependencies (marker gone, pre-existing packages kept) and reinstalled; both script modes and marker cleanup are unit tested.
+- **Hardware-aware Pack recommendations (item 26, completed).** Suggestions now combine this PC's RAM, CPU threads and host free disk with the machine's memory, free space inside Linux and installed packs - e.g. `Good fit for this 32-thread / 32 GB PC` - and still suggest Lite when needed. An inline warning also appears if the selected variant needs more space than is free.
+- **Library app shortcuts (item 27).** Running machine cards show shortcuts for GUI apps installed through AnyOS; clicking launches the app on the Linux desktop and opens the display. Verified live with Meld (`/usr/bin/meld` running).
+- **Offline Help Center (item 106).** New **Help Center** button in the sidebar and command palette: 12 bundled, searchable guides with grouped categories and an article reader covering setup, machines, shared folders, apps, packs, ports, terminal, backups, GPU, AnyOS Build, troubleshooting and privacy. Verified search, article navigation and Escape close.
+- **First-command milestone (item 149, completed).** **Shell starter** now unlocks when you actually type a first command in a terminal (`terminal.command` recorded on the first newline per session), not merely when the terminal opens. Verified live.
+- **Personalised What's New (item 150, completed).** The update tour is filtered to what this PC has installed/running, with a **Tailored to this PC** banner and a pointer to full Release notes; new users see a beginner-focused highlight instead. Verified live.
+
+Also included: **Packs** inline disk warning, **Help Center** CSS/responsive layout, version **0.11.0** across the app, Cargo, Tauri, package files, in-app fallbacks and release workflow, and updated What's New / release notes data.
+
+**Verification for v0.11.0:** 120 Rust tests pass (+1 ignored live vendor-checksum test), `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `npm run build`, `npm audit` 0, `cargo audit` 0 vulnerabilities / 0 unignored warnings, catalog validation, guest helper `py_compile` and secret scan all pass. Live Playwright/CDP checks covered Help Center, tailored What's New, Catalog empty tip, Learn share demo round-trip files in guest and host, Library Meld shortcut, Pack update, Remove modal + keep path + reinstall, hardware-specific recommendation and the first-command milestone with zero console errors. Release artifacts and helper were rebuilt for 0.11.0.
+
 ## What is new in v0.10.0
 
 The next batch from the 150-item roadmap - **15 more items shipped and verified**, bringing the checklist to **80 done, 11 partial and 59 planned**:
@@ -96,7 +114,7 @@ A reliability, security and polish release on top of the Library-first setup and
 - **Crash guard.** A renderer error now shows a calm panel with the error, a Copy button and a Reload button instead of a blank window. Verified live while developing this release.
 - **Version 0.9.0 everywhere:** `package.json`, `package-lock.json`, `Cargo.toml`, `Cargo.lock`, `tauri.conf.json`, in-app fallbacks and release workflow defaults.
 
-The v0.9.0 release notes remain here as history. The current source release is v0.10.0 (see above); the last published GitHub release is still v0.8.0 (see [Published release](#published-release)).
+The v0.10.0 and v0.9.0 release notes remain here as history. The current source release is v0.11.0 (see above); the last published GitHub release is still v0.8.0 (see [Published release](#published-release)).
 
 ## Beyond the old VM limits (v0.4.0)
 
@@ -454,7 +472,7 @@ anyos/
 
 ## Published release
 
-AnyOS 0.10.0 is the current source release on `main`. It has not been tagged on GitHub yet; build it locally with `npm ci`, `npm run build`, `npm run tauri build` or push a `v0.10.0` tag to run the Release workflow. The notes below cover the last published release.
+AnyOS 0.11.0 is the current source release on `main`. It has not been tagged on GitHub yet; build it locally with `npm ci`, `npm run build`, `npm run tauri build` or push a `v0.11.0` tag to run the Release workflow. The notes below cover the last published release.
 
 [AnyOS 0.8.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.8.0) was published on
 2026-12-29T04:41:25Z (previous releases
