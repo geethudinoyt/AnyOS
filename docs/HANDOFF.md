@@ -8,10 +8,14 @@ Last updated: 2027-01-02 (v0.15.0: nine planned items - machine tools, role pres
 
 ## Current state
 
-- **Current release:** v0.15.0 - code on `main` (commit and CI recorded below),
-  tag and GitHub Release in progress until the publishing section below is
-  filled. It ships nine Planned roadmap items and keeps **every prior Partial
-  item complete**.
+- **Current release:** v0.15.0 - code at commit `a9b904f` on `main`; annotated
+  tag `v0.15.0` points at that commit and the GitHub Release is **published**
+  at <https://github.com/geethudinoyt/AnyOS/releases/tag/v0.15.0> (published
+  2027-01-01T21:00:41Z, Release workflow `53196324813`). It ships nine Planned
+  roadmap items and keeps **every prior Partial item complete**.
+- **CI:** code run `53195592530` passed all three jobs on `main` at `a9b904f`
+  (Rust tests/lints, Web build, Catalog/agent/secret checks). The docs-only
+  release-record commit's CI run is recorded in the docs-follow-up section.
 - **Roadmap:** **110 done / 0 partial / 40 planned** of 150 (`BUILD_LIST.md`,
   `docs/ROADMAP.md`).
 - **Previous release:** v0.14.0 is published at
@@ -65,7 +69,31 @@ Last updated: 2027-01-02 (v0.15.0: nine planned items - machine tools, role pres
 
 ## Release publishing status (v0.15.0)
 
-V015_RELEASE_PENDING
+- **v0.15.0 is published.** Release workflow run `53196324813` passed for tag
+  `v0.15.0` (Workbench image job 8m02s, installer/content job 11m51s).
+- The draft release had all 8 assets. `bootstrap.json` (1,190 B, SHA-256
+  `9baf865c0702e4d20eebb76b94b828b0b53ff9d39a7f9e735065bf4a23aa6704`) reported
+  version 0.15.0 with engine SHA-256 `f1d64d79d5934cf4a8eb858838a2994626190c39cd3a44448aafbce29a865c94`
+  (88,318,756 B) and workbench SHA-256 `98007012296d53c72e77cefd1b1df1c7eef3cfcef155313fe512375496ddcd84`
+  (1,972,677,632 B), matching the GitHub asset digests. `latest.json` (1,789 B,
+  SHA-256 `2a822a7db5950f210b83cca638bb625f33ba099d450f3484ac49dfbf08ba8200`)
+  reported 0.15.0 with both signed updater platforms and the v0.15.0 notes.
+- The release body was replaced with the v0.15.0 highlights and published with
+  `gh release edit v0.15.0 --draft=false` on 2027-01-01T21:00:41Z. Published
+  assets: signed NSIS setup `AnyOS_0.15.0_x64-setup.exe` (15,298,116 B) + `.sig`
+  (436 B), MSI `AnyOS_0.15.0_x64_en-US.msi` (17,768,448 B) + `.sig` (436 B),
+  `anyos-engine-0.15.0.zip` (88,318,756 B), `anyos-workbench-0.15.0.qcow2`
+  (1,972,677,632 B), `bootstrap.json` and `latest.json`; hashes are in
+  `docs/release.md`.
+- Post-publish checks passed: `/releases/latest/download/latest.json` and
+  `bootstrap.json` return HTTP 200 and report 0.15.0; HEAD requests for all
+  eight assets under `/releases/download/v0.15.0/` return HTTP 200 with
+  matching `Content-Length`.
+- Honest note: the 0.15.0 Workbench image was built and published by CI and
+  verified by manifest hash + asset size; it was not booted locally. Features
+  were verified live on the existing 0.8.0 Workbench overlay.
+- **Next version rule:** per `AGENTS.md`, the next milestone bumps to v0.16.0
+  and must be tagged and published the same way.
 
 ## Previous release (v0.14.0)
 

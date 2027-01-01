@@ -543,14 +543,14 @@ anyos/
 
 ## Published release
 
-AnyOS 0.14.0 is the current release on `main` and the latest published GitHub release:
-[AnyOS 0.14.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.14.0) was published on
-2027-01-01T18:50:34Z from tag `v0.14.0` (commit `762629c`, Release workflow `53180677380`) with
-signed NSIS and MSI installers, updater signatures, `anyos-engine-0.14.0.zip`,
-`anyos-workbench-0.14.0.qcow2`, `bootstrap.json` and `latest.json` (see
+AnyOS 0.15.0 is the current release on `main` and the latest published GitHub release:
+[AnyOS 0.15.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.15.0) was published on
+2027-01-01T21:00:41Z from tag `v0.15.0` (commit `a9b904f`, Release workflow `53196324813`) with
+signed NSIS and MSI installers, updater signatures, `anyos-engine-0.15.0.zip`,
+`anyos-workbench-0.15.0.qcow2`, `bootstrap.json` and `latest.json` (see
 [docs/release.md](docs/release.md) for sizes and hashes). The previous release,
-[AnyOS 0.13.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.13.0), was published on
-2027-01-01T16:34:13Z. The notes below cover earlier releases. Session delivery rules and the
+[AnyOS 0.14.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.14.0), was published on
+2027-01-01T18:50:34Z. The notes below cover earlier releases. Session delivery rules and the
 current resume point live in [AGENTS.md](AGENTS.md) and [docs/HANDOFF.md](docs/HANDOFF.md).
 
 [AnyOS 0.8.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.8.0) was published on

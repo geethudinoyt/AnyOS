@@ -345,11 +345,26 @@ Local unsigned builds from this checkout (release profile, `createUpdaterArtifac
 
 Local helper check: installed `%LOCALAPPDATA%\AnyOS\bin\anyos-build.exe` to 0.15.0 (previous 0.14.0 binary renamed `anyos-build-0.14.0.old.exe` while the MCP host held it), `doctor` ready (engine 11.2.0, WHPX, Workbench installed, Builder stopped), piped `build --project <temp node project> --json` returned exit 0 in 18.5 s (job `b-20270102-020026-0d4933`, 1 artifact `dist/out.txt` 30 B, SHA-256 `3435e28acfffea1cf484c059bfcf775525292088821b6073039bde0db8d1b07c`), builder stopped with `env stop --wait 60`.
 
-V015_PUBLISHED_SECTION
+### v0.15.0 published assets
+
+Release workflow run `53196324813` succeeded for tag `v0.15.0` (Workbench image job 8m02s, installer/content job 11m51s). The draft release had all 8 assets; `bootstrap.json` (1,190 B, SHA-256 `9baf865c0702e4d20eebb76b94b828b0b53ff9d39a7f9e735065bf4a23aa6704`) reports version 0.15.0 with engine SHA-256 `f1d64d79d5934cf4a8eb858838a2994626190c39cd3a44448aafbce29a865c94` (88,318,756 B) and workbench SHA-256 `98007012296d53c72e77cefd1b1df1c7eef3cfcef155313fe512375496ddcd84` (1,972,677,632 B), matching the GitHub asset digests. `latest.json` (1,789 B, SHA-256 `2a822a7db5950f210b83cca638bb625f33ba099d450f3484ac49dfbf08ba8200`) reports 0.15.0 with both signed updater platforms and the v0.15.0 notes. The body was replaced with the v0.15.0 highlights and the release was published with `gh release edit v0.15.0 --draft=false` on **2027-01-01T21:00:41Z** at <https://github.com/geethudinoyt/AnyOS/releases/tag/v0.15.0>.
+
+| Asset | Size | SHA-256 |
+|---|---:|---|
+| `AnyOS_0.15.0_x64-setup.exe` | 15,298,116 bytes | `d0bc786327f67197addd57dd697cd33ea8e1025407339ea3811e21cd4c17b159` |
+| `AnyOS_0.15.0_x64-setup.exe.sig` | 436 bytes | `ba3483ed0debf6856f5fe154cb0957578f5d341d67048043b59cdfa1ed6d0a38` |
+| `AnyOS_0.15.0_x64_en-US.msi` | 17,768,448 bytes | `58035393989fa2dfaa76d28c848fdde734a21d007fc0ff3c00ce25de2b59bfde` |
+| `AnyOS_0.15.0_x64_en-US.msi.sig` | 436 bytes | `c8435721b08fac988ff95e59522f49647e7930a91c61bf854df0ad3af1aa7ddd` |
+| `anyos-engine-0.15.0.zip` | 88,318,756 bytes | `f1d64d79d5934cf4a8eb858838a2994626190c39cd3a44448aafbce29a865c94` |
+| `anyos-workbench-0.15.0.qcow2` | 1,972,677,632 bytes (1.84 GiB) | `98007012296d53c72e77cefd1b1df1c7eef3cfcef155313fe512375496ddcd84` |
+| `bootstrap.json` | 1,190 bytes | `9baf865c0702e4d20eebb76b94b828b0b53ff9d39a7f9e735065bf4a23aa6704` |
+| `latest.json` | 1,789 bytes | `2a822a7db5950f210b83cca638bb625f33ba099d450f3484ac49dfbf08ba8200` |
+
+Post-publish checks: `/releases/latest/download/latest.json` and `/releases/latest/download/bootstrap.json` return HTTP 200 and report version 0.15.0; HEAD requests for all eight assets under `/releases/download/v0.15.0/` return HTTP 200 with matching `Content-Length`; the installers are signed by the production updater key used by the Release workflow. CI run `53195592530` passed on `main` at commit `a9b904f` (Rust tests/lints, Web build, Catalog/agent/secret checks) before the tag was pushed. The Workbench 0.15.0 image was built and published by CI and verified through its manifest hash and public asset size; it was not booted locally in this session - the new features were verified live on the existing Workbench 0.8.0 overlay.
 
 ## v0.14.0 All partial items completed, image library and pre-download storage checks
 
-Version 0.14.0 is the current source release on `main`. It completes **every Partial roadmap item** (#12 first-login desktop tour, #36 all 8 verified distros with Zorin OS 18.2 Core replacing elementary OS with the owner's approval, #44 stopped-machine network adapter model + USB controller editor, #97 content update progress dialog + explicit rollback, #100 crash recovery dialog with logs and Restart & reopen display) and ships two Planned items (#41 image library manager, #107 pre-download storage alerts with one-click cleanup). Checklist: **101 done / 0 partial / 49 planned** of 150. See README "What is new in v0.14.0", `docs/PLAN.md`, `docs/HANDOFF.md`, `docs/ROADMAP.md` and `BUILD_LIST.md`.
+Version 0.14.0 is **published** on GitHub (previous release; superseded by v0.15.0): <https://github.com/geethudinoyt/AnyOS/releases/tag/v0.14.0> (published 2027-01-01T18:50:34Z). It completed **every Partial roadmap item** (#12 first-login desktop tour, #36 all 8 verified distros with Zorin OS 18.2 Core replacing elementary OS with the owner's approval, #44 stopped-machine network adapter model + USB controller editor, #97 content update progress dialog + explicit rollback, #100 crash recovery dialog with logs and Restart & reopen display) and ships two Planned items (#41 image library manager, #107 pre-download storage alerts with one-click cleanup). Checklist: **101 done / 0 partial / 49 planned** of 150. See README "What is new in v0.14.0", `docs/PLAN.md`, `docs/HANDOFF.md`, `docs/ROADMAP.md` and `BUILD_LIST.md`.
 
 Local unsigned builds from this checkout (release profile, `createUpdaterArtifacts: false` config override; kept for local verification, not the published assets):
 
