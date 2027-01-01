@@ -102,6 +102,7 @@ export function CreateModal({
         iso_path: isCloud ? null : imagePath,
         cloud_image: isCloud ? imagePath : null,
         profile,
+        firmware: isCloud ? null : (distro.firmware ?? null),
       });
       await refreshVms();
       onClose();
@@ -283,7 +284,11 @@ export function CreateModal({
               ? withDesktop
                 ? `Boots as ${settings?.guest_user ?? "anyos"}, then installs the desktop automatically.`
                 : `Boots to a console as ${settings?.guest_user ?? "anyos"}.`
-              : "Boots the live desktop straight from the ISO."}
+              : distro.firmware === "uefi"
+                ? "Boots this live desktop from the ISO in UEFI mode."
+                : distro.id === "kali" || distro.id === "fedora-workstation-45"
+                  ? "Boots this installer ISO; follow the setup steps inside the window."
+                  : "Boots the live desktop straight from the ISO."}
           </div>
         </div>
 

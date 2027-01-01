@@ -273,6 +273,58 @@ export const FACTS: Record<string, DistroFacts> = {
     installer: "Live image · USB",
     init: "systemd",
   },
+  "opensuse-tumbleweed": {
+    tagline: "Rolling release, snapshotted and safe.",
+    highlights: [
+      "Rolling packages tested together as one snapshot",
+      "Btrfs snapshots let you roll back a bad update",
+      "YaST still handles system setup in one place",
+    ],
+    packageManager: "zypper · rpm",
+    releaseModel: "Rolling",
+    architecture: "x86_64 · ARM64",
+    installer: "Calamares · live image",
+    init: "systemd",
+  },
+  "fedora-workstation-45": {
+    tagline: "Fresh Linux, ready to use.",
+    highlights: [
+      "New GNOME on Wayland with PipeWire audio",
+      "Often the first place new Linux technology lands",
+      "About a year of updates per release, then a clean upgrade",
+    ],
+    packageManager: "dnf · rpm, Flatpak",
+    releaseModel: "~13 months · 6-month cadence",
+    architecture: "x86_64 · ARM64",
+    installer: "Anaconda · live image",
+    init: "systemd",
+  },
+  cachyos: {
+    tagline: "Arch, tuned for speed.",
+    highlights: [
+      "Performance-tuned kernel and scheduler options",
+      "Easy kernel and graphics driver switching",
+      "Btrfs snapshots and a guided Calamares installer",
+    ],
+    packageManager: "pacman · AUR",
+    releaseModel: "Rolling",
+    architecture: "x86_64",
+    installer: "Calamares · live image",
+    init: "systemd",
+  },
+  bazzite: {
+    tagline: "A gaming PC in a Linux box.",
+    highlights: [
+      "Atomic Fedora image that can roll back cleanly",
+      "Steam, Proton and GPU drivers ready after install",
+      "Flatpak and Distrobox for everyday desktop apps",
+    ],
+    packageManager: "rpm-ostree · Flatpak, Distrobox",
+    releaseModel: "Rolling · atomic image",
+    architecture: "x86_64",
+    installer: "Live image · install to disk",
+    init: "systemd",
+  },
 };
 
 export function factsFor(id: string): DistroFacts {

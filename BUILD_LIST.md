@@ -1,10 +1,10 @@
 # AnyOS build list: all 150 upgrades
 
-Status as of **AnyOS v0.12.0**. This is the working checklist of every upgrade in the original 150-item list, grouped by theme and in the original order.
+Status as of **AnyOS v0.13.0**. This is the working checklist of every upgrade in the original 150-item list, grouped by theme and in the original order.
 
 - **Done and verified:** 94 of 150 -- checked boxes (`Shipped v0.12.0`, `Shipped v0.11.0`, `Shipped v0.10.0`, `Shipped v0.8.0`, `Shipped v0.7.0`, `Shipped v0.6.0`, `Shipped v0.5.1`, `Shipped v0.5.0`, `Shipped earlier`)
-- **Started / partial:** 4 -- unchecked, labelled `Partial`
-- **Not started yet:** 52 -- unchecked, labelled `Planned`
+- **Started / partial:** 5 -- unchecked, labelled `Partial`
+- **Not started yet:** 51 -- unchecked, labelled `Planned`
 - **Details, notes and what shipped for each item:** [docs/ROADMAP.md](docs/ROADMAP.md)
 
 How to use this list:
@@ -59,7 +59,7 @@ How to use this list:
 
 ### Distros, VMs & devices (36–55) -- 11/20 done
 
-- [ ] **36.** More verified desktop distros: Fedora Workstation, Pop!_OS, Linux Mint, elementary, openSUSE Tumbleweed, CachyOS, Bazzite, Kali. *(Planned)*
+- [ ] **36.** More verified desktop distros: Fedora Workstation, Pop!_OS, Linux Mint, elementary, openSUSE Tumbleweed, CachyOS, Bazzite, Kali. *(Partial — 7 of 8 verified by v0.13.0: Linux Mint 22, openSUSE Tumbleweed GNOME, Fedora Workstation 45, Pop!_OS 24.04, CachyOS, Bazzite, Kali 2026.4; elementary OS still needs a stable direct download URL.)*
 - [x] **37.** Distro filters and sorting by size, difficulty, desktop, family and purpose. *(Shipped v0.10.0)*
 - [x] **38.** “Best for beginners” badges based on real AnyOS testing. *(Shipped v0.10.0)*
 - [x] **39.** Compatibility badges per distro: agent, shared folders, clipboard, auto-resize, snapshots. *(Shipped v0.10.0)*

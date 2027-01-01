@@ -157,6 +157,7 @@ export function DistroScreen({
             <span className="badge">{distro.category}</span>
             <span className="badge">{distro.desktop}</span>
             <span className="badge">{distro.kind === "cloud" ? "Cloud image" : "Installer ISO"}</span>
+            {distro.firmware === "uefi" && <span className="badge">UEFI boot</span>}
             <span className={`badge difficulty d-${meta.difficulty.toLowerCase()}`}>
               {meta.difficulty}
             </span>

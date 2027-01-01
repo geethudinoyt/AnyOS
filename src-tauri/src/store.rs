@@ -235,6 +235,10 @@ pub struct VmRecord {
     pub sync_interval_secs: u32,
     #[serde(default)]
     pub sync_excludes: Vec<String>,
+    /// Firmware for this machine: empty for the default SeaBIOS boot, or
+    /// "uefi" for UEFI-only installer media (booted with the engine's OVMF).
+    #[serde(default)]
+    pub firmware: String,
 }
 
 fn default_sync_interval() -> u32 {

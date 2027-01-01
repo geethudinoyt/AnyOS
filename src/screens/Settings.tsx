@@ -670,7 +670,7 @@ export function Settings() {
             </div>
             <div className="settings-row">
               <div className="settings-label">
-                <div className="k">AnyOS {version || "0.12.0"}</div>
+                <div className="k">AnyOS {version || "0.13.0"}</div>
                 <div className="s" role="status" aria-live="polite">
                   {note}
                   {available?.notes && (
@@ -943,7 +943,7 @@ export function Settings() {
             <button className="btn primary" onClick={save} disabled={!dirty || saving}>
               <Save size={15} /> {saving ? "Saving…" : dirty ? "Save changes" : "Saved"}
             </button>
-            <span className="version">AnyOS {version || "0.12.0"}</span>
+            <span className="version">AnyOS {version || "0.13.0"}</span>
           </div>
 
           <div className="section-label">

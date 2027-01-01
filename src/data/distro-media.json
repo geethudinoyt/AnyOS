@@ -816,5 +816,17 @@
       }
     ],
     "fetchedAt": "2026-12-04T21:59:44.495Z"
+  },
+  "cachyos": {
+    "logo": "/distros/cachyos/logo.svg",
+    "summary": "CachyOS is an Arch Linux-based desktop focused on performance and easy setup, with tuned kernels, Btrfs snapshots and a guided installer.",
+    "wikiUrl": null,
+    "screenshots": []
+  },
+  "bazzite": {
+    "logo": "/distros/bazzite/logo.svg",
+    "summary": "Bazzite is a ready-to-game, atomic Fedora-based desktop image built by Universal Blue, with drivers, Steam and gaming tools set up for you.",
+    "wikiUrl": null,
+    "screenshots": []
   }
 }

@@ -330,9 +330,26 @@ CI run `52360409679` passed and Release workflow run `52360428401` succeeded (Wo
 
 Public bootstrap.json and latest.json report 0.6.0 with matching hashes/notes; all asset URLs return HTTP 200 with matching lengths. Release body updated with the v0.6.0 highlights.
 
+## v0.13.0 Six more verified distros, UEFI boot and Gaming/Security filters
+
+Version 0.13.0 is the current source release on `main`. It advances roadmap item #36 (More verified desktop distros) from Planned to **Partial**: 7 of 8 named distros are now verified (Linux Mint 22, openSUSE Tumbleweed GNOME, Fedora Workstation 45, Pop!_OS 24.04, CachyOS, Bazzite, Kali Linux 2026.4), while elementary OS still lacks a stable direct download URL. It also adds optional UEFI (OVMF pflash) boot for UEFI-only installer media, Gaming/Security distro filters and clearer live/installer/UEFI boot hints. Checklist: 94 done / 5 partial / 51 planned of 150. See README "What is new in v0.13.0", `docs/PLAN.md`, `docs/HANDOFF.md`, `docs/ROADMAP.md` and `BUILD_LIST.md`.
+
+Local unsigned builds from this checkout (release profile, `createUpdaterArtifacts: false` config override; kept for local verification, not the published assets):
+
+| Artifact | Size | SHA-256 |
+|---|---:|---|
+| `AnyOS_0.13.0_x64-setup.exe` (local unsigned) | 13,707,406 bytes | `7d8418ae3b16e274804ecdeb3f074cd9a570e61c363e2c8536fd9b3cb058816b` |
+| `AnyOS_0.13.0_x64_en-US.msi` (local unsigned) | 15,126,528 bytes | `990a6892c584d48f51049d7f21da8531e8ed72c8cdc98493f33334c91b7a426f` |
+| `anyos-build.exe` | 2,144,256 bytes | `ee4b1b3e904d6629b5d89606b345583b1ed4b3a6be15a3b76b8321ea07356a7a` |
+| `anyos.exe` | 15,771,648 bytes | `0be1961f63eb312136c7d0481cab0b82213e629a9b5e987287f0345990ee967a` |
+
+Local helper check: installed to `%LOCALAPPDATA%\AnyOS\bin\anyos-build.exe` (old 0.12.0 binary moved aside while the MCP host held it), `doctor` ready, piped `build --json` returned exit 0 in 18.9 s with one artifact (`dist/out.txt`, 30 B), builder stopped afterwards.
+
+Release workflow / published assets: **pending** at the time of this record; the updated published details will be appended after the tag run.
+
 ## v0.12.0 Install previews, catalog check, glossary, update history and cached images
 
-Version 0.12.0 is the current source release on `main` and is **published** on GitHub: <https://github.com/geethudinoyt/AnyOS/releases/tag/v0.12.0> (published 2027-01-01T05:20:38Z from tag `v0.12.0` at commit `47dfc2f`). It ships 5 more verified roadmap items (checklist 94 done / 4 partial / 52 planned of 150): exact app install preview with download/disk sizes and free-space warnings (#29), App catalog refresh check (#34), plain-language "What does this mean?" glossary with "Why this matters" (#5), local update history in Release notes (#101) and explicit cached-image reuse (#42). It also fixes a Packs space-warning unit bug (MB compared to MB), nested-dialog Escape handling, and the Workbench build script now verifies the rolling Debian 13 cloud image against the current official `SHA512SUMS` instead of a stale hard-coded hash. See README "What is new in v0.12.0", `docs/ROADMAP.md`, `docs/PLAN.md`, `docs/HANDOFF.md` and `BUILD_LIST.md`.
+Version 0.12.0 is **published** on GitHub (previous release; superseded by v0.13.0): <https://github.com/geethudinoyt/AnyOS/releases/tag/v0.12.0> (published 2027-01-01T05:20:38Z from tag `v0.12.0` at commit `47dfc2f`). It ships 5 more verified roadmap items (checklist 94 done / 4 partial / 52 planned of 150): exact app install preview with download/disk sizes and free-space warnings (#29), App catalog refresh check (#34), plain-language "What does this mean?" glossary with "Why this matters" (#5), local update history in Release notes (#101) and explicit cached-image reuse (#42). It also fixes a Packs space-warning unit bug (MB compared to MB), nested-dialog Escape handling, and the Workbench build script now verifies the rolling Debian 13 cloud image against the current official `SHA512SUMS` instead of a stale hard-coded hash. See README "What is new in v0.12.0", `docs/ROADMAP.md`, `docs/PLAN.md`, `docs/HANDOFF.md` and `BUILD_LIST.md`.
 
 Construction note: the first `v0.12.0` tag (run `53091241354`) failed in the Workbench build because the Debian 13 `trixie/latest` image had rolled and no longer matched the script's pinned SHA-512. After fixing `scripts/build-workbench.sh` (commit `47dfc2f`), the tag was recreated on that commit; Release run `53091607504` succeeded (Workbench image job 9m25s, installer/content job 9m38s) and the draft release was verified and published.
 

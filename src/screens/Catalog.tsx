@@ -327,6 +327,7 @@ export function Catalog({
                 <div className="tag-row">
                   <span className="badge">{d.desktop}</span>
                   <span className="badge">{d.kind === "cloud" ? "Cloud" : "ISO"}</span>
+                  {d.firmware === "uefi" && <span className="badge" title="Boots with UEFI firmware (OVMF)">UEFI</span>}
                   <span className="badge">{formatSize(d.size_mb)}</span>
                   <span className={`badge difficulty d-${meta.difficulty.toLowerCase()}`}>
                     {meta.difficulty}

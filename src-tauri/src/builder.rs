@@ -420,6 +420,7 @@ fn ensure_builder_record(log: &mut RunLog) -> Result<store::VmRecord, String> {
         iso_path: None,
         cloud_image: None,
         profile: None,
+        firmware: None,
     };
     let mut rec = crate::vm::create_vm_inner(req)?;
     rec.builder = true;

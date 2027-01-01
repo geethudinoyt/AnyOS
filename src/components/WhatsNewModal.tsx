@@ -20,6 +20,26 @@ function hasRunning(vms: Vm[]) {
 
 const HIGHLIGHTS: Highlight[] = [
   {
+    title: "Six more desktops ready to boot",
+    body: "openSUSE Tumbleweed GNOME, Fedora Workstation 45, Pop!_OS 24.04, CachyOS, Bazzite and Kali Linux 2026.4 are now in Distros. Every link and SHA-256 was checked and each image was booted in AnyOS; elementary OS is still waiting for a stable direct download.",
+    relevant: () => true,
+  },
+  {
+    title: "UEFI boot for newer installer images",
+    body: "Bazzite and other UEFI-only ISOs now boot with the engine's built-in OVMF firmware. A UEFI badge on the catalog card and detail page marks images that use it.",
+    relevant: () => true,
+  },
+  {
+    title: "Find a gaming or security desktop faster",
+    body: "Distros adds Gaming and Security purposes plus Performance, Gaming and Security categories. Filter for Gaming to see Pop!_OS, CachyOS and Bazzite, or Security for Kali Linux.",
+    relevant: () => true,
+  },
+  {
+    title: "Know what an image will do before you start it",
+    body: "The New virtual machine dialog now says whether an ISO boots a live desktop, runs an installer, or needs UEFI mode, so there are no surprises after Create & Start.",
+    relevant: () => true,
+  },
+  {
     title: "Exact size before installing an app",
     body: "Apps now checks the package simulation first and shows exactly how much will be downloaded and installed, with a clear “This needs about X inside Linux; Y free.” warning when disk space is tight. Packs confirmations and cards use the same warning.",
     relevant: () => true,

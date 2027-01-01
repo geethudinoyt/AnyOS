@@ -510,6 +510,19 @@ pub struct CreateVmRequest {
     /// Starter kit to install after the first boot.
     #[serde(default)]
     pub profile: Option<String>,
+    /// Optional firmware override for installer media: "uefi" boots with the
+    /// engine's OVMF firmware instead of SeaBIOS.
+    #[serde(default)]
+    pub firmware: Option<String>,
+}
+
+/// Canonical firmware mode for a machine record: "uefi" or "" (SeaBIOS).
+pub fn firmware_mode(raw: &str) -> String {
+    if raw.trim().eq_ignore_ascii_case("uefi") {
+        "uefi".to_string()
+    } else {
+        String::new()
+    }
 }
 
 fn host_timezone() -> Option<String> {
@@ -784,6 +797,31 @@ mod tests {
             "Could not resize device: Invalid parameter"
         ));
         assert!(hmp_reply_failed("error: device not found"));
+    }
+
+    #[test]
+    fn uefi_firmware_mode_is_normalized_and_legacy_records_use_bios() {
+        assert_eq!(firmware_mode("uefi"), "uefi");
+        assert_eq!(firmware_mode(" UEFI "), "uefi");
+        assert_eq!(firmware_mode("bios"), "");
+        assert_eq!(firmware_mode(""), "");
+        let legacy: store::VmRecord = serde_json::from_str(
+            r#"{
+              "id":"test","name":"Old ISO","distro_id":"kali","distro_name":"Kali",
+              "memory_mb":4096,"cpus":4,"disk_gb":25,"created_at":"2026-01-01T00:00:00Z",
+              "source_kind":"iso","iso_path":"C:/kali.iso","cloud_image":null,
+              "seed_path":null,"vnc_display":51,"ssh_port":0
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(legacy.firmware, "");
+        let catalog: Vec<crate::catalog::Distro> =
+            serde_json::from_str(include_str!("../catalog.json")).unwrap();
+        let config = catalog
+            .iter()
+            .find(|d| d.id == "bazzite")
+            .expect("bazzite catalog entry");
+        assert_eq!(config.firmware, "uefi");
     }
 
     #[test]
@@ -1121,6 +1159,7 @@ pub fn create_vm_inner(mut req: CreateVmRequest) -> Result<store::VmRecord, Stri
         sync_paused: false,
         sync_interval_secs: 3,
         sync_excludes: Vec::new(),
+        firmware: firmware_mode(req.firmware.as_deref().unwrap_or("")),
     };
     store::save(&rec).map_err(|e| e.to_string())?;
     Ok(rec)
@@ -1158,6 +1197,7 @@ pub fn ensure_workbench_vm() -> Result<String, String> {
         iso_path: None,
         cloud_image: None,
         profile: None,
+        firmware: None,
     };
     let rec = create_vm_inner(req)?;
     Ok(rec.id)
@@ -1586,6 +1626,26 @@ pub fn start_vm(
             "q35",
             "-rtc",
             "base=utc",
+        ]);
+        // UEFI-only installer media (for example Bazzite) have no BIOS boot
+        // entry at all, so SeaBIOS just reports an unreadable CD-ROM. The
+        // portable engine ships OVMF as edk2-x86_64-code.fd next to qemu; map
+        // it read-only as pflash so firmware menus and the ISO's EFI boot work.
+        if rec.firmware == "uefi" && iso_opt.is_some() {
+            let share = engine
+                .parent()
+                .map(|dir| dir.join("share").join("edk2-x86_64-code.fd"))
+                .filter(|path| path.is_file())
+                .ok_or_else(|| {
+                    "This distro needs UEFI boot, but the engine is missing its UEFI firmware (share/edk2-x86_64-code.fd). Repair the engine in Settings and try again.".to_string()
+                })?;
+            let fw = escape_drive_path(&share.display().to_string().replace('\\', "/"));
+            cmd.args([
+                "-drive",
+                &format!("if=pflash,format=raw,readonly=on,file={fw}"),
+            ]);
+        }
+        cmd.args([
             "-drive",
             // discard/detect-zeroes let the guest's fstrim and a package build's
             // temporary files reclaim space immediately instead of growing the

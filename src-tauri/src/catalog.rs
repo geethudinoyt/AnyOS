@@ -28,6 +28,10 @@ pub struct Distro {
     pub featured: bool,
     #[serde(default)]
     pub verified: bool,
+    /// Firmware the guest needs: empty/"bios" for the default SeaBIOS boot,
+    /// "uefi" for UEFI-only installer media (OVMF pflash via the engine).
+    #[serde(default)]
+    pub firmware: String,
 }
 
 const CATALOG: &str = include_str!("../catalog.json");

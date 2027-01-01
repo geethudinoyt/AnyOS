@@ -93,6 +93,42 @@ export const DISTRO_META: Record<string, DistroMeta> = {
     purposes: ["Everyday", "Learning"],
     compat: ISO,
   },
+  "opensuse-tumbleweed": {
+    difficulty: "Intermediate",
+    beginner: false,
+    purposes: ["Everyday", "Development", "Enterprise"],
+    compat: ISO,
+  },
+  "fedora-workstation-45": {
+    difficulty: "Intermediate",
+    beginner: false,
+    purposes: ["Everyday", "Development", "Learning"],
+    compat: ISO,
+  },
+  "popos-2404": {
+    difficulty: "Beginner",
+    beginner: true,
+    purposes: ["Everyday", "Development", "Learning", "Gaming"],
+    compat: ISO,
+  },
+  cachyos: {
+    difficulty: "Advanced",
+    beginner: false,
+    purposes: ["Gaming", "Development", "Everyday"],
+    compat: ISO,
+  },
+  bazzite: {
+    difficulty: "Beginner",
+    beginner: true,
+    purposes: ["Gaming", "Everyday", "Learning"],
+    compat: ISO,
+  },
+  kali: {
+    difficulty: "Advanced",
+    beginner: false,
+    purposes: ["Security", "Learning", "Development"],
+    compat: ISO,
+  },
 };
 
 const DEFAULT_META: DistroMeta = {
@@ -140,5 +176,7 @@ export const PURPOSES = [
   "Learning",
   "Lightweight",
   "Enterprise",
+  "Gaming",
+  "Security",
   "Custom",
 ];

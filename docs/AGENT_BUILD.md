@@ -498,3 +498,29 @@ auto-detection when present.
   compile, secret scan, `npm audit` and `cargo audit` all pass; release
   `anyos.exe`, `anyos-build.exe` and unsigned NSIS/MSI bundles were built
   locally.
+- **v0.13.0 distro batch (#36 progress):** six more catalog entries with
+  official URL/SHA-256 checks: openSUSE Tumbleweed GNOME Live, Fedora
+  Workstation 45, Pop!_OS 24.04, CachyOS, Bazzite Stable and Kali Linux
+  2026.4. Each image was reused from the verified cache and booted in the
+  real debug app: openSUSE GNOME desktop + welcome tour, Pop!_OS 24.04
+  COSMIC desktop + installer, CachyOS KDE Plasma + CachyOS Hello, Bazzite
+  KDE Plasma + Bazzite Portal, Fedora Workstation 45 Anaconda installer
+  (auto-install reached boot-loader setup) and Kali text installer language
+  screen. Bazzite initially failed under SeaBIOS ("Could not read from CDROM
+  (code 0003)"); added `firmware: "uefi"` catalog metadata, optional
+  `CreateVmRequest.firmware` -> `VmRecord.firmware` and OVMF pflash boot
+  (`share/edk2-x86_64-code.fd`) in `start_vm`, after which Bazzite reached
+  its desktop ("UEFI: YES"). Catalog cards/details show a UEFI badge; New VM
+  hints distinguish live desktop, installer ISO and UEFI live image. Added
+  Gaming/Security purposes and Performance/Gaming/Security categories plus
+  metadata, facts, docs links and media for the new distros. elementary OS
+  remains open (no stable direct URL). Roadmap checklist now 94 done /
+  5 partial / 51 planned of 150 (item #36 advanced to Partial, 7 of 8 named
+  distros verified).
+- **Gates (v0.13.0):** 124 Rust tests (plus the `--ignored` live vendor
+  checksum test, passing), `cargo clippy --all-targets -- -D warnings`,
+  `cargo fmt --check`, `npm ci`, `npm run build`, `npm audit` 0,
+  `cargo audit` 0, online catalog validation 15/15 URLs OK, guest helper
+  compile and secret scan (399 files) all pass; local unsigned NSIS/MSI
+  bundles, `anyos-build.exe` and `anyos.exe` were built and recorded in
+  `docs/release.md`.

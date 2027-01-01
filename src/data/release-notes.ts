@@ -7,6 +7,19 @@ export interface ReleaseNote {
 
 export const APP_RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.13.0",
+    date: "2027-01-01",
+    title: "Six more verified desktops, UEFI boot and Gaming/Security distro filters",
+    highlights: [
+      "Six more distros are in the catalog and boot-tested in AnyOS: openSUSE Tumbleweed GNOME Live, Fedora Workstation 45, Pop!_OS 24.04, CachyOS, Bazzite Stable and Kali Linux 2026.4. Every download URL and SHA-256 was checked against the vendor's official checksum.",
+      "UEFI boot for modern installer media: UEFI-only images such as Bazzite now start with the engine's OVMF firmware (edk2-x86_64-code.fd) instead of SeaBIOS. Catalog cards and detail pages mark these entries with a UEFI badge.",
+      "Distros filters add Gaming and Security purposes plus Performance, Gaming and Security categories: find Pop!_OS, CachyOS and Bazzite for gaming or Kali Linux for security work.",
+      "Clearer boot hints: setup says when an image is a live desktop, an installer ISO or a UEFI live image, so you know what to expect inside the window.",
+      "Verified live: Pop!_OS 24.04 COSMIC live desktop and installer, openSUSE Tumbleweed GNOME desktop, CachyOS KDE Plasma desktop, Bazzite KDE Plasma desktop (UEFI: YES), Fedora Workstation 45 installer and Kali Linux 2026.4 installer language screen. elementary OS remains pending a stable direct download URL.",
+      "All v0.12.0 features remain: exact app install sizes, catalog package check, plain-language glossary, update history, cached-image reuse and distro verification.",
+    ],
+  },
+  {
     version: "0.12.0",
     date: "2027-01-01",
     title: "Install previews, catalog check, plain-language glossary and update history",

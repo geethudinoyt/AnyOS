@@ -18,6 +18,8 @@ export interface Distro {
   disk_gb: number;
   featured: boolean;
   verified: boolean;
+  /** "uefi" when the image only boots with UEFI firmware (OVMF). */
+  firmware?: string;
 }
 
 export interface Vm {
@@ -58,6 +60,7 @@ export interface Vm {
   safe_mode?: boolean;
   perf_mode?: string;
   suspend_reason?: string | null;
+  firmware?: string;
   offline?: boolean;
   ephemeral?: boolean;
   sync_paused?: boolean;
@@ -538,6 +541,7 @@ export interface CreateVmRequest {
   iso_path: string | null;
   cloud_image: string | null;
   profile: string | null;
+  firmware?: string | null;
 }
 
 export interface GpuStatus {

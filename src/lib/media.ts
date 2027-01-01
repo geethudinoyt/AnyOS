@@ -32,7 +32,9 @@ const EMPTY: DistroMedia = {
 const MEDIA_ALIASES: Record<string, string> = {
   "ubuntu-2604": "ubuntu-2510",
   "fedora-45": "fedora-42",
+  "fedora-workstation-45": "fedora-42",
   "alpine-323": "alpine-321",
+  "opensuse-tumbleweed": "opensuse-leap",
 };
 
 export function mediaFor(id: string): DistroMedia {
@@ -69,6 +71,10 @@ const DOCS: Record<string, string> = {
   "rocky-9": "https://docs.rockylinux.org/",
   "almalinux-9": "https://wiki.almalinux.org/",
   "opensuse-leap": "https://doc.opensuse.org/",
+  "opensuse-tumbleweed": "https://en.opensuse.org/Portal:Tumbleweed",
+  "fedora-workstation-45": "https://docs.fedoraproject.org/en-US/fedora/latest/",
+  "cachyos": "https://wiki.cachyos.org/",
+  "bazzite": "https://docs.bazzite.gg/",
   "linux-mint-22": "https://linuxmint.com/documentation.php",
   "popos-2404": "https://support.system76.com/",
   "zorin-17": "https://help.zorin.com/",
