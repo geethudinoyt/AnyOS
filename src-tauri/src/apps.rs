@@ -748,6 +748,272 @@ pub fn launch_app(id: String, app_id: String) -> Result<String, String> {
     }
 }
 
+/// Exact apt size estimate shown before installing an app.
+#[derive(Serialize, Clone, Debug)]
+pub struct AppInstallPreview {
+    pub known: bool,
+    pub download_mb: f64,
+    pub disk_mb: f64,
+    pub already_installed: bool,
+    pub missing: Vec<String>,
+    pub note: Option<String>,
+}
+
+/// Result of checking every catalog package name against the machine's
+/// current package lists.
+#[derive(Serialize, Clone, Debug)]
+pub struct AppCatalogCheck {
+    pub ok: bool,
+    pub checked_apps: usize,
+    pub checked_packages: usize,
+    pub missing: Vec<String>,
+    pub note: String,
+}
+
+fn parse_apt_size_mb(text: &str) -> Option<f64> {
+    let mut parts = text.split_whitespace();
+    let number: f64 = parts.next()?.parse().ok()?;
+    let unit = parts.next()?.to_ascii_lowercase();
+    let factor = match unit.as_str() {
+        "b" => 1.0 / (1024.0 * 1024.0),
+        "kb" | "kib" => 1.0 / 1024.0,
+        "mb" | "mib" => 1.0,
+        "gb" | "gib" => 1024.0,
+        _ => return None,
+    };
+    Some(number * factor)
+}
+
+fn parse_preview_output(lines: &[String]) -> AppInstallPreview {
+    let mut download_mb = 0.0f64;
+    let mut disk_mb = 0.0f64;
+    let mut saw_size = false;
+    let mut already = false;
+    let mut unsupported = false;
+    let mut missing: Vec<String> = Vec::new();
+    for raw in lines {
+        let line = raw.trim();
+        if line == "ANYOS_PREVIEW_ALREADY" {
+            already = true;
+        } else if line == "ANYOS_PREVIEW_UNSUPPORTED" {
+            unsupported = true;
+        } else if let Some(pkg) = line.strip_prefix("ANYOS_PREVIEW_MISSING ") {
+            let pkg = pkg.trim();
+            if !pkg.is_empty() {
+                missing.push(pkg.to_string());
+            }
+        } else if let Some(rest) = line.strip_prefix("Need to get ") {
+            if let Some(mb) = parse_apt_size_mb(rest.strip_suffix(" of archives.").unwrap_or(rest))
+            {
+                download_mb = mb;
+                saw_size = true;
+            }
+        } else if let Some(rest) = line.strip_prefix("After this operation, ") {
+            let amount = rest
+                .split(" of additional disk space")
+                .next()
+                .unwrap_or(rest);
+            if let Some(mb) = parse_apt_size_mb(amount) {
+                disk_mb = mb;
+                saw_size = true;
+            }
+        }
+    }
+    if already {
+        return AppInstallPreview {
+            known: true,
+            download_mb: 0.0,
+            disk_mb: 0.0,
+            already_installed: true,
+            missing: Vec::new(),
+            note: None,
+        };
+    }
+    if unsupported {
+        return AppInstallPreview {
+            known: false,
+            download_mb: 0.0,
+            disk_mb: 0.0,
+            already_installed: false,
+            missing: Vec::new(),
+            note: Some("Exact size preview is available on apt-based machines.".into()),
+        };
+    }
+    AppInstallPreview {
+        known: saw_size,
+        download_mb,
+        disk_mb,
+        already_installed: false,
+        note: if saw_size {
+            None
+        } else if !missing.is_empty() {
+            Some(format!(
+                "{} was not found in this machine's repositories - it may need a different distro or the Flatpak apps panel.",
+                missing.join(", ")
+            ))
+        } else {
+            Some(
+                "Could not estimate the download size (the package lists may need a refresh)."
+                    .into(),
+            )
+        },
+        missing,
+    }
+}
+
+fn preview_script(packages: &[String]) -> Option<String> {
+    if packages.is_empty() || !packages.iter().all(|p| valid_package(p)) {
+        return None;
+    }
+    let list = packages.join(" ");
+    Some(format!(
+        r#"export LC_ALL=C
+if ! command -v apt-get >/dev/null 2>&1 || ! command -v dpkg >/dev/null 2>&1; then
+  echo "ANYOS_PREVIEW_UNSUPPORTED"
+  echo "ANYOS_PREVIEW_DONE"
+  exit 0
+fi
+NEED=""
+for p in {list}; do
+  if ! dpkg -s "$p" 2>/dev/null | grep -q '^Status: install ok installed'; then
+    NEED="$NEED $p"
+  fi
+done
+if [ -z "$NEED" ]; then
+  echo "ANYOS_PREVIEW_ALREADY"
+  echo "ANYOS_PREVIEW_DONE"
+  exit 0
+fi
+# --simulate hides the download/disk summary on newer apt (3.x). A real
+# resolve with --assume-no prints exact sizes and aborts at the prompt.
+OUT=$(sudo -n env LC_ALL=C DEBIAN_FRONTEND=noninteractive apt-get install --assume-no $NEED 2>&1 || true)
+printf '%s\n' "$OUT" | grep -E '^Need to get |^After this operation, ' || true
+printf '%s\n' "$OUT" | grep -E '^E: Unable to locate package ' | while read -r line; do
+  echo "ANYOS_PREVIEW_MISSING ${{line#E: Unable to locate package }}"
+done
+echo "ANYOS_PREVIEW_DONE"
+"#
+    ))
+}
+
+/// Estimate apt download/disk sizes for an app before asking to install it.
+#[tauri::command]
+pub fn preview_app_install(id: String, app_id: String) -> Result<AppInstallPreview, String> {
+    let rec = store::load(&id).map_err(|e| e.to_string())?;
+    if !vm::record_alive(&rec) || !vm::ssh_ready(rec.ssh_port) {
+        return Err("Start the machine first - sizes are checked inside it.".into());
+    }
+    let entry = catalog()
+        .into_iter()
+        .find(|a| a.id == app_id)
+        .ok_or("Unknown app")?;
+    let script =
+        preview_script(&entry.packages).ok_or("That app contains an invalid package name.")?;
+    let mut lines: Vec<String> = Vec::new();
+    let finished = vm::ssh_script(rec.ssh_port, &rec.user(), &script, |line| {
+        lines.push(line.to_string());
+    });
+    if !finished {
+        return Err("The machine did not answer while checking the download size.".into());
+    }
+    Ok(parse_preview_output(&lines))
+}
+
+fn catalog_check_script(packages: &[String]) -> Option<String> {
+    if packages.is_empty() || !packages.iter().all(|p| valid_package(p)) {
+        return None;
+    }
+    let list = packages.join(" ");
+    Some(format!(
+        r#"export LC_ALL=C
+if ! command -v apt-cache >/dev/null 2>&1 || ! command -v apt-get >/dev/null 2>&1; then
+  echo "ANYOS_CATALOG_UNSUPPORTED"
+  echo "ANYOS_CATALOG_DONE"
+  exit 0
+fi
+echo "ANYOS_CATALOG_REFRESHING"
+sudo -n env DEBIAN_FRONTEND=noninteractive apt-get update -qq >/dev/null 2>&1 || true
+for p in {list}; do
+  if ! apt-cache show "$p" >/dev/null 2>&1; then
+    echo "ANYOS_MISSING $p"
+  fi
+done
+echo "ANYOS_CATALOG_DONE"
+"#
+    ))
+}
+
+/// Refresh the machine's package lists and check whether every catalog
+/// package name is still available from its repositories.
+#[tauri::command]
+pub fn check_app_catalog(id: String) -> Result<AppCatalogCheck, String> {
+    let rec = store::load(&id).map_err(|e| e.to_string())?;
+    if !vm::record_alive(&rec) || !vm::ssh_ready(rec.ssh_port) {
+        return Err("Start the machine first - package lists are checked inside it.".into());
+    }
+    let apps = catalog();
+    let mut packages: Vec<String> = Vec::new();
+    for app in &apps {
+        for pkg in &app.packages {
+            if !packages.iter().any(|p| p == pkg) {
+                packages.push(pkg.clone());
+            }
+        }
+    }
+    let checked_apps = apps.len();
+    let checked_packages = packages.len();
+    let script =
+        catalog_check_script(&packages).ok_or("The catalog contains an invalid package name.")?;
+    let mut missing: Vec<String> = Vec::new();
+    let mut unsupported = false;
+    let mut done = false;
+    let finished = vm::ssh_script(rec.ssh_port, &rec.user(), &script, |line| {
+        let line = line.trim();
+        if line == "ANYOS_CATALOG_UNSUPPORTED" {
+            unsupported = true;
+        } else if line == "ANYOS_CATALOG_DONE" {
+            done = true;
+        } else if let Some(pkg) = line.strip_prefix("ANYOS_MISSING ") {
+            let pkg = pkg.trim();
+            if !pkg.is_empty() && !missing.iter().any(|p| p == pkg) {
+                missing.push(pkg.to_string());
+            }
+        }
+    });
+    if !finished || !done {
+        return Err("The machine stopped answering while checking the app catalog.".into());
+    }
+    if unsupported {
+        return Ok(AppCatalogCheck {
+            ok: true,
+            checked_apps,
+            checked_packages,
+            missing: Vec::new(),
+            note: "Catalog checks are available on apt-based machines (Workbench, Ubuntu, Debian, Mint).".into(),
+        });
+    }
+    missing.sort();
+    let note = if missing.is_empty() {
+        format!(
+            "All {checked_apps} apps ({checked_packages} packages) were found in this machine's repositories after refreshing the package lists."
+        )
+    } else {
+        format!(
+            "{} package name{} not found in this machine's repositories: {}. Those apps may need a different distro or a manual install; everything else is available.",
+            missing.len(),
+            if missing.len() == 1 { " was" } else { "s were" },
+            missing.join(", ")
+        )
+    };
+    Ok(AppCatalogCheck {
+        ok: missing.is_empty(),
+        checked_apps,
+        checked_packages,
+        missing,
+        note,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -828,5 +1094,50 @@ mod tests {
         assert!(script.contains("ANYOS_LAUNCHED"));
         assert!(launch_app_script("firefox; rm -rf /").is_none());
         assert!(launch_app_script("").is_none());
+    }
+
+    #[test]
+    fn apt_size_parser_handles_units_and_preview_output() {
+        assert!((parse_apt_size_mb("15.2 MB").unwrap() - 15.2).abs() < 0.001);
+        assert!((parse_apt_size_mb("512 kB").unwrap() - 0.5).abs() < 0.001);
+        assert!((parse_apt_size_mb("1.5 GB").unwrap() - 1536.0).abs() < 0.001);
+        assert!(parse_apt_size_mb("nonsense").is_none());
+        let preview = parse_preview_output(&[
+            "Need to get 12.5 MB of archives.".into(),
+            "After this operation, 48 kB of additional disk space will be used.".into(),
+            "ANYOS_PREVIEW_DONE".into(),
+        ]);
+        assert!(preview.known);
+        assert!(!preview.already_installed);
+        assert!((preview.download_mb - 12.5).abs() < 0.001);
+        assert!((preview.disk_mb - 48.0 / 1024.0).abs() < 0.001);
+        let already =
+            parse_preview_output(&["ANYOS_PREVIEW_ALREADY".into(), "ANYOS_PREVIEW_DONE".into()]);
+        assert!(already.known && already.already_installed && already.disk_mb == 0.0);
+        let unsupported = parse_preview_output(&["ANYOS_PREVIEW_UNSUPPORTED".into()]);
+        assert!(!unsupported.known);
+        let missing = parse_preview_output(&[
+            "ANYOS_PREVIEW_MISSING anki".into(),
+            "ANYOS_PREVIEW_DONE".into(),
+        ]);
+        assert!(!missing.known);
+        assert_eq!(missing.missing, vec!["anki".to_string()]);
+        assert!(missing.note.as_deref().unwrap_or("").contains("anki"));
+    }
+
+    #[test]
+    fn preview_and_catalog_scripts_validate_packages() {
+        let script = preview_script(&["meld".into(), "firefox".into()]).unwrap();
+        assert!(script.contains("for p in meld firefox"));
+        assert!(script.contains(
+            "sudo -n env LC_ALL=C DEBIAN_FRONTEND=noninteractive apt-get install --assume-no $NEED"
+        ));
+        assert!(script.contains("ANYOS_PREVIEW_DONE"));
+        assert!(preview_script(&["bad; rm -rf /".into()]).is_none());
+        let check = catalog_check_script(&["meld".into()]).unwrap();
+        assert!(check.contains("apt-get update -qq"));
+        assert!(check.contains("apt-cache show \"$p\""));
+        assert!(check.contains("ANYOS_CATALOG_DONE"));
+        assert!(catalog_check_script(&["bad; rm -rf /".into()]).is_none());
     }
 }

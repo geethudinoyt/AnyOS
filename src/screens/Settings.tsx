@@ -32,6 +32,7 @@ import { ClipboardHistoryCard } from "../components/ClipboardHistoryCard";
 import { SelfCare } from "../components/SelfCare";
 import { MaintenanceCenter } from "../components/MaintenanceCenter";
 import { HelpButton } from "../components/HelpButton";
+import { TermHelp } from "../components/TermHelp";
 import { useEscapeKey } from "../lib/useEscape";
 
 export function Settings() {
@@ -364,7 +365,9 @@ export function Settings() {
             </div>
             <div className="settings-row">
               <div className="settings-label">
-                <div className="k">Automatic storage extension</div>
+                <div className="k">
+                  Automatic storage extension <TermHelp id="auto-extend" label="Automatic storage extension" />
+                </div>
                 <div className="s">
                   When a running machine gets low on disk, extend its virtual disk and Linux
                   filesystem automatically if this PC has enough free space. Off by default:
@@ -667,7 +670,7 @@ export function Settings() {
             </div>
             <div className="settings-row">
               <div className="settings-label">
-                <div className="k">AnyOS {version || "0.11.0"}</div>
+                <div className="k">AnyOS {version || "0.12.0"}</div>
                 <div className="s" role="status" aria-live="polite">
                   {note}
                   {available?.notes && (
@@ -855,7 +858,9 @@ export function Settings() {
             </div>
             <div className="settings-row">
               <div className="settings-label">
-                <div className="k">Quiet mode</div>
+                <div className="k">
+                  Quiet mode <TermHelp id="quiet-mode" label="Quiet mode" />
+                </div>
                 <div className="s">
                   Run Linux engines at below-normal priority so Windows stays cool and responsive.
                   Quiet mode also engages by itself while Windows Battery Saver is on.
@@ -871,7 +876,9 @@ export function Settings() {
             </div>
             <div className="settings-row">
               <div className="settings-label">
-                <div className="k">Host-load guard</div>
+                <div className="k">
+                  Host-load guard <TermHelp id="host-load-guard" label="Host-load guard" />
+                </div>
                 <div className="s">
                   When other Windows apps keep this PC above 85% CPU for a few seconds, Linux
                   machines drop to below-normal priority so Windows stays responsive, and return to
@@ -905,7 +912,9 @@ export function Settings() {
             </div>
             <div className="settings-row">
               <div className="settings-label">
-                <div className="k">Restore points to keep</div>
+                <div className="k">
+                  Restore points to keep <TermHelp id="restore-point" label="Restore points" />
+                </div>
                 <div className="s">
                   Each new restore point removes older ones beyond this number, so the disk does not
                   keep growing. 0 keeps every restore point until you delete it yourself.
@@ -934,7 +943,7 @@ export function Settings() {
             <button className="btn primary" onClick={save} disabled={!dirty || saving}>
               <Save size={15} /> {saving ? "Saving…" : dirty ? "Save changes" : "Saved"}
             </button>
-            <span className="version">AnyOS {version || "0.11.0"}</span>
+            <span className="version">AnyOS {version || "0.12.0"}</span>
           </div>
 
           <div className="section-label">

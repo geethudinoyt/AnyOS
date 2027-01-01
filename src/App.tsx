@@ -9,6 +9,7 @@ import { ShortcutsModal } from "./components/ShortcutsModal";
 import { WhatsNewModal } from "./components/WhatsNewModal";
 import { ReleaseNotesModal } from "./components/ReleaseNotesModal";
 import { HelpCenterModal } from "./components/HelpCenterModal";
+import { GlossaryModal } from "./components/GlossaryModal";
 import { Library } from "./screens/Library";
 import { StorageAlertModal } from "./components/StorageAlertModal";
 import { DidYouKnow } from "./components/DidYouKnow";
@@ -56,7 +57,8 @@ export default function App() {
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
   const [helpCenterOpen, setHelpCenterOpen] = useState(false);
-  const [appVersion, setAppVersion] = useState("0.11.0");
+  const [glossaryTerm, setGlossaryTerm] = useState<string | null | undefined>(undefined);
+  const [appVersion, setAppVersion] = useState("0.12.0");
   const settings = useStore((s) => s.settings);
   const updateCheckStarted = useRef(false);
   const preloadStarted = useRef(false);
@@ -118,12 +120,17 @@ export default function App() {
     const onWhatsNew = () => setWhatsNewOpen(true);
     const onReleaseNotes = () => setReleaseNotesOpen(true);
     const onHelpCenter = () => setHelpCenterOpen(true);
+    const onTerm = (e: Event) => {
+      const id = (e as CustomEvent<{ id?: string | null }>).detail?.id ?? null;
+      setGlossaryTerm(id);
+    };
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("anyos:open-palette", onOpen);
     window.addEventListener("anyos:shortcuts", onShortcuts);
     window.addEventListener("anyos:whats-new", onWhatsNew);
     window.addEventListener("anyos:release-notes", onReleaseNotes);
     window.addEventListener("anyos:help-center", onHelpCenter);
+    window.addEventListener("anyos:what-does-this-mean", onTerm);
     return () => {
       window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("anyos:open-palette", onOpen);
@@ -131,6 +138,7 @@ export default function App() {
       window.removeEventListener("anyos:whats-new", onWhatsNew);
       window.removeEventListener("anyos:release-notes", onReleaseNotes);
       window.removeEventListener("anyos:help-center", onHelpCenter);
+      window.removeEventListener("anyos:what-does-this-mean", onTerm);
     };
   }, []);
 
@@ -398,6 +406,9 @@ export default function App() {
         />
       )}
       {helpCenterOpen && <HelpCenterModal onClose={() => setHelpCenterOpen(false)} />}
+      {glossaryTerm !== undefined && (
+        <GlossaryModal initialTerm={glossaryTerm} onClose={() => setGlossaryTerm(undefined)} />
+      )}
 
       <div className="toast-wrap" role="region" aria-label="Notifications" aria-live="polite">
         {toasts.map((t) => (

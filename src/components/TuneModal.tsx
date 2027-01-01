@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useEscapeKey } from "../lib/useEscape";
+import { TermHelp } from "./TermHelp";
 import {
   Cpu,
   Gauge,
@@ -215,7 +216,7 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
           <div className="field" style={{ marginTop: 18 }}>
             <label htmlFor="tune-ram">
               <MemoryStick size={13} style={{ verticalAlign: -2, marginRight: 5 }} />
-              Memory <span className="range-value">{ramGb} GB</span>
+              Memory <TermHelp id="memory" label="Memory" /> <span className="range-value">{ramGb} GB</span>
             </label>
             <input
               id="tune-ram"
@@ -236,7 +237,7 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
           <div className="field" style={{ marginTop: 14 }}>
             <label htmlFor="tune-cpus">
               <Cpu size={13} style={{ verticalAlign: -2, marginRight: 5 }} />
-              Processors <span className="range-value">{cpus} vCPU</span>
+              Processors <TermHelp id="vcpu" label="Processors" /> <span className="range-value">{cpus} vCPU</span>
             </label>
             <input
               id="tune-cpus"
@@ -257,7 +258,7 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
           <div className="field" style={{ marginTop: 14 }}>
             <label htmlFor="tune-disk">
               <HardDrive size={13} style={{ verticalAlign: -2, marginRight: 5 }} />
-              Disk <span className="range-value">{diskGb} GB</span>
+              Disk <TermHelp id="virtual-disk" label="Disk" /> <span className="range-value">{diskGb} GB</span>
             </label>
             <input
               id="tune-disk"
@@ -280,7 +281,7 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
           <div className="field" style={{ marginTop: 18 }}>
             <label>
               <Gauge size={13} style={{ verticalAlign: -2, marginRight: 5 }} />
-              Performance mode
+              Performance mode <TermHelp id="performance-mode" label="Performance mode" />
             </label>
             <div className="gpu-mode-grid" role="radiogroup" aria-label="Performance mode">
               {PERF_MODES.map((opt) => (
@@ -307,7 +308,7 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
           <div className="field" style={{ marginTop: 18 }}>
             <label>
               <Monitor size={13} style={{ verticalAlign: -2, marginRight: 5 }} />
-              Display &amp; 3D
+              Display &amp; 3D <TermHelp id="hardware-3d" label="Display and 3D" />
             </label>
             <div className="gpu-mode-grid" role="radiogroup" aria-label="Display mode">
               {[
@@ -367,7 +368,8 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
                 disabled={saving || (running && Boolean(vm.safe_mode))}
               />
               <span>
-                <b>Offline practice machine</b> — the network kill switch blocks internet and LAN
+                <b>Offline practice machine</b>
+                <TermHelp id="offline" label="Offline practice machine" /> — the network kill switch blocks internet and LAN
                 access from inside Linux while the terminal, agent and AnyOS tools keep working.
                 Applies immediately on a running machine and on every start.
               </span>
@@ -380,7 +382,8 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
                 disabled={saving}
               />
               <span>
-                <b>Ephemeral machine</b> — its disk resets to a clean copy of the base image every
+                <b>Ephemeral machine</b>
+                <TermHelp id="ephemeral" label="Ephemeral machine" /> — its disk resets to a clean copy of the base image every
                 time it shuts down, like a fresh practice PC. Files in the shared folder are kept.
               </span>
             </label>

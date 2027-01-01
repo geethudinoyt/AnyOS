@@ -1,9 +1,10 @@
 # AnyOS roadmap: the 150 upgrades
 
-Status as of AnyOS **v0.11.0**. Every item from the 150-upgrade list is tracked here; items without a status in the table below are **Planned** (not implemented yet). A tickable working copy of all 150 items is in [BUILD_LIST.md](../BUILD_LIST.md).
+Status as of AnyOS **v0.12.0**. Every item from the 150-upgrade list is tracked here; items without a status in the table below are **Planned** (not implemented yet). A tickable working copy of all 150 items is in [BUILD_LIST.md](../BUILD_LIST.md).
 
 ## Legend
 
+- **Shipped v0.12.0** - install previews, catalog check, glossary, update history and cached image reuse: exact app download/disk sizes and free-space warnings before installs, App catalog package check against current repositories, plain-language "What does this mean?" glossary with "Why this matters", per-PC update history in Release notes, and an explicit cached-image reuse flow. Also fixed a Packs space-warning unit bug.
 - **Shipped v0.11.0** - sharing and pack polish: guided shared-folder demo, Library app shortcuts, Pack Update and Keep/Deep-clean removal, hardware-aware Pack recommendations, Did-you-know loading/empty tips, first-command milestone, personalised What's New and the offline Help Center.
 - **Shipped v0.10.0** - next feature batch: contextual Help, first-run PC check, Linux alternative search, Flatpak + Flathub setup, Starter essentials pack, post-install Open app, distro filters and compatibility badges, custom ISO auto-detection, release notes viewer, update signing details, guest port auto-preview, interactive lessons and terminal/toast Explain.
 - **Shipped v0.8.0** - implemented and verified in this release (files, sharing & privacy: offline practice kill switch, VM file browser, shared-folder sync controls, activity log and health check, Send to PC right-click action, clipboard history with auto-clear and never-remember-secrets rule, move files between machines, ephemeral reset, secure wipe delete, secret warnings on backups and config export).
@@ -14,6 +15,16 @@ Status as of AnyOS **v0.11.0**. Every item from the 150-upgrade list is tracked 
 - **Shipped earlier** - already delivered in v0.3.x or v0.4.x.
 - **Partial** - a useful part is shipped; the remaining part is still planned.
 - **Planned** - not implemented yet; kept on the backlog.
+
+## v0.12.0 batch (5 shipped)
+
+| # | Upgrade | Status | What shipped |
+| --- | --- | --- | --- |
+| 5 | Plain-language "What does this mean?" panel for technical terms and errors, with a "Why this matters" sentence. | **Shipped v0.12.0** | Offline glossary modal "What does this mean?" (17 terms: memory, vCPU, qcow2 disk, performance mode, Hardware 3D, VNC, offline practice, ephemeral, restore point, quiet mode, host-load guard, auto-extend, WHPX, Flatpak, port forwarding, containers, cloud image) with an "In plain words" definition and a highlighted "Why this matters" callout. `TermHelp` ? buttons sit beside key labels in Tune (7) and Settings (4); also opened from the command palette or `anyos:what-does-this-mean`. Verified live: Memory ? opened the glossary over Tune, palette search listed 17 terms and showed Flatpak, and nested-dialog Escape now closes only the top dialog (Escape stack in `useEscape.ts`). |
+| 29 | Disk-space warning before installs: "This needs X GB inside Linux; Y GB free." | **Shipped v0.12.0** | `preview_app_install` resolves exact apt sizes before the install confirmation using `sudo apt-get install --assume-no` (newer apt 3.x hides the size summary in `--simulate`), reporting download MB, disk MB and already-installed packages. Apps confirmations show "This needs about X to download. This needs about Y inside Linux; Z free." and warn only when the install truly exceeds free space; Packs use the same wording and inline card warning. Packages missing from the machine's repositories stop before install with a clear error toast. Also fixed a Packs space-warning unit bug (MB compared to MB correctly) and free-space units in Apps. Verified live on Workbench: Blender showed "This needs about 89 MB to download. This needs about 390 MB inside Linux; 51.9 GB free."; VLC/GIMP (already installed) said no download is needed; Anki stopped with "anki was not found in this machine's repositories"; Packs Containers dialog showed "Download: about 38 MB. This needs about 164 MB inside Linux; 51.9 GB free." with no false warning. |
+| 34 | App catalog refresh check so package names stay current with distro repos. | **Shipped v0.12.0** | Apps → Check catalog (`check_app_catalog`) refreshes the machine's package lists with `sudo apt-get update -qq` and checks every catalog package name with `apt-cache show`, showing a dismissible result banner and toast; non-apt machines get an honest unsupported note. Verified live on Workbench (Debian 13): completed and reported "1 package name was not found in this machine's repositories: anki... everything else is available." |
+| 42 | Explicit "reuse this image" flow for creating a second VM from cached images. | **Shipped v0.12.0** | `cached_images` lists verified image filenames and sizes already in the shared image cache. Distros cards show an "On this PC" badge and "Reuse cached" button; the distro detail page shows the badge and "Reuse cached <name>" with a native confirmation titled "Reuse cached Linux image" (no download needed); the Library picker (zero machines) shows "On this PC - reuse without downloading", drops the download from its estimate and explains that the cached image is verified and reused. Verified live with a cached image present: Distros card badge and button, detail badge and confirmation dialog title. The Library picker uses the same `cached_images` data and badge logic but was not exercised live with zero personal machines. |
+| 101 | Update history: installed versions, dates, signatures and changelog. | **Shipped v0.12.0** | Local `update-history.json` (newest first, max 50) appends installed app updates (`install_app_update`: version, UTC date, channel, signature verified, release notes) and Engine/Workbench content updates (`bootstrap_install_update`: version, date, updated components). Settings → Release notes has a "This PC's update history" tab listing entries with version, date, "Signature verified" badge, kind, channel and notes, plus a clear empty state. Verified live: empty state showed "No updates installed on this PC yet", then two seeded entries rendered with versions, dates, badges and notes; append/dedupe is unit tested. |
 
 ## v0.11.0 batch (9 shipped)
 
@@ -119,7 +130,7 @@ Status as of AnyOS **v0.11.0**. Every item from the 150-upgrade list is tracked 
 | 124 | One-click guest-agent token rotation. | **Shipped v0.5.1** | Settings Rotate token restarts the guest agent with a fresh secret and folder sync; verified old token returns 401 and new token returns 200 on /health. |
 | 14 | “Did you know?” tips in loading, empty and success states. | Shipped v0.11.0 |
 | 26 | Pack recommendations based on hardware, free disk and already-installed packs. | Shipped v0.11.0 |
-| 101 | Update history: installed versions, dates, signatures and changelog. | **Partial** | Update install events (version + channel) are recorded in the local history; signatures/changelog details are not stored per update yet. |
+| 101 | Update history: installed versions, dates, signatures and changelog. | **Shipped v0.12.0** | Installed updates are saved to `update-history.json` with version, date, channel, signature status and release notes, and shown in Release notes → This PC's update history. Verified live with empty and seeded history. |
 | 149 | Learning milestones: first VM, first terminal command, first shared file, first Pack installed. | Shipped v0.11.0 |
 | 150 | “What’s new” tour after each update highlighting only features relevant to that user. | Shipped v0.11.0 |
 ## v0.5.0 sprint (the 10 highlighted items)
@@ -143,13 +154,13 @@ Status as of AnyOS **v0.11.0**. Every item from the 150-upgrade list is tracked 
 | --- | --- | --- | --- |
 | 76 | Native GPU/3D presenter (GL/Vulkan) with per-VM GPU mode and software fallback. | **Shipped v0.7.0** | Hardware 3D presenter implemented; v0.7.0 fixed GL window selection, DPI and geometry, with automatic VNC fallback and VNC as the default. |
 | 4 | Starter-project folders in `~/AnyOS` per preset (HTML page, Python script, Arduino sketch, spreadsheet, etc.). | Shipped v0.5.0 | Each launcher role writes starter files into the shared folder (~/AnyOS/Starter): HTML, Python, Bash, C/Makefile, Arduino sketch, notes, study plan, etc. Existing files are never overwritten. |
-| 5 | Plain-language “What does this mean?” panel for technical terms and errors, with a “Why this matters” sentence. | Partial | Linux Coach gives plain-language meanings and next steps for common errors and some terms; there is no inline glossary popover on every label yet. |
+| 5 | Plain-language “What does this mean?” panel for technical terms and errors, with a “Why this matters” sentence. | **Shipped v0.12.0** | Offline "What does this mean?" glossary with 17 terms, plain-language definitions and "Why this matters"; ? buttons in Tune and Settings plus command palette, and Linux Coach still handles error explanations. |
 | 9 | Automatic safe defaults for new VMs based on host capacity and free disk. | Shipped earlier | Host-aware recommended RAM/vCPU/disk defaults and one-time Workbench auto-tune (v0.4.0) plus host-capacity-aware Tune panel. |
 | 10 | Friendlier progress copy and “what’s happening now” explanations during setup and downloads. | Shipped earlier | Automatic setup streams step-by-step progress and failure explanations; Packs/Apps stream install output lines (v0.3-v0.5). |
 | 12 | Dismissible desktop tour on first Xfce login pointing out menu, terminal, files and Start Here. | Partial | First Workbench login shows the guided First Steps checklist (and it can be reopened from the Desktop); it is a checklist window rather than an animated desktop tour. |
 | 15 | One-click “Start over safely” dialog that explains exactly what is kept and what is removed. | Shipped earlier | Settings > Start over explains kept vs removed items before resetting. |
 | 17 | Persist installed app state across restarts like Packs now do. | Shipped v0.5.0 | Installed apps are recorded in ~/.local/share/anyos/apps/<id>.list inside the guest and read back by the Apps page after restarts; Uninstall removes only packages recorded at install time. |
-| 29 | Disk-space warning before installs: “This needs X GB inside Linux; Y GB free.” | Partial | Packs and Apps confirmations now show free space inside Linux and warn when a chosen Pack variant needs more than is free (plus live storage alerts/extension from v0.4.1). Exact per-app download estimates are not known before apt resolves them. |
+| 29 | Disk-space warning before installs: “This needs X GB inside Linux; Y GB free.” | **Shipped v0.12.0** | Exact apt download/disk preview before app installs (`preview_app_install`), free-space warnings in Apps and Packs confirmations and pack cards, plus live storage alerts/extension. Verified live with Blender (89 MB download / 390 MB disk / 51.9 GB free) and Packs Containers. |
 | 44 | VM hardware editor while stopped: RAM, vCPU, disk, network, USB, display. | Partial | Tune edits RAM, vCPU, disk (stopped) and display/3D mode; network/USB device editing is not in the panel. |
 | 45 | Live disk growth for Linux guests, expanding partitions and filesystems through the agent. | Shipped earlier | Live disk growth via QEMU block_resize + online growpart/resize2fs or XFS/btrfs/LVM (v0.4.0) and automatic low-storage alerts with live extension (v0.4.1). |
 | 48 | Audio output from guest to Windows with a volume/mute control. | **Shipped v0.7.0** | Desktop toolbar Machine sound popover: volume 0-100 % and mute over SSH/PulseAudio; verified live. |
@@ -172,7 +183,7 @@ Status as of AnyOS **v0.11.0**. Every item from the 150-upgrade list is tracked 
 | 2 | ⭐ “What do you want to do?” launcher on first desktop open: Learn Linux, Code, Write, Study, Build, Tinker. (highlighted) | Shipped v0.5.0 |
 | 3 | Role presets (Student, Developer, Creator, Tinkerer, Office) that choose packs, wallpaper, starter files and settings. | Planned |
 | 4 | Starter-project folders in `~/AnyOS` per preset (HTML page, Python script, Arduino sketch, spreadsheet, etc.). | Shipped v0.5.0 |
-| 5 | Plain-language “What does this mean?” panel for technical terms and errors, with a “Why this matters” sentence. | Partial |
+| 5 | Plain-language “What does this mean?” panel for technical terms and errors, with a “Why this matters” sentence. | Shipped v0.12.0 |
 | 6 | Contextual `?` help buttons on every screen that open the matching Learn section. | Shipped v0.10.0 |
 | 7 | Built-in interactive first-hour tutorial VM that can be reset on demand. | Planned |
 | 8 | First-run hardware check wizard explaining RAM, CPU and disk, and recommending safe VM defaults. | Shipped v0.10.0 |
@@ -201,12 +212,12 @@ Status as of AnyOS **v0.11.0**. Every item from the 150-upgrade list is tracked 
 | 26 | Pack recommendations based on hardware, free disk and already-installed packs. | Shipped v0.11.0 |
 | 27 | App shortcuts in the Library that launch a guest application directly. | Shipped v0.11.0 |
 | 28 | Per-package progress, ETA and download speed breakdown during installs. | Planned |
-| 29 | Disk-space warning before installs: “This needs X GB inside Linux; Y GB free.” | Partial |
+| 29 | Disk-space warning before installs: “This needs X GB inside Linux; Y GB free.” | Shipped v0.12.0 |
 | 30 | One-click Flatpak + Flathub setup for apt-based machines. | Shipped v0.10.0 |
 | 31 | Desktop shortcut to GNOME Software / KDE Discover / Xfce software centre. | Planned |
 | 32 | Curated “Starter essentials” pack for users who want a fuller toolbox in one click. | Shipped v0.10.0 |
 | 33 | “My setup recipe” save/restore of installed apps and packs for new machines. | Planned |
-| 34 | App catalog refresh check so package names stay current with distro repos. | Planned |
+| 34 | App catalog refresh check so package names stay current with distro repos. | Shipped v0.12.0 |
 | 35 | Post-install “Where is it?” toast with a button to open the new app. | Shipped v0.10.0 |
 
 ### Distros, VMs & devices (36–55)
@@ -219,7 +230,7 @@ Status as of AnyOS **v0.11.0**. Every item from the 150-upgrade list is tracked 
 | 39 | Compatibility badges per distro: agent, shared folders, clipboard, auto-resize, snapshots. | Shipped v0.10.0 |
 | 40 | Custom ISO wizard with automatic distro detection and metadata suggestions. | Shipped v0.10.0 |
 | 41 | Image library manager: verify, rename, delete, re-download and see disk usage. | Planned |
-| 42 | Explicit “reuse this image” flow for creating a second VM from cached images. | Planned |
+| 42 | Explicit “reuse this image” flow for creating a second VM from cached images. | Shipped v0.12.0 |
 | 43 | VM clone, rename, duplicate, archive and export/import (`.qcow2`/`.ova`). | Planned |
 | 44 | VM hardware editor while stopped: RAM, vCPU, disk, network, USB, display. | Partial |
 | 45 | Live disk growth for Linux guests, expanding partitions and filesystems through the agent. | Shipped earlier |
@@ -293,7 +304,7 @@ Status as of AnyOS **v0.11.0**. Every item from the 150-upgrade list is tracked 
 | 98 | Doctor detail view with per-check “Fix” and “Re-run this check” buttons. | Shipped v0.6.0 | Settings → Self-check: every row has Re-run (`doctor_check_one`) and repairable rows have Fix (`doctor_fix`); new Shared folders check. Verified live by breaking and fixing the share folder. |
 | 99 | Diagnostics bundle export (logs, versions, disk checks) with a privacy preview. | Shipped v0.5.1 |
 | 100 | Crash recovery that keeps the VM alive, reopens the display and offers logs. | Partial |
-| 101 | Update history: installed versions, dates, signatures and changelog. | Partial |
+| 101 | Update history: installed versions, dates, signatures and changelog. | Shipped v0.12.0 |
 | 102 | Settings and machine-config backup/restore across PCs. | Shipped v0.5.1 |
 | 103 | “Run self-test” button covering engine, Workbench, shares, network and agent end to end. | Shipped v0.6.0 | `run_self_test`: engine, Workbench, content, WHPX, disk, display stream, agent, shared-folder round-trip, Linux network and port forwards. Verified live (running 10 passed/1 skipped, stopped 6/5, Safe mode 9/2). |
 | 104 | Safe-mode launch without packs/shares to isolate problems. | Shipped v0.6.0 | Safe mode start from the machine card: no folder sync, port forwards, audio, agent install or starter extras; always VNC; cleared on stop; pill on card and desktop toolbar. Verified live. |

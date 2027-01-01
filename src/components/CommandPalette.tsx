@@ -97,6 +97,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       { id: "act-whats-new", group: "Actions", label: "What's new", sub: "Highlights of this AnyOS version", icon: Sparkles, keywords: "update changes release notes tour", run: () => { onClose(); window.dispatchEvent(new Event("anyos:whats-new")); } },
       { id: "act-release-notes", group: "Actions", label: "Release notes & update history", sub: "Every app version plus Engine and Workbench notes", icon: Keyboard, keywords: "changelog history versions content updates signing", run: () => { onClose(); window.dispatchEvent(new Event("anyos:release-notes")); } },
       { id: "act-help-center", group: "Actions", label: "Help Center", sub: "Searchable offline guides for every part of AnyOS", icon: LifeBuoy, keywords: "help docs guide manual troubleshooting offline", run: () => { onClose(); window.dispatchEvent(new Event("anyos:help-center")); } },
+      { id: "act-glossary", group: "Actions", label: "What does this mean?", sub: "Plain-language glossary with why each term matters", icon: LifeBuoy, keywords: "glossary terms explain vcpu qcow2 snapshot whpx flatpak", run: () => { onClose(); window.dispatchEvent(new CustomEvent("anyos:what-does-this-mean", { detail: { id: null } })); } },
     ];
 
     const machineItems: PaletteItem[] = [];

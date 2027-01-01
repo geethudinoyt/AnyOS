@@ -836,6 +836,7 @@ pub async fn bootstrap_install_update(app: AppHandle) -> Result<UpdateCheck, Str
     if SETUP_RUNNING.swap(true, Ordering::SeqCst) {
         return Err("Another setup or update is already running.".into());
     }
+    let mut updated_components: Vec<String> = Vec::new();
     let outcome: Result<Manifest, String> = async {
         let client = build_client()?;
         let remote = fetch_remote_manifest(&client).await?;
@@ -879,6 +880,7 @@ pub async fn bootstrap_install_update(app: AppHandle) -> Result<UpdateCheck, Str
                 false,
             )
             .await?;
+            updated_components.push(format!("{} {}", c.name, c.version));
             done_before = done_before.saturating_add(c.size_bytes);
         }
         save_cached_manifest(&remote)?;
@@ -887,6 +889,16 @@ pub async fn bootstrap_install_update(app: AppHandle) -> Result<UpdateCheck, Str
     .await;
     SETUP_RUNNING.store(false, Ordering::SeqCst);
     let remote = outcome?;
+    if !updated_components.is_empty() {
+        crate::updates::append_update_history(crate::updates::UpdateHistoryEntry {
+            version: remote.version.clone(),
+            date: crate::clock::utc_rfc3339(),
+            kind: "content".into(),
+            channel: "stable".into(),
+            signed: true,
+            notes: format!("Updated {}", updated_components.join(", ")),
+        });
+    }
     emit_simple(
         &app,
         "updated",

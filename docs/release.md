@@ -330,6 +330,21 @@ CI run `52360409679` passed and Release workflow run `52360428401` succeeded (Wo
 
 Public bootstrap.json and latest.json report 0.6.0 with matching hashes/notes; all asset URLs return HTTP 200 with matching lengths. Release body updated with the v0.6.0 highlights.
 
+## v0.12.0 Install previews, catalog check, glossary, update history and cached images
+
+Version 0.12.0 is the current source release on `main`. It has **not** been tagged or published on GitHub yet; the last published GitHub release is v0.8.0 below. It ships 5 more verified roadmap items (checklist 94 done / 4 partial / 52 planned of 150): exact app install preview with download/disk sizes and free-space warnings (#29), App catalog refresh check (#34), plain-language "What does this mean?" glossary with "Why this matters" (#5), local update history in Release notes (#101) and explicit cached-image reuse (#42). It also fixes a Packs space-warning unit bug (MB compared to MB) and nested-dialog Escape handling. See README "What is new in v0.12.0", `docs/ROADMAP.md`, `docs/PLAN.md` and `BUILD_LIST.md`.
+
+Local unsigned builds from this checkout (release profile, `createUpdaterArtifacts: false` config override):
+
+| Artifact | Size | SHA-256 |
+|---|---:|---|
+| `AnyOS_0.12.0_x64-setup.exe` | 15,139,061 bytes | `62bf7ec2de3a18b1e9a17042e5c006a72713db97e2e2c1501d7a258f1766da81` |
+| `AnyOS_0.12.0_x64_en-US.msi` | 17,555,456 bytes | `7e535697c911ed4e5f01298cb5391076f3d8223486db99de0ba0b467987ac85f` |
+| `anyos-build.exe` | 2,143,744 bytes | `f35053928d33aa8457623c23b1149445b479db0492531d97cb2bdca39308155f` |
+| `anyos.exe` (after bundle type patching) | 15,752,704 bytes | `b7f5330fd27b8ab4315754e75cf6a3b68bd59ff73dbade198106ac8a1248a6f4` |
+
+No v0.12.0 engine/Workbench content release or updater signatures were produced locally; push a `v0.12.0` tag to let the Release workflow build and publish those with the production signing key. The installed local Dev helper at `%LOCALAPPDATA%\AnyOS\bin\anyos-build.exe` was updated to 0.12.0, passes `doctor` (status ready) and the piped-capture build test returned exit 0 with valid JSON in 20.4 s.
+
 ## v0.11.0 Sharing, Packs, Library shortcuts and Help Center
 
 Version 0.11.0 is the current source release on `main`. It has **not** been tagged or published on GitHub yet; the last published GitHub release is v0.8.0 below. It ships 9 more verified roadmap items (checklist 89 done / 7 partial / 54 planned of 150): guided shared-folder demo (#11), Did-you-know loading/empty/success tips (#14), Pack Update (#18), per-pack Keep/Deep-clean removal (#20), hardware-aware Pack recommendations (#26), Library app shortcuts for installed GUI apps (#27), offline Help Center with 12 guides (#106), first-command Shell starter milestone (#149) and a tailored What's New tour (#150). See README "What is new in v0.11.0", `docs/ROADMAP.md` and `BUILD_LIST.md`.

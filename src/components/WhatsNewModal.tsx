@@ -20,43 +20,38 @@ function hasRunning(vms: Vm[]) {
 
 const HIGHLIGHTS: Highlight[] = [
   {
-    title: "Try the shared folder in two clicks",
-    body: "Learn now has a guided shared-folder demo for a running Linux machine: send a test file from Windows into ~/AnyOS, then create one inside Linux and collect it back to Windows.",
-    relevant: (vms) => hasRunning(vms),
-  },
-  {
-    title: "Launch apps straight from the Library",
-    body: "Running machine cards now show shortcuts for the GUI apps you installed through AnyOS. Click one to open it on the Linux desktop without opening a terminal or the Apps page first.",
-    relevant: (vms) => hasRunning(vms),
-  },
-  {
-    title: "Packs can update, and remove the way you want",
-    body: "Installed Packs now have an Update button that upgrades only their packages. Removing a Pack offers Keep shared dependencies (the safe default) or Deep clean, which also runs apt autoremove to free more disk space. Pack recommendations now consider this PC's RAM, CPU threads and host disk too.",
-    relevant: (vms) => hasMachine(vms),
-  },
-  {
-    title: "A full offline Help Center",
-    body: "The sidebar now has Help Center: searchable local guides for first steps, machines, shared folders, ports, apps, packs, backups, GPU and troubleshooting. No internet needed. The Help button on each screen still jumps straight to the matching Learn section.",
+    title: "Exact size before installing an app",
+    body: "Apps now checks the package simulation first and shows exactly how much will be downloaded and installed, with a clear “This needs about X inside Linux; Y free.” warning when disk space is tight. Packs confirmations and cards use the same warning.",
     relevant: () => true,
   },
   {
-    title: "Your first command now counts",
-    body: "Shell starter now unlocks when you type your first command in a terminal, not just when you open one. Learn's first-hour steps are still checkable with progress saved on this PC.",
+    title: "Check the app catalog against your machine",
+    body: "On a running apt-based machine, Check catalog refreshes its package lists and verifies every catalog package name, telling you if anything is missing so an install never fails halfway.",
     relevant: (vms) => hasMachine(vms),
+  },
+  {
+    title: "“What does this mean?” in plain words",
+    body: "A new offline glossary explains 17 technical terms with a Why this matters sentence. Look for the small ? buttons beside key labels in Tune and Settings, or open it from the command palette.",
+    relevant: () => true,
+  },
+  {
+    title: "Reuse images you already downloaded",
+    body: "Distros and the Library picker now show when an image is already on this PC and offer Reuse cached to create another machine from it without downloading again. A small On this PC badge marks it.",
+    relevant: (vms) => hasMachine(vms),
+  },
+  {
+    title: "This PC's update history",
+    body: "Settings → Release notes has a new This PC tab: installed app and Engine/Workbench updates are recorded locally with version, date, channel, verified signature and release notes.",
+    relevant: () => true,
   },
   {
     title: "New here? Start with the Library",
-    body: "Pick AnyOS Workbench or any Linux in the Library, run the four-step PC check first, and use the Help button on every screen whenever a term is unfamiliar.",
+    body: "Pick AnyOS Workbench or any Linux in the Library, run the four-step PC check first, and use the Help button or Help Center whenever a term is unfamiliar.",
     relevant: (vms) => !hasMachine(vms),
   },
   {
-    title: "Tips while things load",
-    body: "“Did you know?” tips now appear in loading states (setup, splash and page loading), empty search results and Learn, alongside the Apps and Packs tips.",
-    relevant: () => true,
-  },
-  {
     title: "A tour tailored to this PC",
-    body: "This What's New sheet now picks the notes that fit what you actually have installed and running. You can always browse every app and content update in Settings → Release notes.",
+    body: "This What's New sheet picks the notes that fit what you actually have installed and running. You can always browse every app and content update in Settings → Release notes.",
     relevant: () => true,
   },
 ];

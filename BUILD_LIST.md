@@ -1,10 +1,10 @@
 # AnyOS build list: all 150 upgrades
 
-Status as of **AnyOS v0.11.0**. This is the working checklist of every upgrade in the original 150-item list, grouped by theme and in the original order.
+Status as of **AnyOS v0.12.0**. This is the working checklist of every upgrade in the original 150-item list, grouped by theme and in the original order.
 
-- **Done and verified:** 89 of 150 -- checked boxes (`Shipped v0.11.0`, `Shipped v0.10.0`, `Shipped v0.8.0`, `Shipped v0.7.0`, `Shipped v0.6.0`, `Shipped v0.5.1`, `Shipped v0.5.0`, `Shipped earlier`)
-- **Started / partial:** 7 -- unchecked, labelled `Partial`
-- **Not started yet:** 54 -- unchecked, labelled `Planned`
+- **Done and verified:** 94 of 150 -- checked boxes (`Shipped v0.12.0`, `Shipped v0.11.0`, `Shipped v0.10.0`, `Shipped v0.8.0`, `Shipped v0.7.0`, `Shipped v0.6.0`, `Shipped v0.5.1`, `Shipped v0.5.0`, `Shipped earlier`)
+- **Started / partial:** 4 -- unchecked, labelled `Partial`
+- **Not started yet:** 52 -- unchecked, labelled `Planned`
 - **Details, notes and what shipped for each item:** [docs/ROADMAP.md](docs/ROADMAP.md)
 
 How to use this list:
@@ -16,13 +16,13 @@ How to use this list:
 
 ## Build checklist
 
-### Beginner onboarding & UX (1–15) -- 11/15 done
+### Beginner onboarding & UX (1–15) -- 12/15 done
 
 - [x] **1.** ⭐ Guided first-launch checklist inside Workbench: open browser, terminal, files, save a restore point, share a file — with remembered progress. *(Shipped v0.5.0)*
 - [x] **2.** ⭐ “What do you want to do?” launcher on first desktop open: Learn Linux, Code, Write, Study, Build, Tinker. *(Shipped v0.5.0)*
 - [ ] **3.** Role presets (Student, Developer, Creator, Tinkerer, Office) that choose packs, wallpaper, starter files and settings. *(Planned)*
 - [x] **4.** Starter-project folders in `~/AnyOS` per preset (HTML page, Python script, Arduino sketch, spreadsheet, etc.). *(Shipped v0.5.0)*
-- [ ] **5.** Plain-language “What does this mean?” panel for technical terms and errors, with a “Why this matters” sentence. *(Partial)*
+- [x] **5.** Plain-language “What does this mean?” panel for technical terms and errors, with a “Why this matters” sentence. *(Shipped v0.12.0)*
 - [x] **6.** Contextual `?` help buttons on every screen that open the matching Learn section. *(Shipped v0.10.0)*
 - [ ] **7.** Built-in interactive first-hour tutorial VM that can be reset on demand. *(Planned)*
 - [x] **8.** First-run hardware check wizard explaining RAM, CPU and disk, and recommending safe VM defaults. *(Shipped v0.10.0)*
@@ -34,7 +34,7 @@ How to use this list:
 - [x] **14.** “Did you know?” tips in loading, empty and success states. *(Shipped v0.11.0)*
 - [x] **15.** One-click “Start over safely” dialog that explains exactly what is kept and what is removed. *(Shipped earlier)*
 
-### Workbench, Packs & apps (16–35) -- 11/20 done
+### Workbench, Packs & apps (16–35) -- 13/20 done
 
 - [x] **16.** ⭐ Install, update and uninstall actions for the Apps catalog, matching Packs. *(Shipped v0.5.0)*
 - [x] **17.** Persist installed app state across restarts like Packs now do. *(Shipped v0.5.0)*
@@ -49,15 +49,15 @@ How to use this list:
 - [x] **26.** Pack recommendations based on hardware, free disk and already-installed packs. *(Shipped v0.11.0)*
 - [x] **27.** App shortcuts in the Library that launch a guest application directly. *(Shipped v0.11.0)*
 - [ ] **28.** Per-package progress, ETA and download speed breakdown during installs. *(Planned)*
-- [ ] **29.** Disk-space warning before installs: “This needs X GB inside Linux; Y GB free.” *(Partial)*
+- [x] **29.** Disk-space warning before installs: “This needs X GB inside Linux; Y GB free.” *(Shipped v0.12.0)*
 - [x] **30.** One-click Flatpak + Flathub setup for apt-based machines. *(Shipped v0.10.0)*
 - [ ] **31.** Desktop shortcut to GNOME Software / KDE Discover / Xfce software centre. *(Planned)*
 - [x] **32.** Curated “Starter essentials” pack for users who want a fuller toolbox in one click. *(Shipped v0.10.0)*
 - [ ] **33.** “My setup recipe” save/restore of installed apps and packs for new machines. *(Planned)*
-- [ ] **34.** App catalog refresh check so package names stay current with distro repos. *(Planned)*
+- [x] **34.** App catalog refresh check so package names stay current with distro repos. *(Shipped v0.12.0)*
 - [x] **35.** Post-install “Where is it?” toast with a button to open the new app. *(Shipped v0.10.0)*
 
-### Distros, VMs & devices (36–55) -- 10/20 done
+### Distros, VMs & devices (36–55) -- 11/20 done
 
 - [ ] **36.** More verified desktop distros: Fedora Workstation, Pop!_OS, Linux Mint, elementary, openSUSE Tumbleweed, CachyOS, Bazzite, Kali. *(Planned)*
 - [x] **37.** Distro filters and sorting by size, difficulty, desktop, family and purpose. *(Shipped v0.10.0)*
@@ -65,7 +65,7 @@ How to use this list:
 - [x] **39.** Compatibility badges per distro: agent, shared folders, clipboard, auto-resize, snapshots. *(Shipped v0.10.0)*
 - [x] **40.** Custom ISO wizard with automatic distro detection and metadata suggestions. *(Shipped v0.10.0)*
 - [ ] **41.** Image library manager: verify, rename, delete, re-download and see disk usage. *(Planned)*
-- [ ] **42.** Explicit “reuse this image” flow for creating a second VM from cached images. *(Planned)*
+- [x] **42.** Explicit “reuse this image” flow for creating a second VM from cached images. *(Shipped v0.12.0)*
 - [ ] **43.** VM clone, rename, duplicate, archive and export/import (`.qcow2`/`.ova`). *(Planned)*
 - [ ] **44.** VM hardware editor while stopped: RAM, vCPU, disk, network, USB, display. *(Partial)*
 - [x] **45.** Live disk growth for Linux guests, expanding partitions and filesystems through the agent. *(Shipped earlier)*
@@ -126,14 +126,14 @@ How to use this list:
 - [x] **94.** Benchmark button with score and tuning recommendations. *(Shipped v0.6.0)*
 - [x] **95.** Battery/thermal-aware “quiet mode” for VM workloads. *(Shipped v0.7.0)*
 
-### Reliability, updates & self-care (96–110) -- 11/15 done
+### Reliability, updates & self-care (96–110) -- 12/15 done
 
 - [x] **96.** ⭐ Update channel selector (Stable/Beta) plus notify/download/install preferences. *(Shipped v0.5.0)*
 - [ ] **97.** Content-update progress dialog and an explicit “roll back this content update” button. *(Partial)*
 - [x] **98.** Doctor detail view with per-check “Fix” and “Re-run this check” buttons. *(Shipped v0.6.0)*
 - [x] **99.** Diagnostics bundle export (logs, versions, disk checks) with a privacy preview. *(Shipped v0.5.1)*
 - [ ] **100.** Crash recovery that keeps the VM alive, reopens the display and offers logs. *(Partial)*
-- [ ] **101.** Update history: installed versions, dates, signatures and changelog. *(Partial)*
+- [x] **101.** Update history: installed versions, dates, signatures and changelog. *(Shipped v0.12.0)*
 - [x] **102.** Settings and machine-config backup/restore across PCs. *(Shipped v0.5.1)*
 - [x] **103.** “Run self-test” button covering engine, Workbench, shares, network and agent end to end. *(Shipped v0.6.0)*
 - [x] **104.** Safe-mode launch without packs/shares to isolate problems. *(Shipped v0.6.0)*

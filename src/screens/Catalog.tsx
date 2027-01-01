@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ask } from "@tauri-apps/plugin-dialog";
+import { api } from "../lib/api";
 import { Search, Download, Loader2, Check, ArrowUpRight, Plus, Star } from "lucide-react";
 import { useStore } from "../lib/store";
 import { navigate } from "../lib/router";
@@ -35,6 +36,16 @@ export function Catalog({
   const [sort, setSort] = useState("featured");
   const [busy, setBusy] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [cached, setCached] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    api
+      .cachedImages()
+      .then((list) =>
+        setCached(Object.fromEntries(list.map((item) => [item.filename, item.size_bytes]))),
+      )
+      .catch(() => {});
+  }, [catalog.length]);
 
   const categories = useMemo(
     () => ["All", ...Array.from(new Set(catalog.map((c) => c.category)))],
@@ -92,14 +103,22 @@ export function Catalog({
   }, [catalog, q, cat, family, desktop, level, purpose, sort]);
 
   const get = async (d: Distro) => {
-    const size = d.size_mb > 0 ? `\n\nDownload size: about ${formatSize(d.size_mb)}.` : "";
-    const integrity = d.sha256 || d.sha512
-      ? "\nThe file will be checked after it downloads."
-      : "\nHeads up: this entry has no checksum published, so its integrity cannot be verified.";
-    const yes = await ask(
-      `Download ${d.name} ${d.version} from the internet now?${size}${integrity}`,
-      { title: "Download Linux image", kind: "info" },
-    );
+    const cachedBytes = cached[d.filename];
+    const isCached = cachedBytes != null;
+    const yes = isCached
+      ? await ask(
+          `Use the cached copy of ${d.name} ${d.version} already on this PC?\n\n` +
+            `It is about ${formatSize(cachedBytes / 1024 / 1024)} and will be verified, then a new virtual machine is created from it. No download is needed.`,
+          { title: "Reuse cached Linux image", kind: "info" },
+        )
+      : await ask(
+          `Download ${d.name} ${d.version} from the internet now?` +
+            (d.size_mb > 0 ? `\n\nDownload size: about ${formatSize(d.size_mb)}.` : "") +
+            (d.sha256 || d.sha512
+              ? "\nThe file will be checked after it downloads."
+              : "\nHeads up: this entry has no checksum published, so its integrity cannot be verified."),
+          { title: "Download Linux image", kind: "info" },
+        );
     if (!yes) return;
     setBusy(d.id);
     try {
@@ -252,7 +271,8 @@ export function Catalog({
           const dl = downloads[d.filename];
           const pct = dl && dl.total > 0 ? Math.min(100, (dl.downloaded / dl.total) * 100) : 0;
           const downloading = busy === d.id || (dl && dl.total > 0 && pct < 100);
-          const done = dl && dl.total > 0 && pct >= 100;
+          const isCached = cached[d.filename] != null;
+          const done = (dl && dl.total > 0 && pct >= 100) || isCached;
           const shot = mediaFor(d.id).screenshots[0];
           const meta = metaFor(d.id);
 
@@ -312,6 +332,7 @@ export function Catalog({
                     {meta.difficulty}
                   </span>
                   {d.verified && <span className="badge verified">Verified</span>}
+                  {isCached && <span className="badge verified" title="Already downloaded on this PC - reuse it without downloading again">On this PC</span>}
                 </div>
                 <div className="compat-row" aria-label={`${d.name} compatibility`}>
                   {COMPAT_LABELS.map((c) => {
@@ -370,6 +391,7 @@ export function Catalog({
                           get(d);
                         }}
                         disabled={busy !== null}
+                        title={isCached ? "Use the cached image on this PC - no download needed" : undefined}
                       >
                         {busy === d.id ? (
                           <Loader2 size={14} className="spin" />
@@ -378,7 +400,7 @@ export function Catalog({
                         ) : (
                           <Download size={14} />
                         )}
-                        {done ? "Create" : "Get"}
+                        {done ? (isCached ? "Reuse cached" : "Create") : "Get"}
                       </button>
                     </>
                   )}

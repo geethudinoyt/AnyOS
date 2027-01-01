@@ -112,9 +112,9 @@ export function Packs() {
       for (const p of packs) {
         if (next[p.id] || p.variants.length < 2) continue;
         const full = p.variants[0];
-        if (full.disk_mb * 1024 > freeMb) {
+        if (full.disk_mb > freeMb) {
           const lite = p.variants.find((v) => v.id === "lite");
-          if (lite && lite.disk_mb * 1024 <= freeMb) {
+          if (lite && lite.disk_mb <= freeMb) {
             next[p.id] = "lite";
             changed = true;
           }
@@ -264,7 +264,9 @@ export function Packs() {
     const yes = await ask(
       `Install the “${label}” pack inside ${target?.name ?? "this Linux machine"}?\n\n` +
         `Download: about ${formatMb(variant.download_mb)}. ` +
-        `Disk space inside Linux after installation: about ${formatMb(variant.disk_mb)}.\n\n` +
+        `This needs about ${formatMb(variant.disk_mb)} inside Linux` +
+        (freeMb != null ? `; ${formatMb(freeMb)} free.` : ".") +
+        `\n\n` +
         `Packages: ${variant.packages.join(", ")}\n\n` +
         `Needs internet inside Linux. Packages already present in the machine are skipped.${spaceNote}`,
       { title: "Install Workbench Pack", kind: "info" },
@@ -474,7 +476,7 @@ export function Packs() {
           const working = st === "installing" || st === "updating" || st === "uninstalling";
           const variant = variantOf(pack);
           const spaceShort =
-            !isInstalled && freeMb != null && variant.disk_mb * 1024 > freeMb;
+            !isInstalled && freeMb != null && variant.disk_mb > freeMb;
           const hasVariants = pack.variants.length > 1;
           const label = variant.id === "full" ? pack.name : `${pack.name} (${variant.name})`;
           return (

@@ -54,6 +54,40 @@ fn save_custom(list: &[Distro]) -> Result<(), String> {
     .map_err(|e| e.to_string())
 }
 
+#[derive(Serialize, Clone, Debug)]
+pub struct CachedImage {
+    pub filename: String,
+    pub size_bytes: u64,
+}
+
+/// Images already downloaded into the shared cache, so the UI can offer to
+/// reuse them for another machine without downloading again.
+#[tauri::command]
+pub fn cached_images() -> Vec<CachedImage> {
+    let dir = store::images_dir();
+    let mut out: Vec<CachedImage> = std::fs::read_dir(&dir)
+        .map(|entries| {
+            entries
+                .flatten()
+                .filter_map(|entry| {
+                    let name = entry.file_name().to_string_lossy().to_string();
+                    safe_image_filename(&name)?;
+                    let meta = entry.metadata().ok()?;
+                    if !meta.is_file() {
+                        return None;
+                    }
+                    Some(CachedImage {
+                        filename: name,
+                        size_bytes: meta.len(),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    out.sort_by(|a, b| a.filename.cmp(&b.filename));
+    out
+}
+
 #[tauri::command]
 pub fn get_catalog() -> Vec<Distro> {
     let mut list: Vec<Distro> = serde_json::from_str(CATALOG).unwrap_or_default();

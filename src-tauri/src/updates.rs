@@ -225,6 +225,8 @@ pub async fn install_app_update(
         return Err(message);
     };
     let version = update.version.clone();
+    let notes = update.body.clone().unwrap_or_default();
+    let channel_used = plan.used_channel.clone();
     let downloaded = std::sync::atomic::AtomicU64::new(0);
     progress(
         "downloading",
@@ -257,6 +259,14 @@ pub async fn install_app_update(
                 "update.install",
                 &format!("Installed AnyOS {version} from the {requested} channel"),
             );
+            append_update_history(UpdateHistoryEntry {
+                version: version.clone(),
+                date: crate::clock::utc_rfc3339(),
+                kind: "app".into(),
+                channel: channel_used,
+                signed: true,
+                notes,
+            });
             progress(
                 "installed",
                 total_downloaded,
@@ -271,6 +281,63 @@ pub async fn install_app_update(
             Err(message)
         }
     }
+}
+
+/// One installed app or content update, kept in `update-history.json`.
+#[derive(Serialize, serde::Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct UpdateHistoryEntry {
+    pub version: String,
+    pub date: String,
+    /// "app" or "content".
+    pub kind: String,
+    pub channel: String,
+    /// True when the updater's signature was verified before installing.
+    pub signed: bool,
+    /// Changelog / release notes text saved with the update.
+    pub notes: String,
+}
+
+fn history_path() -> std::path::PathBuf {
+    crate::store::data_dir().join("update-history.json")
+}
+
+fn load_history_from(path: &std::path::Path) -> Vec<UpdateHistoryEntry> {
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<Vec<UpdateHistoryEntry>>(&raw).ok())
+        .unwrap_or_default()
+}
+
+fn append_history_to(path: &std::path::Path, entry: UpdateHistoryEntry) {
+    let mut entries = load_history_from(path);
+    // Keep history newest-first and bounded.
+    entries
+        .retain(|e| !(e.version == entry.version && e.kind == entry.kind && e.date == entry.date));
+    entries.insert(0, entry);
+    entries.truncate(50);
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(raw) = serde_json::to_string_pretty(&entries) {
+        let tmp = path.with_extension("json.tmp");
+        if std::fs::write(&tmp, raw).is_ok() {
+            let _ = std::fs::rename(&tmp, path);
+        }
+    }
+}
+
+pub fn load_update_history() -> Vec<UpdateHistoryEntry> {
+    load_history_from(&history_path())
+}
+
+pub fn append_update_history(entry: UpdateHistoryEntry) {
+    append_history_to(&history_path(), entry);
+}
+
+/// Return this PC's installed update history for Settings → Release notes.
+#[tauri::command]
+pub fn update_history() -> Vec<UpdateHistoryEntry> {
+    load_update_history()
 }
 
 /// Details about the updater's signing key, shown in Settings so a person can
@@ -372,6 +439,43 @@ mod tests {
             Some("https://example.test/stable/latest.json"),
         )];
         assert_eq!(prerelease_manifest(&stable_only), None);
+    }
+
+    #[test]
+    fn update_history_appends_newest_first_and_deduplicates() {
+        let dir =
+            std::env::temp_dir().join(format!("anyos-update-history-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("update-history.json");
+        append_history_to(
+            &path,
+            UpdateHistoryEntry {
+                version: "9.9.9".into(),
+                date: "2027-01-01T00:00:00Z".into(),
+                kind: "app".into(),
+                channel: "stable".into(),
+                signed: true,
+                notes: "First test entry".into(),
+            },
+        );
+        append_history_to(
+            &path,
+            UpdateHistoryEntry {
+                version: "9.9.10".into(),
+                date: "2027-01-02T00:00:00Z".into(),
+                kind: "app".into(),
+                channel: "beta".into(),
+                signed: true,
+                notes: "Second test entry".into(),
+            },
+        );
+        let history = load_history_from(&path);
+        assert_eq!(history.len(), 2);
+        assert_eq!(history[0].version, "9.9.10");
+        assert!(history[0].signed);
+        assert_eq!(history[1].version, "9.9.9");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

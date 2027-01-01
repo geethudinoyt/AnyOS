@@ -7,6 +7,21 @@ export interface ReleaseNote {
 
 export const APP_RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.12.0",
+    date: "2027-01-01",
+    title: "Install previews, catalog check, plain-language glossary and update history",
+    highlights: [
+      "Apps now preview exact apt download and disk sizes before installing and warn with 'This needs about X inside Linux; Y free.' when space is tight (Packs confirmations use the same wording and inline warnings).",
+      "Apps → Check catalog refreshes the machine's package lists and checks every catalog package name, reporting anything missing from the distro repositories.",
+      "New plain-language glossary 'What does this mean?' with a Why this matters sentence for 17 technical terms; ? buttons beside key labels in Tune and Settings and an entry in the command palette.",
+      "Release notes & update history now has a This PC tab recording installed app and Engine/Workbench updates with version, date, channel, verified signature and changelog (stored locally in update-history.json, newest 50).",
+      "Explicit cached-image reuse: Distros, distro details and the Library picker show when an image is already on this PC and let you create another machine from it ('Reuse cached') without downloading again.",
+      "Fixed a Packs space-warning unit bug that could flag a Pack as too big when plenty of room was free; Packs cards and confirmation dialogs now compare megabytes to megabytes accurately.",
+      "Apps checks exact apt sizes with a real resolve that aborts safely (--assume-no) because newer apt hides the size summary in --simulate mode; packages missing from the machine's repositories stop before install with a clear message.",
+      "All v0.11.0 features remain: Help Center, share demo, Pack Update and Keep/Deep-clean removal, Library app shortcuts, hardware-aware Pack suggestions, first-command milestone and tailored What's New.",
+    ],
+  },
+  {
     version: "0.11.0",
     date: "2027-01-01",
     title: "Sharing demo, pack updates, Library shortcuts and Help Center",

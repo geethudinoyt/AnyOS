@@ -41,6 +41,7 @@ export function DistroScreen({
   const vms = useStore((s) => s.vms);
   const [busy, setBusy] = useState(false);
   const [shot, setShot] = useState<Screenshot | null>(null);
+  const [cachedBytes, setCachedBytes] = useState<number | null>(null);
 
   const media = mediaFor(distro.id);
   const facts = factsFor(distro.id);
@@ -76,15 +77,39 @@ export function DistroScreen({
     setShot(null);
   }, [distro.id]);
 
+  useEffect(() => {
+    let alive = true;
+    api
+      .cachedImages()
+      .then((list) => {
+        if (!alive) return;
+        const hit = list.find((item) => item.filename === distro.filename);
+        setCachedBytes(hit ? hit.size_bytes : null);
+      })
+      .catch(() => {
+        if (alive) setCachedBytes(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [distro.filename]);
+
   const get = async () => {
-    const size = distro.size_mb > 0 ? `\n\nDownload size: about ${formatSize(distro.size_mb)}.` : "";
-    const integrity = distro.sha256 || distro.sha512
-      ? "\nThe file will be checked after it downloads."
-      : "\nHeads up: this entry has no checksum published, so its integrity cannot be verified.";
-    const yes = await ask(
-      `Download ${distro.name} ${distro.version} from the internet now?${size}${integrity}`,
-      { title: "Download Linux image", kind: "info" },
-    );
+    const yes =
+      cachedBytes != null
+        ? await ask(
+            `Use the cached copy of ${distro.name} ${distro.version} already on this PC?\n\n` +
+              `It is about ${formatSize(cachedBytes / 1024 / 1024)} and will be verified, then a new virtual machine is created from it. No download is needed.`,
+            { title: "Reuse cached Linux image", kind: "info" },
+          )
+        : await ask(
+            `Download ${distro.name} ${distro.version} from the internet now?` +
+              (distro.size_mb > 0 ? `\n\nDownload size: about ${formatSize(distro.size_mb)}.` : "") +
+              (distro.sha256 || distro.sha512
+                ? "\nThe file will be checked after it downloads."
+                : "\nHeads up: this entry has no checksum published, so its integrity cannot be verified."),
+            { title: "Download Linux image", kind: "info" },
+          );
     if (!yes) return;
     setBusy(true);
     try {
@@ -137,6 +162,7 @@ export function DistroScreen({
             </span>
             {meta.beginner && <span className="badge beginner">Best for beginners</span>}
             {distro.verified && <span className="badge verified">Verified</span>}
+            {cachedBytes != null && <span className="badge verified">On this PC · reuse without downloading</span>}
           </div>
 
           <div className="compat-strip" aria-label="Compatibility with AnyOS features">
@@ -170,7 +196,11 @@ export function DistroScreen({
                 ) : (
                   <Download size={15} />
                 )}
-                {dl && pct >= 100 ? `Create ${distro.name}` : `Get ${distro.name}`}
+                {cachedBytes != null
+                  ? `Reuse cached ${distro.name}`
+                  : dl && pct >= 100
+                    ? `Create ${distro.name}`
+                    : `Get ${distro.name}`}
               </button>
             )}
             <button className="btn" onClick={() => open(distro.homepage)}>

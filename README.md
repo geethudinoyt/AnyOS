@@ -63,6 +63,21 @@ Shipped in v0.9.0 and verified end to end in this checkout:
 - **Hardening from the bug hunt:** fixed a Windows pipe-inheritance bug where QEMU started by a short-lived CLI kept the caller's stdout/stderr pipes open (agent harnesses capturing `--json` output could hang); the builder now launches with `bInheritHandles = FALSE`. YAML recipes reject unknown fields and wrong versions, atomic agent-config writes use `MoveFileExW` with unique backup names, rolling-image checksum fallback handles BSD lists, sidecars and versioned checksum files, and `zip` was upgraded to 9.9.0 (all three Dependabot alerts) alongside patched `serde_json`, `serde`, `zbus`, `zvariant` and `field-offset` locks; `cargo audit` reports 0 vulnerabilities.
 - **Docs:** [docs/AGENT_BUILD.md](docs/AGENT_BUILD.md) has CLI, agent connection paths, MCP tools, recipe schema, security model, honest limits and verification notes.
 
+## What is new in v0.12.0
+
+Another roadmap pass: **5 more items shipped** (3 partial items completed plus 2 planned items) - the checklist is now **94 done, 4 partial and 52 planned** of 150:
+
+- **Exact size before installing an app (item 29, completed).** Apps now checks a real apt resolve first (`preview_app_install` using `sudo apt-get install --assume-no`, because newer apt 3.x hides the size summary in `--simulate`) and shows exactly how much will be downloaded and installed: “This needs about 89 MB to download. This needs about 390 MB inside Linux; 51.9 GB free.” Already-installed packages say no download is needed, and packages missing from the machine's repositories stop before install with a clear error toast. Packs confirmations and cards use the same “This needs about X inside Linux; Y free.” wording.
+- **App catalog check (item 34).** **Apps → Check catalog** refreshes the machine's package lists with `apt-get update` and checks every catalog package name with `apt-cache show`, showing a dismissible result banner and toast. On Workbench (Debian 13) it reported the one package name not in the repositories (`anki`), so broken installs are caught before you try.
+- **“What does this mean?” glossary (item 5, completed).** A new offline plain-language glossary explains 17 technical terms with an **In plain words** definition and a highlighted **Why this matters** sentence. Small `?` buttons sit beside key labels in Tune and Settings; the glossary also opens from the command palette. Nested dialogs now close one at a time with Escape.
+- **This PC's update history (item 101, completed).** Settings → Release notes has a **This PC's update history** tab. Installed app updates and Engine/Workbench content updates are recorded locally in `update-history.json` (newest first, max 50) with version, date, channel, verified signature and release notes.
+- **Reuse images you already downloaded (item 42).** Distros cards and detail pages show an **On this PC** badge and a **Reuse cached** action when the image is already in the shared cache; confirming creates another machine from the cached copy with no download. The Library picker shows the same state and drops the download from its size estimate.
+- **Fixes found while verifying.** A Packs space-warning unit bug could flag a Pack as too big when plenty of room was free; Packs and Apps now compare MB to MB correctly. Apps also shows the missing-package reason instead of proceeding when preview says a package is unavailable.
+
+Also included: version **0.12.0** across the app, Cargo, Tauri, package files, in-app fallbacks, release workflow notes and What's New / release notes data.
+
+**Verification for v0.12.0:** 123 Rust tests pass (+1 ignored live vendor-checksum test), `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `npm run build`, `npm audit` 0, `cargo audit` 0 vulnerabilities / 0 unignored warnings, catalog validation, guest helper `py_compile` and secret scan all pass. Live Playwright/CDP checks covered the tailored What's New 0.12.0, glossary from Tune/Settings/palette with nested-dialog Escape, Release notes history empty and seeded states, Check catalog live on Workbench, Blender and Anki install confirmations, cached-image badges/confirmation in Distros and detail pages, Packs Containers confirmation with no false warnings, VM stop, and release app checks with zero console errors. Release artifacts and helper were rebuilt for 0.12.0.
+
 ## What is new in v0.11.0
 
 Another roadmap pass: **9 more items shipped** (4 partial items completed plus 5 planned items) - the checklist is now **89 done, 7 partial and 54 planned** of 150:
@@ -114,7 +129,7 @@ A reliability, security and polish release on top of the Library-first setup and
 - **Crash guard.** A renderer error now shows a calm panel with the error, a Copy button and a Reload button instead of a blank window. Verified live while developing this release.
 - **Version 0.9.0 everywhere:** `package.json`, `package-lock.json`, `Cargo.toml`, `Cargo.lock`, `tauri.conf.json`, in-app fallbacks and release workflow defaults.
 
-The v0.10.0 and v0.9.0 release notes remain here as history. The current source release is v0.11.0 (see above); the last published GitHub release is still v0.8.0 (see [Published release](#published-release)).
+The v0.11.0, v0.10.0 and v0.9.0 release notes remain here as history. The current source release is v0.12.0 (see above); the last published GitHub release is still v0.8.0 (see [Published release](#published-release)).
 
 ## Beyond the old VM limits (v0.4.0)
 
@@ -472,7 +487,7 @@ anyos/
 
 ## Published release
 
-AnyOS 0.11.0 is the current source release on `main`. It has not been tagged on GitHub yet; build it locally with `npm ci`, `npm run build`, `npm run tauri build` or push a `v0.11.0` tag to run the Release workflow. The notes below cover the last published release.
+AnyOS 0.12.0 is the current source release on `main`. It has not been tagged on GitHub yet; build it locally with `npm ci`, `npm run build`, `npm run tauri build` or push a `v0.12.0` tag to run the Release workflow. The notes below cover the last published release.
 
 [AnyOS 0.8.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.8.0) was published on
 2026-12-29T04:41:25Z (previous releases

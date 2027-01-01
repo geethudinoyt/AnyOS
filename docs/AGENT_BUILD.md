@@ -478,7 +478,21 @@ auto-detection when present.
   the milestone done) (#149); tailored What's New by machines/running state
   (live: Tailored to this PC banner + relevant items) (#150). Roadmap
   checklist now 89 done / 7 partial / 54 planned of 150.
-- **Gates (v0.11.0):** 120 Rust tests (plus one network test under
+- **v0.12.0 roadmap batch (5 items):** exact app install preview with apt
+  download/disk sizes and free-space warnings (`preview_app_install` using
+  `apt-get install --assume-no`; live on Workbench: Blender 89 MB download /
+  390 MB disk / 51.9 GB free, already-installed VLC/GIMP say no download,
+  missing Anki stops with a clear toast) (#29); App catalog refresh check
+  (`check_app_catalog`; live on Debian 13: found `anki` missing from the
+  repositories) (#34); plain-language "What does this mean?" glossary with 17
+  terms and Why this matters, `?` buttons in Tune/Settings and palette entry
+  (#5); local `update-history.json` for installed app and content updates
+  shown in Release notes → This PC's update history (#101); explicit cached
+  image reuse with `cached_images`, On this PC badges and Reuse cached flow
+  (#42). Fixed a Packs space-warning MB/MB comparison bug and nested-dialog
+  Escape handling. Roadmap checklist now 94 done / 4 partial / 52 planned of
+  150.
+- **Gates (v0.12.0):** 123 Rust tests (plus one network test under
   `--ignored`, passing), `cargo clippy --all-targets -- -D warnings`,
   `cargo fmt --check`, `npm run build`, catalog validation, guest helper
   compile, secret scan, `npm audit` and `cargo audit` all pass; release

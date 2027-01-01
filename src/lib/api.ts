@@ -62,7 +62,11 @@ import type {
   SetupChoice,
   UpdateCheck,
   UpdateSigningInfo,
+  UpdateHistoryEntry,
+  CachedImage,
   ShareDemoResult,
+  AppInstallPreview,
+  AppCatalogCheck,
   Vm,
   VncBridge,
 } from "../types";
@@ -82,6 +86,7 @@ export const api = {
   installAppUpdate: (channel: string | undefined, onEvent: Channel<AppUpdateEvent>) =>
     invoke<void>("install_app_update", { channel: channel ?? null, onEvent }),
   updateSigningInfo: () => invoke<UpdateSigningInfo>("update_signing_info"),
+  updateHistory: () => invoke<UpdateHistoryEntry[]>("update_history"),
   doctorCheck: () => invoke<DoctorReport>("doctor_check"),
   doctorRepair: () => invoke<DoctorReport>("doctor_repair"),
   doctorCheckOne: (id: string) => invoke<DoctorCheck>("doctor_check_one", { id }),
@@ -169,6 +174,9 @@ export const api = {
   setupFlatpak: (id: string, onEvent: Channel<AppEvent>) =>
     invoke<void>("setup_flatpak", { id, onEvent }),
   launchApp: (id: string, appId: string) => invoke<string>("launch_app", { id, appId }),
+  previewAppInstall: (id: string, appId: string) =>
+    invoke<AppInstallPreview>("preview_app_install", { id, appId }),
+  checkAppCatalog: (id: string) => invoke<AppCatalogCheck>("check_app_catalog", { id }),
   listPacks: () => invoke<Pack[]>("list_packs"),
   listInstalledPacks: (id: string) => invoke<string[]>("list_installed_packs", { id }),
   installPack: (
@@ -190,6 +198,7 @@ export const api = {
     invoke<GuestAudio>("set_guest_audio", { id, volume, muted }),
   gpuAppGuidance: () => invoke<GpuGuidance>("gpu_app_guidance"),
   catalog: () => invoke<Distro[]>("get_catalog"),
+  cachedImages: () => invoke<CachedImage[]>("cached_images"),
   listVms: () => invoke<Vm[]>("list_vms"),
   getVm: (id: string) => invoke<Vm>("get_vm", { id }),
   vmStatus: (id: string) => invoke<Vm>("vm_status", { id }),

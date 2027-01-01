@@ -319,6 +319,37 @@ export interface ShareDemoResult {
   message: string;
 }
 
+export interface AppInstallPreview {
+  known: boolean;
+  download_mb: number;
+  disk_mb: number;
+  already_installed: boolean;
+  missing: string[];
+  note: string | null;
+}
+
+export interface AppCatalogCheck {
+  ok: boolean;
+  checked_apps: number;
+  checked_packages: number;
+  missing: string[];
+  note: string;
+}
+
+export interface UpdateHistoryEntry {
+  version: string;
+  date: string;
+  kind: "app" | "content" | string;
+  channel: string;
+  signed: boolean;
+  notes: string;
+}
+
+export interface CachedImage {
+  filename: string;
+  size_bytes: number;
+}
+
 export interface AppEvent {
   line: string;
   done: boolean;

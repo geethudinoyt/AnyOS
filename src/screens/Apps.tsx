@@ -21,7 +21,7 @@ import { navigate } from "../lib/router";
 import { DidYouKnow } from "../components/DidYouKnow";
 import { HelpButton } from "../components/HelpButton";
 import { LinuxAlternativesModal } from "../components/LinuxAlternativesModal";
-import type { AppEntry, AppEvent } from "../types";
+import type { AppCatalogCheck, AppEntry, AppEvent } from "../types";
 
 type ActionState =
   | "installing"
@@ -32,6 +32,12 @@ type ActionState =
   | "remove-error";
 
 function formatMb(mb: number): string {
+  if (mb >= 1024) return `${(mb / 1024).toFixed(1)} GB`;
+  return `${Math.round(mb)} MB`;
+}
+
+function formatSpace(mb: number): string {
+  if (!Number.isFinite(mb) || mb <= 0) return "0 MB";
   if (mb >= 1024) return `${(mb / 1024).toFixed(1)} GB`;
   return `${Math.round(mb)} MB`;
 }
@@ -58,6 +64,8 @@ export function Apps() {
   const [log, setLog] = useState<{ app: string; line: string } | null>(null);
   const [flatpakReady, setFlatpakReady] = useState<boolean | null>(null);
   const [alternativesOpen, setAlternativesOpen] = useState(false);
+  const [catalogCheck, setCatalogCheck] = useState<AppCatalogCheck | null>(null);
+  const [checkingCatalog, setCheckingCatalog] = useState(false);
 
   useEffect(() => {
     api.listApps().then(setApps).catch(() => {});
@@ -73,6 +81,7 @@ export function Apps() {
   useEffect(() => {
     setState({});
     setLog(null);
+    setCatalogCheck(null);
   }, [vmId]);
 
   const target = vms.find((v) => v.id === vmId);
@@ -229,23 +238,48 @@ export function Apps() {
 
   const install = async (app: AppEntry) => {
     if (!vmId) {
-      toast("Start a machine first — apps install inside it", "info");
+      toast("Start a machine first - apps install inside it", "info");
       return;
     }
     const machine = vms.find((v) => v.id === vmId);
     let spaceNote = "";
-    try {
-      const report = await api.storageReport(vmId);
-      if (report.total_mb > 0) {
-        const freeGb = report.free_mb / 1024;
-        spaceNote = `\n\nFree space inside Linux right now: ${formatMb(report.free_mb)}.`;
-        if (report.low) {
+    const [preview, report] = await Promise.all([
+      api.previewAppInstall(vmId, app.id).catch(() => null),
+      api.storageReport(vmId).catch(() => null),
+    ]);
+    if (preview && preview.missing.length > 0) {
+      toast(`${app.name}: ${preview.note}`, "error");
+      return;
+    }
+    if (preview?.already_installed) {
+      spaceNote =
+        "\n\nAll packages for this app are already installed - no download is needed.";
+    } else if (preview?.known) {
+      const needDisk = preview.disk_mb > 0 ? preview.disk_mb : preview.download_mb;
+      spaceNote = `\n\nThis needs about ${formatSpace(preview.download_mb)} to download.`;
+      if (report && report.total_mb > 0) {
+        spaceNote += ` This needs about ${formatSpace(needDisk)} inside Linux; ${formatSpace(report.free_mb)} free.`;
+        if (preview.disk_mb > report.free_mb) {
           spaceNote +=
-            " That is low — a large app may need more room. AnyOS can offer to extend the disk when space runs low.";
+            " That is not enough room for this app right now - choose a Lite alternative or extend the disk in Tune. AnyOS can also offer to grow the disk when space runs low.";
+        } else if (report.low) {
+          spaceNote +=
+            " Free space is getting low; AnyOS can offer to extend the disk when space runs low.";
         }
+      } else {
+        spaceNote += ` It uses about ${formatSpace(needDisk)} inside Linux.`;
       }
-    } catch {
-      /* storage note is a bonus; install still works without it */
+    } else if (preview?.note) {
+      spaceNote = `\n\n${preview.note}`;
+      if (report && report.total_mb > 0) {
+        spaceNote += ` Free space inside Linux right now: ${formatSpace(report.free_mb)}.`;
+      }
+    } else if (report && report.total_mb > 0) {
+      spaceNote = `\n\nFree space inside Linux right now: ${formatSpace(report.free_mb)}.`;
+      if (report.low) {
+        spaceNote +=
+          " That is low - a large app may need more room. AnyOS can offer to extend the disk when space runs low.";
+      }
     }
     const yes = await ask(
       `Install ${app.name} inside ${machine?.name ?? "the Linux machine"}?\n\nThe machine will download and install: ${app.packages.join(", ")}. This needs internet access inside Linux.${spaceNote}`,
@@ -253,6 +287,25 @@ export function Apps() {
     );
     if (!yes) return;
     await runAction(app, "install");
+  };
+
+  const runCatalogCheck = async () => {
+    if (!vmId || checkingCatalog || busy) return;
+    setCheckingCatalog(true);
+    try {
+      const res = await api.checkAppCatalog(vmId);
+      setCatalogCheck(res);
+      toast(
+        res.ok
+          ? "Catalog check passed - all package names are available"
+          : "Catalog check found package names to review",
+        res.ok ? "success" : "info",
+      );
+    } catch (e) {
+      toast(String(e), "error");
+    } finally {
+      setCheckingCatalog(false);
+    }
   };
 
   const update = async (app: AppEntry) => {
@@ -391,7 +444,39 @@ export function Apps() {
             </button>
           ))}
         </div>
+        <button
+          type="button"
+          className="btn sm ghost"
+          onClick={() => void runCatalogCheck()}
+          disabled={!vmId || !targetRunning || !aptTarget || checkingCatalog || busy}
+          title="Refresh package lists and check that every catalog package name still exists in this machine's repositories"
+        >
+          {checkingCatalog ? (
+            <>
+              <Loader2 size={13} className="spin" /> Checking…
+            </>
+          ) : (
+            <>
+              <ShieldCheck size={13} /> Check catalog
+            </>
+          )}
+        </button>
       </div>
+
+      {catalogCheck && (
+        <div className={`catalog-check ${catalogCheck.ok ? "ok" : "warn"}`} role="status">
+          <ShieldCheck size={14} />
+          <span>{catalogCheck.note}</span>
+          <button
+            type="button"
+            className="toast-close"
+            aria-label="Dismiss catalog check result"
+            onClick={() => setCatalogCheck(null)}
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
 
       {targetRunning && aptTarget && (
         <div className="flatpak-strip">

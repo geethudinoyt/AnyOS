@@ -1,16 +1,26 @@
-import { useState } from "react";
-import { Clock, Download, FileText, History, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Clock, Download, FileText, History, Monitor, X } from "lucide-react";
 import { APP_RELEASE_NOTES, CONTENT_RELEASE_NOTES } from "../data/release-notes";
 import { useEscapeKey } from "../lib/useEscape";
+import { api } from "../lib/api";
+import type { UpdateHistoryEntry } from "../types";
 
 /**
  * In-app release notes and update history: one place to browse what changed
  * in each AnyOS app version and in the Engine / Workbench content updates.
  */
 export function ReleaseNotesModal({ currentVersion, onClose }: { currentVersion: string; onClose: () => void }) {
-  const [tab, setTab] = useState<"app" | "content">("app");
+  const [tab, setTab] = useState<"app" | "content" | "history">("app");
   const [selected, setSelected] = useState(0);
+  const [history, setHistory] = useState<UpdateHistoryEntry[] | null>(null);
   useEscapeKey(onClose, true);
+
+  useEffect(() => {
+    api
+      .updateHistory()
+      .then(setHistory)
+      .catch(() => setHistory([]));
+  }, []);
   const note = APP_RELEASE_NOTES[selected] ?? APP_RELEASE_NOTES[0];
   const isCurrent = note.version === currentVersion;
 
@@ -62,6 +72,15 @@ export function ReleaseNotesModal({ currentVersion, onClose }: { currentVersion:
             >
               <Download size={13} /> Engine &amp; Workbench content
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "history"}
+              className={`rn-tab ${tab === "history" ? "active" : ""}`}
+              onClick={() => setTab("history")}
+            >
+              <Monitor size={13} /> This PC&apos;s update history
+            </button>
           </div>
         </div>
 
@@ -99,6 +118,49 @@ export function ReleaseNotesModal({ currentVersion, onClose }: { currentVersion:
                   <li key={h}>{h}</li>
                 ))}
               </ul>
+            </div>
+          </div>
+        ) : tab === "history" ? (
+          <div className="modal-body rn-content">
+            {history === null ? (
+              <div className="apps-empty" style={{ padding: "18px 0" }}>
+                Reading this PC&apos;s update history…
+              </div>
+            ) : history.length === 0 ? (
+              <div className="rn-content-card">
+                <div className="rn-detail-head">
+                  <h3>No updates installed on this PC yet</h3>
+                </div>
+                <p style={{ color: "var(--text-2)", fontSize: 12.5, lineHeight: 1.65, marginTop: 8 }}>
+                  You are running AnyOS <b>{currentVersion}</b>. Future app updates and
+                  Engine/Workbench content updates are recorded here with their version, date,
+                  channel, verified signature and release notes.
+                </p>
+              </div>
+            ) : (
+              history.map((entry, index) => (
+                <div className="rn-content-card" key={`${entry.version}-${entry.date}-${index}`}>
+                  <div className="rn-detail-head">
+                    <h3>
+                      {entry.kind === "content" ? "Content update" : "AnyOS"} {entry.version}{" "}
+                      {entry.signed && <span className="badge verified">Signature verified</span>}
+                    </h3>
+                    <span className="rn-date">
+                      <Clock size={12} /> {entry.date}
+                    </span>
+                  </div>
+                  <div className="rn-title">
+                    {entry.kind === "content" ? "Engine / Workbench" : "App update"} ·{" "}
+                    {entry.channel === "beta" ? "Beta channel" : "Stable channel"} ·{" "}
+                    {entry.signed ? "updater signature verified before install" : "unsigned"}
+                  </div>
+                  {entry.notes && <p style={{ color: "var(--text-2)", fontSize: 12.5, lineHeight: 1.65, marginTop: 8, whiteSpace: "pre-wrap" }}>{entry.notes}</p>}
+                </div>
+              ))
+            )}
+            <div className="settings-note" style={{ paddingBottom: 0 }}>
+              History is stored locally in <code>update-history.json</code> inside the AnyOS data
+              folder and keeps up to 50 entries. No update info is sent anywhere.
             </div>
           </div>
         ) : (

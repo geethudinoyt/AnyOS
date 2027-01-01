@@ -68,6 +68,7 @@ export function ChooseLinux({ onBrowse }: { onBrowse: () => void }) {
   const [picked, setPicked] = useState<Picked | null>(null);
   const [preset, setPreset] = useState<Preset>("balanced");
   const [cap, setCap] = useState<HostCapacity | null>(null);
+  const [cached, setCached] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState<"workbench" | "distro" | null>(null);
   const [stage, setStage] = useState<Stage | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -77,6 +78,12 @@ export function ChooseLinux({ onBrowse }: { onBrowse: () => void }) {
 
   useEffect(() => {
     api.hostCapacity().then(setCap).catch(() => {});
+    api
+      .cachedImages()
+      .then((list) =>
+        setCached(Object.fromEntries(list.map((item) => [item.filename, item.size_bytes]))),
+      )
+      .catch(() => {});
     if (localStorage.getItem("anyos.hwcheck.seen") !== "1") setHwOpen(true);
   }, []);
 
@@ -131,11 +138,12 @@ export function ChooseLinux({ onBrowse }: { onBrowse: () => void }) {
     };
   }, [cap, preset]);
 
+  const pickedCached = pickedDistro ? cached[pickedDistro.filename] != null : false;
   const estimateBytes =
     picked?.kind === "workbench"
       ? engineBytes + workbenchBytes
       : pickedDistro
-        ? engineBytes + distroSize(pickedDistro)
+        ? engineBytes + (pickedCached ? 0 : distroSize(pickedDistro))
         : 0;
 
   const select = (next: Picked) => {
@@ -307,6 +315,7 @@ export function ChooseLinux({ onBrowse }: { onBrowse: () => void }) {
 
         {choices.map((d) => {
           const selected = picked?.kind === "distro" && pickedDistro?.id === d.id;
+          const isCached = cached[d.filename] != null;
           return (
             <button
               key={d.id}
@@ -332,7 +341,13 @@ export function ChooseLinux({ onBrowse }: { onBrowse: () => void }) {
               </span>
               <span className="linux-card-foot">
                 <b>{formatBytes(distroSize(d))}</b>
-                <span>{d.kind === "cloud" ? "Lightweight download" : "Live desktop"}</span>
+                <span>
+                  {isCached
+                    ? "On this PC - reuse without downloading"
+                    : d.kind === "cloud"
+                      ? "Lightweight download"
+                      : "Live desktop"}
+                </span>
               </span>
             </button>
           );
@@ -380,9 +395,11 @@ export function ChooseLinux({ onBrowse }: { onBrowse: () => void }) {
                 </span>
               </div>
               <div className="linux-config-note">
-                {engineOk
-                  ? `${pickedDistro.name} ${pickedDistro.version}: about ${formatBytes(distroSize(pickedDistro))} to download.`
-                  : `AnyOS Engine (${formatBytes(engineComponent?.size_bytes || 88_000_000)}) + ${pickedDistro.name} ${pickedDistro.version} (${formatBytes(distroSize(pickedDistro))}) = about ${formatBytes(estimateBytes)} total.`}
+                {pickedCached
+                  ? `${pickedDistro.name} ${pickedDistro.version} is already on this PC. No download is needed - AnyOS verifies the cached image and creates another machine from it.`
+                  : engineOk
+                    ? `${pickedDistro.name} ${pickedDistro.version}: about ${formatBytes(distroSize(pickedDistro))} to download.`
+                    : `AnyOS Engine (${formatBytes(engineComponent?.size_bytes || 88_000_000)}) + ${pickedDistro.name} ${pickedDistro.version} (${formatBytes(distroSize(pickedDistro))}) = about ${formatBytes(estimateBytes)} total.`}
               </div>
             </>
           )}
