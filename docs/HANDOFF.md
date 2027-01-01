@@ -34,13 +34,13 @@ Current catalog in `src-tauri/catalog.json` has **9** entries:
 | `rocky-9` | cloud | Rocky Linux 9 |
 | `almalinux-9` | cloud | AlmaLinux 9 |
 | `ubuntu-desktop-2404` | iso | Ubuntu Desktop 24.04.4 LTS |
-| `linux-mint-22` | iso | Linux Mint 22 Cinnamon; **live boot test in progress this session** |
+| `linux-mint-22` | iso | Linux Mint 22 Cinnamon; **live boot verified 2027-01-01** (see session log) |
 
 ### #36 list: what is where
 
 | Distro | In catalog? | This session's finding |
 | --- | --- | --- |
-| Linux Mint | Yes (`linux-mint-22`) | ISO download and boot test attempted (see session log below). |
+| Linux Mint | Yes (`linux-mint-22`) | **Live boot verified 2027-01-01**: cached ISO (SHA-256 matched catalog) reused in the release app 0.12.0, VM created and started, booted to the Linux Mint 22 Cinnamon live desktop with the "Install Linux Mint" launcher and panel; guest agent correctly reported as not answering yet (ISO live session, before manual install). Test VM was stopped and deleted. |
 | Fedora Workstation | **No** | Metadata verified 2027-01-01: `https://download.fedoraproject.org/pub/fedora/linux/releases/45/Workstation/x86_64/iso/Fedora-Workstation-Live-45-1.4.x86_64.iso`, 2,925,092,864 bytes, SHA-256 `68338c6bfe4f0d64151f2e47efe9f44a8855ad05b460e56b844fb3fa2c9a3beb` (official `Fedora-Workstation-45-1.4-x86_64-CHECKSUM`). |
 | Pop!_OS | **No** (old `popos-2404` existed in commit `7ab9c4a`; stale URL) | Current Pop!_OS 24.04 build 29: `https://iso.pop-os.org/24.04/amd64/generic/29/pop-os_24.04_amd64_generic_29.iso`, 3,265,167,360 bytes, SHA-256 `49567ae95aedbfc0fd238893447df9b2dde3bc6eb7f28653257785a4a067d0b7` (official `SHA256SUMS`). Media assets already exist in `public/distros/popos-2404` and `distro-media.json`. |
 | elementary OS | **No** | Official site is pay-what-you-can and returns expiring token URLs (`https://ams3.dl.elementary.io/download/<token>/elementaryos-8.1-stable-amd64.20260219.iso`); no stable direct URL found yet. Unresolved. |
@@ -50,7 +50,22 @@ Current catalog in `src-tauri/catalog.json` has **9** entries:
 | Kali | **No** (old `kali` existed in `7ab9c4a`) | Kali 2026.4 installer: `https://cdimage.kali.org/current/kali-linux-2026.4-installer-amd64.iso`, 4,912,717,824 bytes, SHA-256 `d5adef136e9d94ab207dd4d12418907b839692ceb759516cd2eeb65bef7da56e`. Netinst: 765,460,480 bytes, SHA-256 `8ea71439566a95a8eee88ee169ecef7e2b570c96d9298ee49a891c5256980006`. `kali-linux-2026.4-live-amd64.iso` returned 404 at `cdimage.kali.org/current/` even though listed in `SHA256SUMS`; check the listing before using. Media assets exist in `public/distros/kali`. |
 
 No catalog entries or app features changed for distros yet in this session;
-only metadata collection and the Mint live attempt are in progress.
+only metadata collection and the Linux Mint live boot verification were done.
+The Mint verification does not complete #36 because the other seven distros
+are still not in the catalog.
+
+### Suggested order for the next session
+
+1. Add and boot-test the smallest candidates first to keep downloads short:
+   openSUSE Tumbleweed GNOME Live (~908 MB), Pop!_OS 24.04 (~3.0 GiB),
+   Fedora Workstation 45 (~2.7 GiB), CachyOS (~3.0 GiB), Kali installer
+   (~4.6 GiB), Bazzite (~7.5 GiB). elementary OS is blocked on a stable direct
+   URL (its site uses expiring token links).
+2. For each: add the `catalog.json` entry + `distro-meta.ts` metadata, run the
+   live boot test from the cached image, mark `verified: true` only after the
+   desktop/installer screen is actually seen.
+3. Update `BUILD_LIST.md`, `docs/ROADMAP.md`, `docs/PLAN.md`, release notes,
+   bump to v0.13.0, run the gates and publish the GitHub Release.
 
 ## Publishing the pending v0.12.0 release
 
@@ -113,10 +128,20 @@ this handoff.
 - Added permanent `AGENTS.md` milestone delivery rules.
 - Pushed this handoff document.
 - Metadata for the #36 distro candidates gathered (see table above).
-- Linux Mint 22 ISO download started from
+- Linux Mint 22 live boot test **passed**: downloaded
   `https://mirrors.edge.kernel.org/linuxmint/stable/22/linuxmint-22-cinnamon-64bit.iso`
-  (official size 2,907,832,320 bytes, catalog SHA-256
-  `7a04b54830004e945c1eda6ed6ec8c57ff4b249de4b331bd021a849694f29b8f`).
-  Live boot test result: **pending in this session** (update before pausing).
-- Machine state: no VMs running, no dev server or AnyOS process intended to be
-  left running at handoff.
+  (2,907,832,320 bytes; SHA-256
+  `7a04b54830004e945c1eda6ed6ec8c57ff4b249de4b331bd021a849694f29b8f` matched
+  the catalog). Reusing the cached image in the release app 0.12.0 opened the
+  New virtual machine dialog ("Linux Mint 22 — Cinnamon"), and Create & Start
+  booted the live Cinnamon desktop (Xfce-style panel, Linux Mint menu,
+  Firefox, file manager, terminal, "Install Linux Mint" icon on the desktop).
+  The Library card showed "Needs attention — Guest agent is not answering yet",
+  which is expected for a live ISO before installation. The test VM was then
+  stopped and deleted; the ISO remains in `%LOCALAPPDATA%\AnyOS\images` as a
+  verified cached image for the next session.
+- Machine state at pausing: release app, test VM and dev server stopped; no
+  `anyos.exe` or `qemu-system-x86_64.exe` processes left. Only the usual
+  `vms` folders for Workbench and the builder exist. The `workbench-0.8.0`
+  image and the new Mint ISO are in the image cache; no temporary test files
+  were left in shared folders.
