@@ -52,6 +52,29 @@ struct PackDef {
 
 static PACKS: &[PackDef] = &[
     PackDef {
+        id: "starter",
+        name: "Starter essentials",
+        blurb: "One-click toolbox for a new machine: git, curl, wget, vim, nano, htop, tree, zip tools, jq and the Python build essentials. Recommended first install.",
+        category: "Essential",
+        download_mb: 45,
+        disk_mb: 230,
+        packages: &[
+            "git",
+            "curl",
+            "wget",
+            "vim",
+            "nano",
+            "htop",
+            "tree",
+            "unzip",
+            "zip",
+            "jq",
+            "build-essential",
+            "python3-pip",
+            "python3-venv",
+        ],
+    },
+    PackDef {
         id: "data-ai",
         name: "Data & AI",
         blurb: "Jupyter notebooks, pandas, scikit-learn and seaborn for data analysis and first machine-learning models.",

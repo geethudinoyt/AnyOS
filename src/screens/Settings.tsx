@@ -26,10 +26,12 @@ import type {
   PowerStatus,
   RecommendedResources,
   Settings as AppSettings,
+  UpdateSigningInfo,
 } from "../types";
 import { ClipboardHistoryCard } from "../components/ClipboardHistoryCard";
 import { SelfCare } from "../components/SelfCare";
 import { MaintenanceCenter } from "../components/MaintenanceCenter";
+import { HelpButton } from "../components/HelpButton";
 import { useEscapeKey } from "../lib/useEscape";
 
 export function Settings() {
@@ -82,6 +84,7 @@ export function Settings() {
   const [note, setNote] = useState("Check for a newer build.");
   const [updatePct, setUpdatePct] = useState<number | null>(null);
   const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [signing, setSigning] = useState<UpdateSigningInfo | null>(null);
 
   useEffect(() => setForm(settings), [settings]);
 
@@ -89,6 +92,7 @@ export function Settings() {
     api.shareRoot().then(setShareRoot).catch(() => {});
     api.dataDir().then(setDataDir).catch(() => {});
     api.recommendedResources().then(setRecommended).catch(() => {});
+    api.updateSigningInfo().then(setSigning).catch(() => {});
     getVersion().then(setVersion).catch(() => {});
   }, []);
 
@@ -209,6 +213,7 @@ export function Settings() {
           <div className="page-title">Settings</div>
           <div className="page-sub">Account, defaults, shared folders and the engine</div>
         </div>
+        <HelpButton topic="anyos" />
       </div>
 
       {form && (
@@ -662,7 +667,7 @@ export function Settings() {
             </div>
             <div className="settings-row">
               <div className="settings-label">
-                <div className="k">AnyOS {version || "0.9.0"}</div>
+                <div className="k">AnyOS {version || "0.10.0"}</div>
                 <div className="s" role="status" aria-live="polite">
                   {note}
                   {available?.notes && (
@@ -710,9 +715,50 @@ export function Settings() {
                 </button>
               )}
             </div>
+            <div className="settings-row">
+              <div className="settings-label">
+                <div className="k">Update signing key</div>
+                <div className="s">
+                  Every app update must be signed by this Minisign key. AnyOS checks the signature
+                  before installing; anything that does not verify is refused. Release notes for
+                  every app version and content update are kept offline in the app.
+                </div>
+                {signing && (
+                  <div className="signing-box" aria-label="Update signing key details">
+                    <span>
+                      Key ID: <code>{signing.key_id || "not configured"}</code>
+                    </span>
+                    <span>
+                      Algorithm: <code>{signing.algorithm}</code>
+                    </span>
+                    {signing.key_id && (
+                      <span className="signing-verified">
+                        <ShieldCheck size={12} /> Signature required for every update
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() => window.dispatchEvent(new Event("anyos:release-notes"))}
+                >
+                  Release notes
+                </button>
+                <button
+                  type="button"
+                  className="btn sm ghost"
+                  onClick={() => window.dispatchEvent(new Event("anyos:whats-new"))}
+                >
+                  What&apos;s new
+                </button>
+              </div>
+            </div>
             <div className="settings-note" style={{ paddingBottom: 16 }}>
-              Updates are signed and verified against AnyOS's update key; anything that does not
-              verify is refused. The Check button uses the channel selected above.
+              Updates are signed and verified against AnyOS&apos;s update key; anything that does
+              not verify is refused. The Check button uses the channel selected above.
             </div>
           </div>
 
@@ -888,7 +934,7 @@ export function Settings() {
             <button className="btn primary" onClick={save} disabled={!dirty || saving}>
               <Save size={15} /> {saving ? "Saving…" : dirty ? "Save changes" : "Saved"}
             </button>
-            <span className="version">AnyOS {version || "0.9.0"}</span>
+            <span className="version">AnyOS {version || "0.10.0"}</span>
           </div>
 
           <div className="section-label">

@@ -17,7 +17,9 @@ import { api } from "../lib/api";
 import { navigate } from "../lib/router";
 import { mediaFor, squareLogo, watchUrl, docsUrl, communityUrl, type Screenshot } from "../lib/media";
 import { factsFor } from "../data/distro-facts";
+import { COMPAT_LABELS, compatNote, metaFor } from "../data/distro-meta";
 import { DistroOrb } from "../components/DistroOrb";
+import { HelpButton } from "../components/HelpButton";
 import type { Distro } from "../types";
 
 function formatSize(mb: number): string {
@@ -42,6 +44,7 @@ export function DistroScreen({
 
   const media = mediaFor(distro.id);
   const facts = factsFor(distro.id);
+  const meta = metaFor(distro.id);
   const dl = downloads[distro.filename];
   const pct = dl && dl.total > 0 ? Math.min(100, (dl.downloaded / dl.total) * 100) : 0;
   const existing = vms.find((v) => v.distro_id === distro.id);
@@ -129,7 +132,27 @@ export function DistroScreen({
             <span className="badge">{distro.category}</span>
             <span className="badge">{distro.desktop}</span>
             <span className="badge">{distro.kind === "cloud" ? "Cloud image" : "Installer ISO"}</span>
+            <span className={`badge difficulty d-${meta.difficulty.toLowerCase()}`}>
+              {meta.difficulty}
+            </span>
+            {meta.beginner && <span className="badge beginner">Best for beginners</span>}
             {distro.verified && <span className="badge verified">Verified</span>}
+          </div>
+
+          <div className="compat-strip" aria-label="Compatibility with AnyOS features">
+            {COMPAT_LABELS.map((c) => {
+              const state = meta.compat[c.key];
+              return (
+                <span
+                  key={c.key}
+                  className={`compat-pill c-${state}`}
+                  title={compatNote(state, c.key)}
+                >
+                  <span className="dot" /> {c.label}:{" "}
+                  {state === "yes" ? "Yes" : state === "partial" ? "After setup" : "No"}
+                </span>
+              );
+            })}
           </div>
 
           <div className="dh-actions">
@@ -153,6 +176,7 @@ export function DistroScreen({
             <button className="btn" onClick={() => open(distro.homepage)}>
               <Globe size={14} /> Website <ArrowUpRight size={12} style={{ opacity: 0.6 }} />
             </button>
+            <HelpButton topic="choose" />
             {media.wikiUrl && (
               <button className="btn ghost" onClick={() => open(media.wikiUrl!)}>
                 <BookOpen size={14} /> Wikipedia

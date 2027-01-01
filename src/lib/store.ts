@@ -15,10 +15,16 @@ import type {
   Vm,
 } from "../types";
 
+export interface ToastAction {
+  label: string;
+  run: () => void;
+}
+
 export interface Toast {
   id: number;
   msg: string;
   kind: "info" | "error" | "success";
+  action?: ToastAction;
 }
 
 interface DownloadState {
@@ -70,7 +76,9 @@ interface Store {
   closeDisplay: () => void;
   openTerminal: (id: string) => void;
   closeTerminal: () => void;
-  toast: (msg: string, kind?: Toast["kind"]) => void;
+  coachDraft: string | null;
+  setCoachDraft: (text: string | null) => void;
+  toast: (msg: string, kind?: Toast["kind"], action?: ToastAction) => void;
   dismissToast: (id: number) => void;
   startVm: (id: string, safeMode?: boolean) => Promise<void>;
   startWorkbench: () => Promise<void>;
@@ -107,6 +115,7 @@ export const useStore = create<Store>((set, get) => ({
   terminalVm: null,
   downloads: {},
   toasts: [],
+  coachDraft: null,
   busy: {},
   provision: {},
   storageAlerts: [],
@@ -498,11 +507,13 @@ export const useStore = create<Store>((set, get) => ({
     set({ terminalVm: id });
   },
   closeTerminal: () => set({ terminalVm: null }),
+  setCoachDraft: (text) => set({ coachDraft: text }),
 
-  toast: (msg, kind = "info") => {
+  toast: (msg, kind = "info", action) => {
     const id = toastId++;
-    set((s) => ({ toasts: [...s.toasts, { id, msg, kind }] }));
-    setTimeout(() => get().dismissToast(id), 5200);
+    set((s) => ({ toasts: [...s.toasts, { id, msg, kind, action }] }));
+    // Actionable toasts stay a little longer so there is time to click.
+    setTimeout(() => get().dismissToast(id), action ? 12000 : 5200);
   },
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 

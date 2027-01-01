@@ -438,8 +438,32 @@ auto-detection when present.
   picker skipped with Escape -> Terminal (xterm) -> Stop, with zero console
   errors. A second AnyOS launch exited with code 0 in 0.6 s, focused the first
   window and left exactly one process.
-- **Gates:** 116 Rust tests (plus one network test under `--ignored`),
-  `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`,
-  `npm run build`, catalog validation, guest helper compile, secret scan,
-  `npm audit` and `cargo audit` all pass; release `anyos.exe`,
-  `anyos-build.exe` and unsigned NSIS/MSI bundles were built locally.
+- **v0.10.0 feature batch (15 roadmap items, 2027-01-01):** contextual Help
+  buttons on every main screen opening highlighted Learn sections (#6);
+  first-run four-step PC check wizard with live RAM/CPU/disk values and the
+  recommended machine size (#8); offline Find a Linux alternative search with
+  22 Windows apps/aliases and Show in Apps actions (#23); one-click Flatpak +
+  Flathub setup from Apps (`flatpak_status` / `setup_flatpak`; live on
+  Workbench: Flatpak 1.16.6 + flathub remote, UI ready state) (#30); Starter
+  essentials pack installed and marked on Workbench (#32); post-install Open
+  app toast action (`launch_app`; live with Meld: toast reported opening and
+  `pgrep` found `/usr/bin/meld`) (#35); Distro Family/Desktop/Difficulty/
+  Purpose/Sort filters with result counts (#37); Best for beginners badges
+  (#38) and five per-distro compatibility pills (#39); Add a distro URL
+  auto-detection filling Ubuntu 24.04.2, Debian and Live desktop suggestions
+  (#40); in-app Release notes & update history viewer for app and content
+  releases (#109); update signing key panel showing Minisign Ed25519 key ID
+  `AD8CB2CB55CC8F1D` from `tauri.conf.json` (`update_signing_info`, unit
+  tested) (#119); guest port auto-preview toast with Open preview (live:
+  `python3 -m http.server 8000` detected, tcp 8000 -> 8000 forward added,
+  `http://127.0.0.1:8000` returned 200) (#132); interactive Learn first-hour
+  checkable steps with progress bar and badge (#144); Terminal Explain
+  selection and automatic Explain action on every error toast prefilling
+  offline Linux Coach (#145). Roadmap checklist now 80 done / 11 partial /
+  59 planned of 150.
+- **Gates (v0.10.0):** 119 Rust tests (plus one network test under
+  `--ignored`, passing), `cargo clippy --all-targets -- -D warnings`,
+  `cargo fmt --check`, `npm run build`, catalog validation, guest helper
+  compile, secret scan, `npm audit` and `cargo audit` all pass; release
+  `anyos.exe`, `anyos-build.exe` and unsigned NSIS/MSI bundles were built
+  locally.

@@ -1,0 +1,122 @@
+export interface ReleaseNote {
+  version: string;
+  date: string;
+  title: string;
+  highlights: string[];
+}
+
+export const APP_RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: "0.10.0",
+    date: "2027-01-01",
+    title: "Next feature batch: help, discovery and developer flow",
+    highlights: [
+      "Contextual Help buttons on every main screen open and highlight the matching Learn section.",
+      "First-run PC check wizard explains RAM, CPU and free disk and recommends a safe machine size.",
+      "Find a Linux alternative: search Windows app names for native, Flatpak, Pack or web options.",
+      "Apps page can set up Flatpak + Flathub in one click on apt-based machines.",
+      "Starter essentials Pack: a curated first toolbox for new machines.",
+      "After installing a GUI app, the success toast has an Open button that launches it on the desktop.",
+      "Distros page adds Family, Desktop, Difficulty, Purpose and Sort filters plus result counts.",
+      "Best for beginners badges, difficulty labels and per-distro compatibility badges for agent, shared folders, clipboard, auto-resize and snapshots.",
+      "Add a custom ISO: URL detection suggests the distro name, version, family and desktop.",
+      "Release notes viewer for app and content updates, and an update-signing details panel showing the verified Minisign key ID.",
+      "Guest port auto-preview: common dev servers opened inside Linux are offered in a toast with one-click forwarding and browser opening.",
+      "Learn's first-hour lessons are now interactive with checkable steps, a progress bar and a completion badge.",
+      "Explain selected terminal text or any error toast with the offline Linux Coach.",
+    ],
+  },
+  {
+    version: "0.9.0",
+    date: "2027-01-01",
+    title: "Frontend stack, zero audit warnings and UI polish",
+    highlights: [
+      "React 19.3, Vite 8.4 (Rolldown/Oxc), TypeScript 7.1, framer-motion 15.1, lucide-react 1.98 and Tauri CLI 2.13.1.",
+      "Screens, dialogs, Terminal and Display load on demand: initial JS 1,164.89 kB -> 278.86 kB.",
+      "Escape closes every dialog; command palette has full combobox ARIA and returns focus on close.",
+      "New renderer ErrorBoundary shows error details, Copy and Reload instead of a blank window.",
+      "Internal single-instance guard replaces tauri-plugin-single-instance (no zbus chain); time replaces chrono; cargo audit reports 0 vulnerabilities and 0 unignored warnings.",
+    ],
+  },
+  {
+    version: "0.8.0",
+    date: "2026-12-29",
+    title: "Files, sharing and privacy",
+    highlights: [
+      "Offline practice network kill switch per machine (internet and LAN blocked while SSH, terminal and sync keep working).",
+      "Built-in Files browser over SSH in Machine insights: preview, upload, download, new folder, rename and delete.",
+      "Sharing tab: pause/resume, Sync now, interval, skip list, activity log, shared-folder health check with Repair and file transfer to another machine.",
+      "Send to PC Thunar action, clipboard history with auto-clear and never-remember-secrets rule, ephemeral machines, secure wipe delete and secret warnings.",
+    ],
+  },
+  {
+    version: "0.7.0",
+    date: "2026-12-28",
+    title: "Graphics, power and responsiveness",
+    highlights: [
+      "Reliable opt-in Hardware 3D with automatic VNC fallback; Low/Balanced/High performance modes; GPU per-app guidance.",
+      "Idle pause/resume, pause on battery, quiet mode, host-load guard, preload Workbench, machine volume/mute popover.",
+      "Remembered window size and position, restore-point retention policy.",
+    ],
+  },
+  {
+    version: "0.6.0",
+    date: "2026-12-27",
+    title: "Machine insights, self-test and repair",
+    highlights: [
+      "Live CPU/RAM/disk/network graphs, guest process monitor, storage dashboard, disk check/repair and benchmark.",
+      "Doctor detail with per-check Re-run and Fix, end-to-end self-test, per-component repairs, Safe mode and health badges.",
+    ],
+  },
+  {
+    version: "0.5.1",
+    date: "2026-12-26",
+    title: "Care, privacy and daily-use polish",
+    highlights: [
+      "Terminal search, copy-all, zoom, themes and safe snippets; port list and common port presets.",
+      "Home backup, disk compact, cleanup assistant, diagnostics bundle, config backup/restore, problem report, audit log, privacy report and token rotation.",
+    ],
+  },
+  {
+    version: "0.5.0",
+    date: "2026-12-25",
+    title: "Onboarding, apps lifecycle and command palette",
+    highlights: [
+      "Guided Workbench checklist, first-open role launcher and starter files.",
+      "Apps install/update/uninstall, Pack Lite/Full variants, auto-fit guest resolution, terminal tabs/splits, Ctrl+K palette, offline Linux Coach and Stable/Beta update channels.",
+    ],
+  },
+];
+
+export interface ContentReleaseNote {
+  id: string;
+  name: string;
+  version: string;
+  date: string;
+  notes: string[];
+}
+
+export const CONTENT_RELEASE_NOTES: ContentReleaseNote[] = [
+  {
+    id: "engine",
+    name: "AnyOS Engine (portable QEMU runtime)",
+    version: "0.10.0",
+    date: "2027-01-01",
+    notes: [
+      "Same portable QEMU 11.2 runtime as 0.8.0/0.9.0; content updates replace the runtime only after SHA-256 verification.",
+      "If a new engine cannot start, AnyOS keeps the previous runtime as qemu.previous and falls back to it at start.",
+      "Engine size: about 84 MB compressed; installed under the AnyOS data folder with no admin prompt.",
+    ],
+  },
+  {
+    id: "workbench",
+    name: "AnyOS Workbench image",
+    version: "0.8.0",
+    date: "2026-12-29",
+    notes: [
+      "Debian 13 + Xfce desktop with developer tools, office suite, shared folders, guest agent v3 and starter checklist.",
+      "Includes Podman + podman-compose, Send to PC Thunar action, nftables offline-practice support and the First Steps checklist.",
+      "Downloaded once (about 1.84 GiB), SHA-256 verified, and reused by every Workbench machine and by AnyOS Build.",
+    ],
+  },
+];

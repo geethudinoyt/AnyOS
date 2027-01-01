@@ -794,3 +794,30 @@ Version 0.9.0 is the current source release on `main` (not yet tagged/published 
 **Verification:** 116 Rust tests pass (+1 ignored live vendor-checksum test, passes with `--ignored`), clippy `-D warnings`, fmt check, npm ci/build, npm audit 0, cargo audit 0, catalog validation, guest helper py_compile, secret scan (374 files). Playwright over WebView2 CDP checked all main screens at 1708x1068 and 900x560, all dialogs open/Escape-close, command palette focus restore, live ErrorBoundary, VM Start -> noVNC display -> role picker Escape -> xterm terminal -> Stop, second-instance exit 0 in 0.6 s with one process left, and release app launch showing "What is new in AnyOS 0.9.0" and Settings "AnyOS 0.9.0" with zero console warnings/errors. Installed release helper `doctor` ready and piped `build --json` returned 0 in 16.6 s with `anyos-hello`.
 
 **Local unsigned release artifacts:** `AnyOS_0.9.0_x64-setup.exe` 15,080,204 bytes (`24e83db47569cdebbd7760f45ac86ec772beae5802d997e175754b2de232dba9`), `AnyOS_0.9.0_x64_en-US.msi` 17,489,920 bytes (`aaaff105bc90f2ea8b179cfb63bf42a93c06b5072e4f33a1dc3a7e3e86a96976`), `anyos-build.exe` 2,143,744 bytes (`2b9bd601a9267c91c2bcef38a5f78262c7a65cd9e05d87c4ca0b029743bfa2a0`), `anyos.exe` 15,648,768 bytes (`1288a7090f0c2a1d12ea0a4313ca4020d863da83c9db7e653f9d1f81ef24d12b`). No tag/release or content assets were published for v0.9.0.
+
+## v0.10.0: next feature batch (2027-01-01)
+
+Audited all 150 roadmap items against the codebase, corrected stale partial rows (#48/#51/#76/#103 are shipped; #109/#145 partial), and shipped 15 new items. Counts in BUILD_LIST.md/ROADMAP.md are now 80 done / 11 partial / 59 planned.
+
+**Shipped in v0.10.0:**
+- #6 Contextual Help buttons on every main screen -> Learn sections `#/learn/<topic>` with scroll + highlight.
+- #8 First-run PC check wizard (4 steps: RAM, CPU, disk, recommended machine; auto-opens once, reopens from Check this PC).
+- #23 Find a Linux alternative search in Apps (22 Windows apps/aliases; Apps catalog/Flatpak/Pack/Built-in/Web options; Show in Apps).
+- #30 One-click Flatpak + Flathub setup on apt machines + live status strip.
+- #32 Starter essentials pack (recommended first).
+- #35 Post-install Open <app> toast action via launch_app, launching on the guest desktop.
+- #37 Distro filters (Family, Desktop, Difficulty, Purpose) and sorting + result count + Clear filters.
+- #38 Best for beginners badges + difficulty labels.
+- #39 Per-distro compatibility pills (Agent, Files, Clipboard, Resize, Snapshots) with honest cloud/ISO notes.
+- #40 Custom ISO URL auto-detection suggestions with Use suggestions.
+- #109 In-app Release notes & update history viewer (app versions + Engine/Workbench content notes; Settings, command palette).
+- #119 Update signing key panel in Settings (Minisign Ed25519, key ID AD8CB2CB55CC8F1D, update_signing_info, unit test).
+- #132 Guest port auto-preview toast with Open preview (common dev ports; adds forward + opens browser).
+- #144 Interactive Learn first-hour lessons with checkable steps, progress bar and completion badge.
+- #145 Terminal Explain selection button + automatic Explain action on every error toast, prefilling offline Linux Coach.
+
+**Verification (debug app + Workbench VM + release app):**
+- First-run fresh data dir (junctioned runtime/images + manifest): What's New 0.9.0 dismissed, PC check wizard 4 steps -> summary 8 GB / 8 vCPU / 64 GB -> seen flag, reopened from Check this PC, Escape closed; Help nav `#/learn/first-hour` + learn-focus class; lesson toggle -> 1/5 stored [0]; Catalog filters 9->5 Debian->5 Debian+Beginner, size sort first Debian, clear -> 9/9, 5 beginner badges, 45 compat pills; distro detail compat strip; Add distro Ubuntu 24.04.2 URL -> name Ubuntu, version 24.04.2, family Debian, desktop Live desktop; alternatives Photoshop -> GIMP/Krita/Photopea; signing key displayed; release notes 7 versions + 2 content cards; zero console warnings/errors.
+- Workbench VM: Starter essentials installed (marker starter.list, UI Installed); Meld installed -> toast with Open Meld -> launch recorded `/usr/bin/meld`; Flatpak setup -> Flatpak 1.16.6 + flathub, UI ready; python3 -m http.server 8000 -> auto-preview toast -> Open preview added tcp 8000->8000 and Windows HTTP 200 directory listing; Terminal `ls --no-such-flag-xyz` -> select + Explain -> Coach prefilled; error toast -> Explain -> Coach prefilled; port forward cleaned up; VM stopped; zero console errors.
+- Release app v0.10.0: What's New title "What is new in AnyOS 0.10.0", Settings shows AnyOS 0.10.0, signing box shows key ID, release notes v0.10.0 current, Catalog 5 selects, Help -> #/learn/choose, zero console errors.
+- Gates: npm ci + tsc/Vite build (initial JS 295.54 kB / 91.59 kB gzip), 119 Rust tests pass (+1 ignored network test), clippy -D warnings, fmt, cargo audit 0 vulnerabilities / 0 unignored warnings, npm audit 0, catalog validation, py_compile, secret scan 383 files. Release artifacts: NSIS 15,104,048 B (`c1f613b47c53824b6351a9ccf68c92f0dae71c735e574ed7d8fb47f5fc544668`), MSI 17,518,592 B (`7489dc1403a5d156fdbe9a286a6d988f3fcc437f7450bd10907fa7765d1b2678`), anyos-build.exe 2,143,744 B (`54cc19fe7052ba954f82e4d62cabaf08d5d6b63bc45c1dcf34393cb804440ec0`), anyos.exe 15,688,192 B (`2f2e498ce7582cfc8a5df11b30eb6195a513004c6d207d04e52d35e957358491`); helper reinstalled and pipe test returned 0 in 16.6 s. Not tagged/published on GitHub; v0.8.0 remains the last published release.

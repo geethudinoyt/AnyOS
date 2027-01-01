@@ -20,6 +20,9 @@ pub struct AppEntry {
     pub managers: HashMap<String, Vec<String>>,
     #[serde(default)]
     pub website: String,
+    /// GUI executable to offer "Open" after install, when the package has one.
+    #[serde(default)]
+    pub exec: String,
 }
 
 const APPS: &str = include_str!("../apps.json");
@@ -543,6 +546,208 @@ pub fn uninstall_app(
     Ok(())
 }
 
+fn valid_exec(exec: &str) -> bool {
+    !exec.is_empty()
+        && exec.len() <= 64
+        && exec
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '+'))
+}
+
+/// apt install of Flatpak plus the Flathub remote. Idempotent.
+fn flatpak_install_script() -> &'static str {
+    r#"set -e
+if ! command -v apt-get >/dev/null 2>&1; then
+  echo "Flatpak setup in AnyOS is available on apt-based machines (Workbench, Ubuntu, Debian, Mint)."
+  exit 1
+fi
+echo "Refreshing package lists..."
+sudo -n env DEBIAN_FRONTEND=noninteractive apt-get update -qq 2>&1 || true
+if ! command -v flatpak >/dev/null 2>&1; then
+  echo "Installing Flatpak..."
+  sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y flatpak 2>&1
+else
+  echo "Flatpak is already installed."
+fi
+echo "Adding the Flathub catalog..."
+sudo -n flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo 2>&1
+flatpak --version 2>&1 || true
+flatpak remotes --columns=name 2>&1 | sed 's/^/ANYOS_FLATPAK_REMOTE /' || true
+echo ANYOS_APP_DONE
+"#
+}
+
+fn flatpak_status_script() -> &'static str {
+    r#"if command -v flatpak >/dev/null 2>&1 && flatpak remotes --columns=name 2>/dev/null | grep -qx flathub; then
+  echo "ANYOS_FLATPAK_READY $(flatpak --version 2>/dev/null | head -n 1)"
+else
+  echo "ANYOS_FLATPAK_MISSING"
+fi
+"#
+}
+
+/// Whether Flatpak and the Flathub remote are ready inside this running machine.
+#[tauri::command]
+pub fn flatpak_status(id: String) -> Result<bool, String> {
+    let rec = store::load(&id).map_err(|e| e.to_string())?;
+    if !vm::record_alive(&rec) || !vm::ssh_ready(rec.ssh_port) {
+        return Ok(false);
+    }
+    let mut ready = false;
+    let finished = vm::ssh_script(rec.ssh_port, &rec.user(), flatpak_status_script(), |line| {
+        if line.trim().starts_with("ANYOS_FLATPAK_READY") {
+            ready = true;
+        }
+    });
+    Ok(finished && ready)
+}
+
+/// One-click Flatpak + Flathub setup inside an apt-based machine.
+#[tauri::command]
+pub fn setup_flatpak(id: String, on_event: Channel<AppEvent>) -> Result<(), String> {
+    let rec = store::load(&id).map_err(|e| e.to_string())?;
+    if !vm::record_alive(&rec) {
+        return Err("Start the machine first - Flatpak installs inside it.".into());
+    }
+    let user = rec.user();
+    let ssh_port = rec.ssh_port;
+    let task_vm_id = rec.id.clone();
+    let task_name = rec.name.clone();
+    std::thread::spawn(move || {
+        let _task = crate::storage::begin_task(&task_vm_id, "Setting up Flatpak".to_string(), None);
+        if detect_manager(ssh_port, &user) != Manager::Apt {
+            send_app_failure(
+                &on_event,
+                "Flatpak setup in AnyOS is available on apt-based machines (Workbench, Ubuntu, Debian, Mint).".into(),
+            );
+            return;
+        }
+        if run_app_stream(
+            ssh_port,
+            &user,
+            flatpak_install_script(),
+            "Flatpak",
+            &on_event,
+        ) {
+            crate::audit::record(
+                "flatpak.setup",
+                &format!("Set up Flatpak and Flathub in {task_name}"),
+            );
+        }
+    });
+    Ok(())
+}
+
+/// Best-effort desktop launch for an installed app. The display and D-Bus
+/// environment are copied from the running desktop session because SSH
+/// sessions do not inherit them.
+fn launch_app_script(exec: &str) -> Option<String> {
+    if !valid_exec(exec) {
+        return None;
+    }
+    Some(format!(
+        r#"set -u
+if ! command -v {exec} >/dev/null 2>&1; then
+  echo "ANYOS_LAUNCH_MISSING"
+  exit 0
+fi
+if pgrep -u "$(id -un)" -x "{exec}" >/dev/null 2>&1; then
+  echo "ANYOS_LAUNCH_RUNNING"
+  exit 0
+fi
+FOUND_DISPLAY=""
+FOUND_AUTH=""
+FOUND_BUS=""
+for pid in $(pgrep -u "$(id -un)" -f 'xfce4-session|xfwm4|gnome-shell|gnome-session|plasmashell|mate-panel|lxsession|openbox' 2>/dev/null || true); do
+  [ -r "/proc/$pid/environ" ] || continue
+  envs=$(tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null)
+  d=$(printf '%s\n' "$envs" | sed -n 's/^DISPLAY=//p' | head -n 1)
+  a=$(printf '%s\n' "$envs" | sed -n 's/^XAUTHORITY=//p' | head -n 1)
+  b=$(printf '%s\n' "$envs" | sed -n 's/^DBUS_SESSION_BUS_ADDRESS=//p' | head -n 1)
+  if [ -n "${{d:-}}" ] && [ -z "$FOUND_DISPLAY" ]; then FOUND_DISPLAY="$d"; fi
+  if [ -n "${{a:-}}" ] && [ -z "$FOUND_AUTH" ]; then FOUND_AUTH="$a"; fi
+  if [ -n "${{b:-}}" ] && [ -z "$FOUND_BUS" ]; then FOUND_BUS="$b"; fi
+done
+if [ -n "$FOUND_DISPLAY" ]; then export DISPLAY="$FOUND_DISPLAY"; else export DISPLAY="${{DISPLAY:-:0}}"; fi
+if [ -n "$FOUND_AUTH" ]; then export XAUTHORITY="$FOUND_AUTH"; fi
+if [ -n "$FOUND_BUS" ]; then export DBUS_SESSION_BUS_ADDRESS="$FOUND_BUS"; fi
+cd "$HOME"
+if command -v setsid >/dev/null 2>&1; then
+  nohup setsid {exec} >/dev/null 2>&1 &
+else
+  nohup {exec} >/dev/null 2>&1 &
+fi
+sleep 0.7
+if pgrep -u "$(id -un)" -x "{exec}" >/dev/null 2>&1; then
+  echo "ANYOS_LAUNCHED"
+else
+  echo "ANYOS_LAUNCH_FAILED"
+fi
+"#,
+        exec = exec
+    ))
+}
+
+/// Open a just-installed GUI app on the machine's desktop, if one is running.
+#[tauri::command]
+pub fn launch_app(id: String, app_id: String) -> Result<String, String> {
+    let rec = store::load(&id).map_err(|e| e.to_string())?;
+    if !vm::record_alive(&rec) || !vm::ssh_ready(rec.ssh_port) {
+        return Err("The machine is not running, so its desktop is not available.".into());
+    }
+    let entry = catalog()
+        .into_iter()
+        .find(|a| a.id == app_id)
+        .ok_or("Unknown app")?;
+    if entry.exec.is_empty() {
+        return Err(format!(
+            "{} is a command-line tool - open a terminal to use it.",
+            entry.name
+        ));
+    }
+    let script = launch_app_script(&entry.exec).ok_or("That app has an invalid launcher name.")?;
+    let mut launched = false;
+    let mut running = false;
+    let mut missing = false;
+    let mut failed = false;
+    let finished = vm::ssh_script(rec.ssh_port, &rec.user(), &script, |line| {
+        match line.trim() {
+            "ANYOS_LAUNCHED" => launched = true,
+            "ANYOS_LAUNCH_RUNNING" => running = true,
+            "ANYOS_LAUNCH_MISSING" => missing = true,
+            "ANYOS_LAUNCH_FAILED" => failed = true,
+            _ => {}
+        }
+    });
+    if launched {
+        crate::audit::record(
+            "app.launch",
+            &format!("Opened {} in {}", entry.name, rec.name),
+        );
+        Ok(format!(
+            "{} is opening on the {} desktop.",
+            entry.name, rec.name
+        ))
+    } else if running {
+        Ok(format!("{} is already open.", entry.name))
+    } else if missing {
+        Err(format!(
+            "{} was installed, but its launcher '{}' was not found. Look for it in the desktop menu.",
+            entry.name, entry.exec
+        ))
+    } else if failed || !finished {
+        Err(format!(
+            "{} could not open on the desktop. Check the display in the AnyOS window, or start it from the desktop menu.",
+            entry.name
+        ))
+    } else {
+        Err(format!(
+            "{} did not report back. Look for it on the desktop.",
+            entry.name
+        ))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -556,6 +761,7 @@ mod tests {
             packages: vec!["firefox".into(), "build-essential".into()],
             managers: HashMap::new(),
             website: String::new(),
+            exec: String::new(),
         }
     }
 
@@ -602,5 +808,25 @@ mod tests {
         let empty = apt_remove_script("jupyter", &[]).unwrap();
         assert!(empty.contains("No extra packages were added"));
         assert!(!install_script(Manager::Unsupported, &["x".into()]).is_some());
+    }
+
+    #[test]
+    fn flatpak_scripts_are_apt_only_and_add_flathub() {
+        let script = flatpak_install_script();
+        assert!(script.contains("apt-get install -y flatpak"));
+        assert!(script.contains("remote-add --if-not-exists flathub"));
+        assert!(script.contains("ANYOS_APP_DONE"));
+        assert!(flatpak_status_script().contains("ANYOS_FLATPAK_READY"));
+    }
+
+    #[test]
+    fn launch_app_script_validates_names_and_captures_desktop_environment() {
+        let script = launch_app_script("libreoffice").expect("valid exec");
+        assert!(script.contains("command -v libreoffice"));
+        assert!(script.contains("DISPLAY="));
+        assert!(script.contains("DBUS_SESSION_BUS_ADDRESS"));
+        assert!(script.contains("ANYOS_LAUNCHED"));
+        assert!(launch_app_script("firefox; rm -rf /").is_none());
+        assert!(launch_app_script("").is_none());
     }
 }

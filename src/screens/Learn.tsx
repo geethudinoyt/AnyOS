@@ -15,8 +15,9 @@ import {
   LifeBuoy,
 } from "lucide-react";
 import { useStore } from "../lib/store";
-import { navigate } from "../lib/router";
+import { navigate, useRoute } from "../lib/router";
 import { DistroOrb } from "../components/DistroOrb";
+import { HelpButton } from "../components/HelpButton";
 import { api } from "../lib/api";
 import type { Milestone } from "../types";
 
@@ -196,12 +197,29 @@ const READING = [
   },
 ];
 
+const LESSON_KEY = "anyos.learn.firsthour";
+
+function loadLessonProgress(): number[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LESSON_KEY) || "[]") as unknown;
+    if (!Array.isArray(raw)) return [];
+    return raw.filter(
+      (n): n is number => typeof n === "number" && n >= 0 && n < FIRST_HOUR.length,
+    );
+  } catch {
+    return [];
+  }
+}
+
 export function Learn() {
   const catalog = useStore((s) => s.catalog);
   const profiles = useStore((s) => s.profiles);
   const vms = useStore((s) => s.vms);
+  const route = useRoute();
+  const topic = route.name === "learn" ? route.topic : undefined;
   const [goal, setGoal] = useState<string>("start");
   const [milestones, setMilestones] = useState<Milestone[]>([]);
+  const [lessonDone, setLessonDone] = useState<number[]>(loadLessonProgress);
 
   useEffect(() => {
     api
@@ -209,6 +227,31 @@ export function Learn() {
       .then(setMilestones)
       .catch(() => setMilestones([]));
   }, [vms.length]);
+
+  // Contextual help buttons link to #/learn/<topic>: scroll to that section
+  // and highlight it briefly so the person can see where the answer lives.
+  useEffect(() => {
+    if (!topic) return;
+    const timer = window.setTimeout(() => {
+      const el = document.getElementById(`learn-${topic}`);
+      if (!el) return;
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+      el.classList.add("learn-focus");
+      window.setTimeout(() => el.classList.remove("learn-focus"), 1800);
+    }, 90);
+    return () => window.clearTimeout(timer);
+  }, [topic]);
+
+  const toggleLesson = (index: number) => {
+    setLessonDone((prev) => {
+      const next = prev.includes(index)
+        ? prev.filter((n) => n !== index)
+        : [...prev, index];
+      localStorage.setItem(LESSON_KEY, JSON.stringify(next));
+      return next;
+    });
+  };
+  const lessonPct = Math.round((lessonDone.length / FIRST_HOUR.length) * 100);
 
   const active = GOALS.find((g) => g.id === goal) ?? GOALS[0];
   const picks = useMemo(
@@ -241,11 +284,12 @@ export function Learn() {
             </button>
           </div>
         </div>
+        <HelpButton topic="first-hour" />
       </div>
 
       {milestones.length > 0 && (
         <>
-          <div className="section-label">
+          <div className="section-label" id="learn-milestones">
             <GraduationCap size={13} /> Your milestones
           </div>
           <div className="milestone-strip" aria-label="Learning milestones">
@@ -266,7 +310,7 @@ export function Learn() {
         </>
       )}
 
-      <div className="section-label">
+      <div className="section-label" id="learn-choose">
         <Compass size={13} /> What are you here to do?
       </div>
       <div className="goal-grid">
@@ -306,22 +350,53 @@ export function Learn() {
         ))}
       </div>
 
-      <div className="section-label">
+      <div className="section-label" id="learn-first-hour">
         <Clock size={13} /> Your first hour
+        <span className="lesson-count">
+          {lessonDone.length}/{FIRST_HOUR.length} done
+        </span>
       </div>
-      <div className="welcome-steps" style={{ marginTop: 0 }}>
-        {FIRST_HOUR.map((step, i) => (
-          <div className="welcome-step" key={step.t}>
-            <span className="num">{i + 1}</span>
-            <div>
-              <b>{step.t}</b>
-              <span>{step.w}</span>
+      <div className="lesson-progress" aria-label="First hour progress">
+        <div
+          className="progress"
+          role="progressbar"
+          aria-label="First hour lesson progress"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={lessonPct}
+        >
+          <div style={{ width: `${lessonPct}%` }} />
+        </div>
+        {lessonDone.length === FIRST_HOUR.length && (
+          <span className="lesson-badge">
+            <Check size={12} /> First hour complete
+          </span>
+        )}
+      </div>
+      <div className="welcome-steps" style={{ marginTop: 10 }}>
+        {FIRST_HOUR.map((step, i) => {
+          const done = lessonDone.includes(i);
+          return (
+            <div className={`welcome-step ${done ? "lesson-done" : ""}`} key={step.t}>
+              <button
+                type="button"
+                className={`num lesson-toggle ${done ? "done" : ""}`}
+                aria-label={`${done ? "Mark as not done" : "Mark as done"}: ${step.t}`}
+                aria-pressed={done}
+                onClick={() => toggleLesson(i)}
+              >
+                {done ? <Check size={13} /> : i + 1}
+              </button>
+              <div>
+                <b>{step.t}</b>
+                <span>{step.w}</span>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
-      <div className="section-label">
+      <div className="section-label" id="learn-commands">
         <Terminal size={13} /> Ten commands that cover most days
       </div>
       <div className="card command-card">
@@ -333,7 +408,7 @@ export function Learn() {
         ))}
       </div>
 
-      <div className="section-label">
+      <div className="section-label" id="learn-glossary">
         <BookOpen size={13} /> Words you will keep hearing
       </div>
       <div className="glossary">
@@ -345,7 +420,7 @@ export function Learn() {
         ))}
       </div>
 
-      <div className="section-label">
+      <div className="section-label" id="learn-reading">
         <GraduationCap size={13} /> Worth reading, in this order
       </div>
       <div className="reading-grid">
@@ -359,7 +434,7 @@ export function Learn() {
         ))}
       </div>
 
-      <div className="section-label">
+      <div className="section-label" id="learn-anyos">
         <Cpu size={13} /> Good to know in AnyOS (and what the VM cannot do)
       </div>
       <div className="glossary">
@@ -398,7 +473,7 @@ export function Learn() {
 
       {profiles.length > 0 && (
         <>
-          <div className="section-label">
+          <div className="section-label" id="learn-kits">
             <Boxes size={13} /> Starter kits, by project
           </div>
           <div className="glossary">

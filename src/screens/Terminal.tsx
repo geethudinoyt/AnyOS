@@ -11,6 +11,7 @@ import {
   ClipboardPaste,
   Columns2,
   Copy,
+  LifeBuoy,
   Loader2,
   Plus,
   RefreshCw,
@@ -26,6 +27,7 @@ import {
 import { useStore } from "../lib/store";
 import { api } from "../lib/api";
 import { coachSearch } from "../lib/coach";
+import { explainInCoach } from "../lib/coachNav";
 
 interface TerminalEvent {
   data: string;
@@ -741,6 +743,19 @@ export function TerminalScreen({ id }: { id: string }) {
     }
   };
 
+  const explainSelection = () => {
+    const control = activePaneKey ? paneControls.get(activePaneKey) : null;
+    const text = control?.selection().trim() || "";
+    if (!text) {
+      toast(
+        "Select a command or error line in the terminal first, then press Explain",
+        "info",
+      );
+      return;
+    }
+    explainInCoach(text);
+  };
+
   const copyAll = async () => {
     const control = activePaneKey ? paneControls.get(activePaneKey) : null;
     const text = control?.copyAll() || "";
@@ -986,6 +1001,15 @@ export function TerminalScreen({ id }: { id: string }) {
           aria-label="Copy selection"
         >
           <Copy size={13} /> Copy
+        </button>
+        <button
+          type="button"
+          className="btn sm ghost"
+          onClick={explainSelection}
+          title="Explain the selected command or error with Linux Coach (offline)"
+          aria-label="Explain selected text with Linux Coach"
+        >
+          <LifeBuoy size={13} /> Explain
         </button>
         <button
           type="button"

@@ -27,6 +27,7 @@ import { useStore } from "../lib/store";
 import { api } from "../lib/api";
 import { DistroOrb } from "../components/DistroOrb";
 import { ChooseLinux } from "../components/ChooseLinux";
+import { HelpButton } from "../components/HelpButton";
 import type { InsightTab } from "../components/InsightModal";
 import type { Vm, VmHealth } from "../types";
 
@@ -133,6 +134,7 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
             </div>
           </div>
           <div style={{ display: "flex", gap: 8 }}>
+            <HelpButton topic="first-hour" />
             <button className="btn" onClick={onBrowse}>
               <Compass size={15} /> Browse all distros
             </button>
@@ -166,6 +168,7 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
           <button className="btn" onClick={onBrowse}>
             <Compass size={15} /> Add a distro
           </button>
+          <HelpButton topic="first-hour" />
         </div>
       </div>
 

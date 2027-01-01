@@ -2,11 +2,11 @@ import { Sparkles, X } from "lucide-react";
 import { useEscapeKey } from "../lib/useEscape";
 
 const HIGHLIGHTS = [
-  ["A faster, lighter window", "AnyOS now starts on the latest interface stack: React 19, Vite 8, TypeScript 7, framer-motion 15 and lucide-react 1.98. Screens, the terminal and the desktop viewer load only when you open them, so the Library appears sooner and the first bundle is much smaller."],
-  ["Dialogs that feel native", "Escape now closes every dialog: Backups, Tune, Ports, Add a distro, New virtual machine and this What's New sheet. The command palette returns focus to wherever you were, and keyboard selection is announced to screen readers."],
-  ["Safer when things go wrong", "A new crash guard replaces a blank window with a clear message, the error details, a Copy button and a Reload button. Your machines and shared folders are never touched by an interface error."],
-  ["Cleaner engine, smaller footprint", "The single-instance guard is built in, so AnyOS no longer pulls a D-Bus stack into the dependency graph. Date handling moved to the maintained time crate, the FAT seed writer no longer carries an unused date feature, and the lockfile was refreshed with no known vulnerabilities."],
-  ["Polish from real use", "Settings collects the account fields in a proper form, native controls follow the dark theme, the password helper no longer triggers browser form warnings, and buttons, checkboxes and dialog focus states are clearer."],
+  ["Help is always one click away", "Every main screen now has a Help button that opens and highlights the matching Learn section. The first-run PC check explains RAM, CPU and free disk in four short steps and recommends a safe machine size."],
+  ["Find your way from Windows", "Apps has a Find a Linux alternative search: type Office, Photoshop, Chrome, Docker, Steam or any Windows app and see the native app, Flatpak app, Pack or web option. The Apps page can also set up Flatpak + Flathub in one click, and there is a new Starter essentials pack."],
+  ["Apps open where you expect", "After installing a GUI app, the success toast now has an Open button that launches it on the Linux desktop. Learn's first-hour steps are checkable with a progress bar and completion badge."],
+  ["Better distro discovery", "The Distros page adds Family, Desktop, Difficulty, Purpose and Sort controls, plus Best for beginners badges and per-distro compatibility badges for agent, shared folders, clipboard, auto-resize and snapshots. Pasting an ISO URL in Add a distro now suggests the name, version, family and desktop."],
+  ["Smarter terminal and updates", "Select a command or error in the terminal and press Explain to get an offline Linux Coach answer; error toasts also get an Explain button. Common dev servers opened inside Linux are offered for one-click browser preview. Release notes for every version, content update notes and the verified update-signing key ID live in Settings."],
 ];
 
 /**

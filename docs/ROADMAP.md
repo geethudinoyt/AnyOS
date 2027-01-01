@@ -1,9 +1,10 @@
 # AnyOS roadmap: the 150 upgrades
 
-Status as of AnyOS **v0.8.0**. Every item from the 150-upgrade list is tracked here; items without a status in the table below are **Planned** (not implemented yet). A tickable working copy of all 150 items is in [BUILD_LIST.md](../BUILD_LIST.md).
+Status as of AnyOS **v0.10.0**. Every item from the 150-upgrade list is tracked here; items without a status in the table below are **Planned** (not implemented yet). A tickable working copy of all 150 items is in [BUILD_LIST.md](../BUILD_LIST.md).
 
 ## Legend
 
+- **Shipped v0.10.0** - next feature batch: contextual Help, first-run PC check, Linux alternative search, Flatpak + Flathub setup, Starter essentials pack, post-install Open app, distro filters and compatibility badges, custom ISO auto-detection, release notes viewer, update signing details, guest port auto-preview, interactive lessons and terminal/toast Explain.
 - **Shipped v0.8.0** - implemented and verified in this release (files, sharing & privacy: offline practice kill switch, VM file browser, shared-folder sync controls, activity log and health check, Send to PC right-click action, clipboard history with auto-clear and never-remember-secrets rule, move files between machines, ephemeral reset, secure wipe delete, secret warnings on backups and config export).
 - **Shipped v0.7.0** - graphics, power & responsiveness: Performance modes, Hardware 3D fixes, GPU guidance, idle/battery pausing, quiet mode, load guard, preload, audio, window memory, retention.
 - **Shipped v0.6.0** - machine insights, self-test & repair, health badges and Safe mode.
@@ -12,6 +13,26 @@ Status as of AnyOS **v0.8.0**. Every item from the 150-upgrade list is tracked h
 - **Shipped earlier** - already delivered in v0.3.x or v0.4.x.
 - **Partial** - a useful part is shipped; the remaining part is still planned.
 - **Planned** - not implemented yet; kept on the backlog.
+
+## v0.10.0 batch (15 shipped)
+
+| # | Upgrade | Status | What shipped |
+| --- | --- | --- | --- |
+| 6 | Contextual `?` help buttons on every screen opening matching Learn section. | **Shipped v0.10.0** | Contextual Help buttons in the header of every main screen open `#/learn/<topic>` and highlight the matching Learn section. |
+| 8 | First-run hardware check wizard explaining RAM, CPU and disk and recommending safe VM defaults. | **Shipped v0.10.0** | First-run PC check wizard (auto-opens once, reopen from Check this PC in the Library picker): four steps explain RAM, CPU and free disk with live host values and the recommended machine size; nothing is changed by the check. |
+| 23 | Find a Linux alternative search for Windows app names. | **Shipped v0.10.0** | Find a Linux alternative search in Apps: offline guide of 22 Windows apps/aliases with native Apps catalog, Flatpak, Pack, Built-in and Web options, quick chips, Show in Apps filter action. Verified with Photoshop, Office, Chrome, Docker and more. |
+| 30 | One-click Flatpak + Flathub setup for apt-based machines. | **Shipped v0.10.0** | One-click Set up Flatpak + Flathub on apt-based machines from the Apps page (flatpak_status / setup_flatpak); installs flatpak with apt and adds the public Flathub remote idempotently. Verified live on Workbench: Flatpak 1.16.6 and flathub remote present, UI showed Flatpak + Flathub ready. |
+| 32 | Curated Starter essentials pack. | **Shipped v0.10.0** | Starter essentials pack (git, curl, wget, vim, nano, htop, tree, unzip, zip, jq, build-essential, python3-pip, python3-venv) recommended first in Packs; verified installed on Workbench with marker starter.list and Installed state in the UI. |
+| 35 | Post-install Where is it? toast with a button to open the new app. | **Shipped v0.10.0** | After installing a GUI app, the success toast has an Open <app> action that calls launch_app and starts it on the Linux desktop (guest session env discovered from the running desktop process). Verified with Meld: toast Open Meld -> pgrep found /usr/bin/meld running. |
+| 37 | Distro filters and sorting by family, desktop, difficulty, purpose and size. | **Shipped v0.10.0** | Distros page adds Family, Desktop, Difficulty, Purpose and Sort (featured, name, size asc/desc, difficulty) controls, result count and Clear filters; verified filtering, sorting and counts in the UI. |
+| 38 | Best for beginners badges based on compatibility and beginner-friendly defaults. | **Shipped v0.10.0** | Best for beginners badge on beginner-friendly distros (Ubuntu 24.04/26.04, Debian 13, Ubuntu Desktop 24.04, Linux Mint 22) with difficulty labels on catalog cards and the distro detail page. |
+| 39 | Compatibility badges per distro: agent, shared folders, clipboard, auto-resize, snapshots. | **Shipped v0.10.0** | Per-distro compatibility pills for guest agent, shared folders, clipboard bridge, auto-fit display and restore points on cards and the detail page, with honest notes (cloud images vs installer ISOs needing setup). |
+| 40 | Custom ISO wizard with automatic distro detection and metadata suggestions. | **Shipped v0.10.0** | Add a distro detects common distributions from the ISO URL/file name (Ubuntu, Mint, Pop!_OS, Debian, Fedora, Nobara, Bazzite, Alpine, Rocky, AlmaLinux, CachyOS, Arch, Kali, openSUSE, Manjaro, MX) and suggests version, family and desktop with a Use suggestions button; verified Ubuntu 24.04.2 URL filled all four fields. |
+| 109 | In-app release-notes viewer for app and content updates. | **Shipped v0.10.0** | In-app release notes & update history viewer (Settings -> Release notes, command palette, What's new entry): browsable v0.10.0..v0.5.0 app notes plus Engine and Workbench content notes, offline bundled data; verified tabs, version switching and Escape close. |
+| 119 | Update-signing details panel showing the verified key fingerprint/key ID. | **Shipped v0.10.0** | Update signing key panel in Settings -> Updates: update_signing_info decodes the Tauri updater public key from tauri.conf.json and shows Minisign Ed25519, key ID AD8CB2CB55CC8F1D and Signature required for every update; unit tested. |
+| 132 | Guest port auto-preview: detect a dev server and offer to open it in the Windows browser. | **Shipped v0.10.0** | Guest port auto-preview: App polls list_guest_ports for running machines, and when a common dev port (3000, 3001, 4173, 4321, 5000, 5173, 5500, 8000, 8080, 8888) starts listening, shows a toast with Open preview that adds a loopback port forward and opens the browser. Verified with python3 -m http.server 8000: toast appeared, action added tcp 8000->8000 and http://127.0.0.1:8000 returned 200. |
+| 144 | Interactive lessons with checkable tasks and progress badges. | **Shipped v0.10.0** | Learn's Your first hour steps are checkable tasks persisted in localStorage with progress bar, count and First hour complete badge; verified toggling updates 1/5 and storage. |
+| 145 | Explain this command/error button on selected terminal text and toast errors. | **Shipped v0.10.0** | Terminal toolbar Explain button sends the selected terminal text to the offline Linux Coach; every error toast automatically offers an Explain action that prefills and explains the message. Verified terminal selection -> Coach query and toast Explain -> Coach query. |
 
 ## v0.8.0 batch (13 shipped)
 
@@ -96,7 +117,7 @@ Status as of AnyOS **v0.8.0**. Every item from the 150-upgrade list is tracked h
 | 25 | ⭐ “Lite” and “Full” variants for large packs so small disks can install just the core tools. | **Shipped v0.5.0** | Seven large packs (Data & AI, Game development, 3D/CAD/PCB, Arduino & electronics, Video & streaming, Home server, Study & notes) offer Lite and Full variants with separate packages, size and disk estimates; Full is default. |
 | 50 | ⭐ Auto-fit guest desktop resolution to the AnyOS window via XRandR/virtio-gpu. | **Shipped v0.5.0** | Display resizes are debounced and sent to fit_guest_display, which finds the desktop DISPLAY/XAUTHORITY, selects the connected XRandR output, reuses or adds a mode via cvt/xrandr --newmode/--addmode, and sets it (clamped to 2560x1440, multiples of 8). Toggle in Settings; unsupported guests keep their resolution. |
 | 56 | ⭐ Terminal tabs and split panes. | **Shipped v0.5.0** | Terminal workspace with up to 8 tabs and up to 4 panes per tab (split right / split down), each pane its own SSH PTY shell; per-pane status, reconnect and close; hidden tabs stay alive with correct per-pane resize. |
-| 76 | ⭐ Native GPU/3D presenter (GL/Vulkan) with per-VM GPU mode and software fallback. | **Partial** | Per-VM display mode Auto (default, software VNC) / Hardware 3D / Compatible VNC is implemented and the GL presenter starts a real virtio-vga-gl + SDL owned window that shows the Xfce desktop with virgl glamor active in the guest. It is opt-in because testing on the RTX 4060 host showed the SDL/GL window could go black or stop updating after focus/modeset changes, which is not reliable enough to be the default. Startup automatically falls back to VNC if GL fails or its window does not appear, and records why. Auto-fit resolution works in VNC. |
+| 76 | ⭐ Native GPU/3D presenter (GL/Vulkan) with per-VM GPU mode and software fallback. | **Shipped v0.7.0** | Hardware 3D presenter implemented; v0.7.0 fixed GL window selection, DPI and geometry, with automatic VNC fallback and VNC as the default. |
 | 96 | ⭐ Update channel selector (Stable/Beta) plus notify/download/install preferences. | **Shipped v0.5.0** | Settings has Stable/Beta channel, check on start, notify and opt-in download/install automatically. Backend check_app_update/install_app_update use signed latest.json manifests; Beta finds the newest prerelease with latest.json and falls back to Stable with a note; startup follow-through respects preferences. |
 | 126 | ⭐ Global command palette (`Ctrl+K`) for every action and screen. | **Shipped v0.5.0** | Global Ctrl+K command palette (also Quick actions button in the sidebar) searches screens and per-machine actions (open desktop, terminal, start, pause, stop, shared folder) with arrow keys/Enter; yields while a terminal or desktop overlay is focused. |
 | 141 | ⭐ Offline “Linux coach” assistant that explains errors using local docs and suggests next steps. | **Shipped v0.5.0** | Offline Linux Coach screen with 22 local topics covering common errors and how-to questions: matches pasted text with regex/keywords, explains meaning, numbered next steps, copyable commands, warnings, related Learn link. No network. |
@@ -105,7 +126,7 @@ Status as of AnyOS **v0.8.0**. Every item from the 150-upgrade list is tracked h
 
 | # | Upgrade | Status | Notes |
 | --- | --- | --- | --- |
-| 76 | Native GPU/3D presenter (GL/Vulkan) with per-VM GPU mode and software fallback. | Partial | Opt-in Hardware 3D presenter implemented (virtio-vga-gl + SDL GL owned window, virtio window selection fix, auto-fallback); default stays reliable software VNC because native presentation was not stable after focus/modeset changes in testing. Auto-fit resolution verified in VNC. |
+| 76 | Native GPU/3D presenter (GL/Vulkan) with per-VM GPU mode and software fallback. | **Shipped v0.7.0** | Hardware 3D presenter implemented; v0.7.0 fixed GL window selection, DPI and geometry, with automatic VNC fallback and VNC as the default. |
 | 4 | Starter-project folders in `~/AnyOS` per preset (HTML page, Python script, Arduino sketch, spreadsheet, etc.). | Shipped v0.5.0 | Each launcher role writes starter files into the shared folder (~/AnyOS/Starter): HTML, Python, Bash, C/Makefile, Arduino sketch, notes, study plan, etc. Existing files are never overwritten. |
 | 5 | Plain-language “What does this mean?” panel for technical terms and errors, with a “Why this matters” sentence. | Partial | Linux Coach gives plain-language meanings and next steps for common errors and some terms; there is no inline glossary popover on every label yet. |
 | 9 | Automatic safe defaults for new VMs based on host capacity and free disk. | Shipped earlier | Host-aware recommended RAM/vCPU/disk defaults and one-time Workbench auto-tune (v0.4.0) plus host-capacity-aware Tune panel. |
@@ -116,14 +137,14 @@ Status as of AnyOS **v0.8.0**. Every item from the 150-upgrade list is tracked h
 | 29 | Disk-space warning before installs: “This needs X GB inside Linux; Y GB free.” | Partial | Packs and Apps confirmations now show free space inside Linux and warn when a chosen Pack variant needs more than is free (plus live storage alerts/extension from v0.4.1). Exact per-app download estimates are not known before apt resolves them. |
 | 44 | VM hardware editor while stopped: RAM, vCPU, disk, network, USB, display. | Partial | Tune edits RAM, vCPU, disk (stopped) and display/3D mode; network/USB device editing is not in the panel. |
 | 45 | Live disk growth for Linux guests, expanding partitions and filesystems through the agent. | Shipped earlier | Live disk growth via QEMU block_resize + online growpart/resize2fs or XFS/btrfs/LVM (v0.4.0) and automatic low-storage alerts with live extension (v0.4.1). |
-| 48 | Audio output from guest to Windows with a volume/mute control. | Partial | Guest audio output works through QEMU HDA + PulseAudio with auto-unmute (v0.3.1); there is no separate volume/mute control in the AnyOS toolbar. |
-| 51 | Seamless/fullscreen toggle with remembered window size and position. | Partial | Fullscreen-on-open setting and Ctrl+Alt+Shift+F toggle exist; window size/position is not remembered per machine. |
+| 48 | Audio output from guest to Windows with a volume/mute control. | **Shipped v0.7.0** | Desktop toolbar Machine sound popover: volume 0-100 % and mute over SSH/PulseAudio; verified live. |
+| 51 | Seamless/fullscreen toggle with remembered window size and position. | **Shipped v0.7.0** | Window bounds remembered and restored, clamped on-screen; fullscreen toggle Ctrl+Alt+Shift+F remains. |
 | 55 | Restore-point browser with timestamps, notes, sizes and delete. | Shipped earlier | Named restore points with timestamps, labels and Delete in Backups; full VM backups list size/date and restore as a new machine (v0.4.0). |
 | 97 | Content-update progress dialog and an explicit “roll back this content update” button. | Partial | A failed engine update automatically falls back to the previous engine at start; there is no interactive rollback button for content updates yet. |
 | 100 | Crash recovery that keeps the VM alive, reopens the display and offers logs. | Partial | Display auto-reconnect, machine state reconciliation after crashes and storage safety net exist; there is no dedicated crash report/reopen flow with logs. |
-| 103 | “Run self-test” button covering engine, Workbench, shares, network and agent end to end. | Partial | Doctor/SelfCare checks engine, Workbench content, storage and agent health; there is no single end-to-end self-test button yet. |
-| 109 | In-app release-notes viewer for app and content updates. | Partial | Settings shows release notes for an available app update; there is no dedicated in-app history viewer for app and content updates. |
-| 145 | “Explain this command/error” button on selected terminal text and toast errors. | Partial | Linux Coach explains selected terminal text pasted by hand; there is no selection context-menu "Explain this" button inside the terminal yet. |
+| 103 | “Run self-test” button covering engine, Workbench, shares, network and agent end to end. | **Shipped v0.6.0** | run_self_test covers engine, Workbench, content, WHPX, disk, display, agent, share round-trip, network and forwards; verified live. |
+| 109 | In-app release-notes viewer for app and content updates. | **Shipped v0.10.0** | In-app Release notes & update history viewer for app versions and Engine/Workbench content notes; verified in Settings with Escape close. |
+| 145 | “Explain this command/error” button on selected terminal text and toast errors. | **Shipped v0.10.0** | Terminal toolbar Explain selection sends text to Linux Coach; every error toast offers an Explain action that prefills Coach; verified live. |
 | 149 | Learning milestones: first VM, first terminal command, first shared file, first Pack installed. | Partial | The guest First Steps checklist tracks browser, terminal, files, shared file and restore point; there are no cross-app badges/page for all milestones. |
 
 ## Full list by theme
@@ -137,9 +158,9 @@ Status as of AnyOS **v0.8.0**. Every item from the 150-upgrade list is tracked h
 | 3 | Role presets (Student, Developer, Creator, Tinkerer, Office) that choose packs, wallpaper, starter files and settings. | Planned |
 | 4 | Starter-project folders in `~/AnyOS` per preset (HTML page, Python script, Arduino sketch, spreadsheet, etc.). | Shipped v0.5.0 |
 | 5 | Plain-language “What does this mean?” panel for technical terms and errors, with a “Why this matters” sentence. | Partial |
-| 6 | Contextual `?` help buttons on every screen that open the matching Learn section. | Planned |
+| 6 | Contextual `?` help buttons on every screen that open the matching Learn section. | Shipped v0.10.0 |
 | 7 | Built-in interactive first-hour tutorial VM that can be reset on demand. | Planned |
-| 8 | First-run hardware check wizard explaining RAM, CPU and disk, and recommending safe VM defaults. | Planned |
+| 8 | First-run hardware check wizard explaining RAM, CPU and disk, and recommending safe VM defaults. | Shipped v0.10.0 |
 | 9 | Automatic safe defaults for new VMs based on host capacity and free disk. | Shipped earlier |
 | 10 | Friendlier progress copy and “what’s happening now” explanations during setup and downloads. | Shipped earlier |
 | 11 | Guided shared-folder demo: drop a file on Windows, see it in Linux, send one back. | Planned |
@@ -159,29 +180,29 @@ Status as of AnyOS **v0.8.0**. Every item from the 150-upgrade list is tracked h
 | 20 | Per-pack uninstall options: keep shared dependencies, or deep clean. | Planned |
 | 21 | Offline pack/cache export and import so software can be moved to another PC without internet. | Planned |
 | 22 | App screenshots, icons and “what it replaces on Windows” lines in the catalog. | Planned |
-| 23 | “Find a Linux alternative” search: type a Windows app name, get native/Flatpak options. | Planned |
+| 23 | “Find a Linux alternative” search: type a Windows app name, get native/Flatpak options. | Shipped v0.10.0 |
 | 24 | More Packs: Web Dev, Robotics/ROS 2, LaTeX, Music Production, Photography, Homelab, Kids Coding, Language Learning, Light Video Editing. | Planned |
 | 25 | ⭐ “Lite” and “Full” variants for large packs so small disks can install just the core tools. (highlighted) | Shipped v0.5.0 |
 | 26 | Pack recommendations based on hardware, free disk and already-installed packs. | Partial |
 | 27 | App shortcuts in the Library that launch a guest application directly. | Planned |
 | 28 | Per-package progress, ETA and download speed breakdown during installs. | Planned |
 | 29 | Disk-space warning before installs: “This needs X GB inside Linux; Y GB free.” | Partial |
-| 30 | One-click Flatpak + Flathub setup for apt-based machines. | Planned |
+| 30 | One-click Flatpak + Flathub setup for apt-based machines. | Shipped v0.10.0 |
 | 31 | Desktop shortcut to GNOME Software / KDE Discover / Xfce software centre. | Planned |
-| 32 | Curated “Starter essentials” pack for users who want a fuller toolbox in one click. | Planned |
+| 32 | Curated “Starter essentials” pack for users who want a fuller toolbox in one click. | Shipped v0.10.0 |
 | 33 | “My setup recipe” save/restore of installed apps and packs for new machines. | Planned |
 | 34 | App catalog refresh check so package names stay current with distro repos. | Planned |
-| 35 | Post-install “Where is it?” toast with a button to open the new app. | Planned |
+| 35 | Post-install “Where is it?” toast with a button to open the new app. | Shipped v0.10.0 |
 
 ### Distros, VMs & devices (36–55)
 
 | # | Upgrade | Status |
 | --- | --- | --- |
 | 36 | More verified desktop distros: Fedora Workstation, Pop!_OS, Linux Mint, elementary, openSUSE Tumbleweed, CachyOS, Bazzite, Kali. | Planned |
-| 37 | Distro filters and sorting by size, difficulty, desktop, family and purpose. | Planned |
-| 38 | “Best for beginners” badges based on real AnyOS testing. | Planned |
-| 39 | Compatibility badges per distro: agent, shared folders, clipboard, auto-resize, snapshots. | Planned |
-| 40 | Custom ISO wizard with automatic distro detection and metadata suggestions. | Planned |
+| 37 | Distro filters and sorting by size, difficulty, desktop, family and purpose. | Shipped v0.10.0 |
+| 38 | “Best for beginners” badges based on real AnyOS testing. | Shipped v0.10.0 |
+| 39 | Compatibility badges per distro: agent, shared folders, clipboard, auto-resize, snapshots. | Shipped v0.10.0 |
+| 40 | Custom ISO wizard with automatic distro detection and metadata suggestions. | Shipped v0.10.0 |
 | 41 | Image library manager: verify, rename, delete, re-download and see disk usage. | Planned |
 | 42 | Explicit “reuse this image” flow for creating a second VM from cached images. | Planned |
 | 43 | VM clone, rename, duplicate, archive and export/import (`.qcow2`/`.ova`). | Planned |
@@ -265,7 +286,7 @@ Status as of AnyOS **v0.8.0**. Every item from the 150-upgrade list is tracked h
 | 106 | Full offline Help Center installed with the app. | Planned |
 | 107 | Storage alerts before downloads with one-click cleanup. | Planned |
 | 108 | Health badges and “why is this machine slow?” diagnostics for every VM. | Shipped v0.6.0 | Library health badges (Healthy / Needs attention / Problem + reason) from `list_vm_health`, and `why_is_it_slow` findings with action buttons. Verified live: boot warning, healthy, and memory-pressure warning. |
-| 109 | In-app release-notes viewer for app and content updates. | Partial |
+| 109 | In-app release-notes viewer for app and content updates. | Shipped v0.10.0 |
 | 110 | “Report a problem” that prepares a local report the user can review before sending. | Shipped v0.5.1 |
 
 ### Security & privacy (111–125)
@@ -280,7 +301,7 @@ Status as of AnyOS **v0.8.0**. Every item from the 150-upgrade list is tracked h
 | 116 | Optional shared-folder malware scan (ClamAV) before opening files. | Planned |
 | 117 | Audit log of installs, downloads, updates, shared-file changes and power actions. | Shipped v0.5.1 |
 | 118 | Clipboard auto-clear timer and a “never sync passwords” rule. | Shipped v0.8.0 | Forget-copied-text-after timer (1-60 min or never, default 5; clipboard_clear_minutes) plus secret heuristic (markers, token prefixes, long mixed-class/hex keys) that is never written to history. Verified live and unit tests. |
-| 119 | Update-signing details panel showing the verified key fingerprint. | Planned |
+| 119 | Update-signing details panel showing the verified key fingerprint. | Shipped v0.10.0 |
 | 120 | Secure wipe/delete VM with irreversible shred option. | Shipped v0.8.0 | Delete confirmation checkbox; delete_vm(id, shred) overwrites .qcow2/.img files with pseudo-random bytes and flushes before removing the folder, audit-logs the wipe. Verified live (71 MB overlay in 2.7 s) and unit test. |
 | 121 | Read-only vs read-write permission review for each shared folder. | Planned |
 | 122 | Allowlisted-destination network mode for beginners. | Planned |
@@ -298,7 +319,7 @@ Status as of AnyOS **v0.8.0**. Every item from the 150-upgrade list is tracked h
 | 129 | VS Code / Cursor / Zed install shortcut with Remote-SSH config generator. | Planned |
 | 130 | Dev-container stack pack (Podman/Docker, Compose, common runtimes). | Planned |
 | 131 | Project templates: React/Vite, Python/FastAPI, Rust, Go, Embedded, Data notebook. | Planned |
-| 132 | Guest port auto-preview: detect a dev server and offer to open it in the Windows browser. | Planned |
+| 132 | Guest port auto-preview: detect a dev server and offer to open it in the Windows browser. | Shipped v0.10.0 |
 | 133 | Optional Windows Terminal profile and shell completion install. | Planned |
 | 134 | Export/import VM configuration as JSON and shareable presets. | Planned |
 | 135 | Scoped Git credential sharing and SSH agent forwarding with explicit permission prompts. | Planned |
@@ -315,8 +336,8 @@ Status as of AnyOS **v0.8.0**. Every item from the 150-upgrade list is tracked h
 | 141 | ⭐ Offline “Linux coach” assistant that explains errors using local docs and suggests next steps. (highlighted) | Shipped v0.5.0 |
 | 142 | Optional user-consented AI helper (bring-your-own key or local model) with a clear privacy badge. | Planned |
 | 143 | Natural-language action planner: “Set up a Python web-server machine” → proposed steps, user confirms. | Planned |
-| 144 | Interactive lessons with checkable tasks and progress badges. | Planned |
-| 145 | “Explain this command/error” button on selected terminal text and toast errors. | Partial |
+| 144 | Interactive lessons with checkable tasks and progress badges. | Shipped v0.10.0 |
+| 145 | “Explain this command/error” button on selected terminal text and toast errors. | Shipped v0.10.0 |
 | 146 | Curated project gallery with one-click template VMs and screenshots. | Planned |
 | 147 | Community pack and distro recommendations with verified-contributor badges. | Planned |
 | 148 | Shareable setup recipes (safe JSON, no credentials) imported from a URL with preview. | Planned |

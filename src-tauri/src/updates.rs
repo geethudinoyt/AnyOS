@@ -273,6 +273,57 @@ pub async fn install_app_update(
     }
 }
 
+/// Details about the updater's signing key, shown in Settings so a person can
+/// see exactly which key has to sign an update before AnyOS accepts it.
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct UpdateSigningInfo {
+    pub key_id: String,
+    pub comment: String,
+    pub algorithm: String,
+    pub public_key: String,
+}
+
+pub fn signing_info_from_config(raw: &str) -> UpdateSigningInfo {
+    use base64::Engine as _;
+    let config: serde_json::Value = serde_json::from_str(raw).unwrap_or_default();
+    let public_key = config
+        .pointer("/plugins/updater/pubkey")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let decoded = base64::engine::general_purpose::STANDARD
+        .decode(public_key.trim())
+        .ok()
+        .map(|b| String::from_utf8_lossy(&b).to_string())
+        .unwrap_or_default();
+    let comment = decoded.lines().next().unwrap_or("").trim().to_string();
+    let key_id = comment
+        .split("key:")
+        .nth(1)
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default();
+    let key_line = decoded.lines().nth(1).unwrap_or("").trim();
+    let algorithm = if key_line.starts_with("RW") {
+        "Minisign Ed25519".to_string()
+    } else if key_line.is_empty() {
+        "Not configured".to_string()
+    } else {
+        "Minisign".to_string()
+    };
+    UpdateSigningInfo {
+        key_id,
+        comment,
+        algorithm,
+        public_key,
+    }
+}
+
+/// Return the updater's public-key identity for the Settings security panel.
+#[tauri::command]
+pub fn update_signing_info() -> UpdateSigningInfo {
+    signing_info_from_config(include_str!("../tauri.conf.json"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -321,5 +372,18 @@ mod tests {
             Some("https://example.test/stable/latest.json"),
         )];
         assert_eq!(prerelease_manifest(&stable_only), None);
+    }
+
+    #[test]
+    fn signing_info_reads_the_production_key_id() {
+        let info = signing_info_from_config(include_str!("../tauri.conf.json"));
+        assert_eq!(info.key_id, "AD8CB2CB55CC8F1D");
+        assert!(info.algorithm.contains("Minisign"));
+        assert!(info.comment.contains("minisign public key"));
+        assert!(!info.public_key.is_empty());
+        // Missing config degrades to an explicit "not configured" state.
+        let empty = signing_info_from_config("{}");
+        assert_eq!(empty.key_id, "");
+        assert_eq!(empty.algorithm, "Not configured");
     }
 }

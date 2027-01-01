@@ -6,6 +6,7 @@ import { api } from "../lib/api";
 import { useStore } from "../lib/store";
 import { navigate } from "../lib/router";
 import { DidYouKnow } from "../components/DidYouKnow";
+import { HelpButton } from "../components/HelpButton";
 import type { Pack, PackEvent, PackVariant } from "../types";
 
 type ActionState = "installing" | "uninstalling" | "error" | "remove-error";
@@ -111,7 +112,7 @@ export function Packs() {
   const recommendations = useMemo(() => {
     const out: Record<string, string> = {};
     if (!targetRunning) return out;
-    const priority = ["containers", "data-ai", "rust", "gamedev", "study", "electronics", "video", "server", "security", "docker", "design3d"];
+    const priority = ["starter", "containers", "data-ai", "rust", "gamedev", "study", "electronics", "video", "server", "security", "docker", "design3d"];
     const available = packs.filter((p) => !installed.has(p.id));
     if (available.length === 0) return out;
     const free = freeMb; // MB of free space inside Linux
@@ -126,7 +127,10 @@ export function Packs() {
       const full = p.variants[0];
       const lite = p.variants.find((v) => v.id === "lite");
       if (free == null) {
-        if (installed.size === 0 && p.id === "containers") {
+        if (installed.size === 0 && p.id === "starter") {
+          out[p.id] = "Good first toolkit";
+          added += 1;
+        } else if (installed.size === 0 && p.id === "containers") {
           out[p.id] = "Good first toolkit";
           added += 1;
         }
@@ -345,6 +349,7 @@ export function Packs() {
               </select>
             </>
           )}
+          <HelpButton topic="anyos" />
         </div>
       </div>
 

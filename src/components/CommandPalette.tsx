@@ -95,6 +95,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       { id: "go-settings", group: "Go to", label: "Settings", sub: "Account, defaults, update channel, storage", icon: SettingsIcon, keywords: "preferences update channel beta stable", run: go({ name: "settings" }) },
       { id: "act-shortcuts", group: "Actions", label: "Keyboard shortcuts", sub: "AnyOS and Linux desktop shortcut sheet (F1)", icon: Keyboard, keywords: "help keys f1 ctrl question", run: () => { onClose(); window.dispatchEvent(new Event("anyos:shortcuts")); } },
       { id: "act-whats-new", group: "Actions", label: "What's new", sub: "Highlights of this AnyOS version", icon: Sparkles, keywords: "update changes release notes tour", run: () => { onClose(); window.dispatchEvent(new Event("anyos:whats-new")); } },
+      { id: "act-release-notes", group: "Actions", label: "Release notes & update history", sub: "Every app version plus Engine and Workbench notes", icon: Keyboard, keywords: "changelog history versions content updates signing", run: () => { onClose(); window.dispatchEvent(new Event("anyos:release-notes")); } },
     ];
 
     const machineItems: PaletteItem[] = [];

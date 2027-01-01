@@ -63,6 +63,26 @@ Shipped in v0.9.0 and verified end to end in this checkout:
 - **Hardening from the bug hunt:** fixed a Windows pipe-inheritance bug where QEMU started by a short-lived CLI kept the caller's stdout/stderr pipes open (agent harnesses capturing `--json` output could hang); the builder now launches with `bInheritHandles = FALSE`. YAML recipes reject unknown fields and wrong versions, atomic agent-config writes use `MoveFileExW` with unique backup names, rolling-image checksum fallback handles BSD lists, sidecars and versioned checksum files, and `zip` was upgraded to 9.9.0 (all three Dependabot alerts) alongside patched `serde_json`, `serde`, `zbus`, `zvariant` and `field-offset` locks; `cargo audit` reports 0 vulnerabilities.
 - **Docs:** [docs/AGENT_BUILD.md](docs/AGENT_BUILD.md) has CLI, agent connection paths, MCP tools, recipe schema, security model, honest limits and verification notes.
 
+## What is new in v0.10.0
+
+The next batch from the 150-item roadmap - **15 more items shipped and verified**, bringing the checklist to **80 done, 11 partial and 59 planned**:
+
+- **Contextual help (item 6).** Every main screen header has a **Help** button that opens the matching section of the offline Learn page (`#/learn/<topic>`) and briefly highlights it.
+- **First-run PC check (item 8).** A four-step wizard automatically opens once on a new install (and reopens from **Check this PC** in the Library picker). It explains this PC's RAM, processor threads and free disk with live values, then shows the recommended machine size (8 GB / 8 vCPU / 64 GB on this laptop) without changing anything.
+- **Find a Linux alternative (item 23).** Apps → **Linux alternatives** searches an offline guide of 22 Windows apps and aliases (Office, Photoshop, Chrome, Outlook, Teams, Docker, WSL, Steam, Task Manager, …) and lists native Apps-catalog, Flatpak, Pack, built-in or web options, with **Show in Apps** shortcuts where relevant.
+- **Flatpak + Flathub in one click (item 30).** On apt-based running machines, Apps shows a Flatpak strip that checks status (`flatpak_status`) and installs Flatpak plus the public Flathub remote (`setup_flatpak`). Verified live on Workbench: Flatpak 1.16.6, flathub remote present, UI showed **Flatpak + Flathub ready**.
+- **Starter essentials pack (item 32).** A curated first toolbox (git, curl, wget, vim, nano, htop, tree, unzip, zip, jq, build-essential, Python pip/venv) at the top of Packs, suggested first for new machines; installed and marked on Workbench.
+- **Open the app you just installed (item 35).** After installing a GUI app, the success toast gains an **Open &lt;app&gt;** action (`launch_app`) that finds the live desktop's DISPLAY/XAUTHORITY/D-Bus environment and launches the app. Verified with Meld: toast action reported “Meld is opening on the My Linux PC desktop.” and `pgrep` found `/usr/bin/meld` running.
+- **Distro filters and sorting (item 37).** Distros now has Family, Desktop, Difficulty, Purpose and Sort (featured, name, size ascending/descending, difficulty) controls, a visible result count and Clear filters.
+- **Best for beginners + compatibility badges (items 38, 39).** Cards and distro pages show difficulty, **Best for beginners** badges and five compatibility pills (Agent, Files, Clipboard, Resize, Snapshots) driven by honest local metadata for cloud images versus installer ISOs.
+- **Custom ISO auto-detection (item 40).** Pasting an ISO URL makes Add a distro suggest name, version, family and desktop (Ubuntu, Mint, Pop!_OS, Debian, Fedora, Nobara, Bazzite, Alpine, Rocky, AlmaLinux, CachyOS, Arch, Kali, openSUSE, Manjaro, MX) with one **Use suggestions** click; verified with an Ubuntu 24.04.2 desktop URL.
+- **Release notes viewer and signing details (items 109, 119).** Settings → Updates now links to an in-app **Release notes & update history** viewer (v0.10.0 back to v0.5.0 plus Engine/Workbench content notes, also in the command palette) and shows the verified **Minisign Ed25519** updater key ID `AD8CB2CB55CC8F1D` from `tauri.conf.json` (`update_signing_info`, unit tested).
+- **Guest port auto-preview (item 132).** While a machine runs, AnyOS polls listening guest ports and offers common dev servers (3000, 3001, 4173, 4321, 5000, 5173, 5500, 8000, 8080, 8888) in a toast with **Open preview**, which adds a loopback forward and opens the browser. Verified with `python3 -m http.server 8000`: toast appeared, forwarding rule added, `http://127.0.0.1:8000` returned 200.
+- **Interactive lessons (item 144).** Learn → **Your first hour** steps are checkable, persisted locally, with a progress bar, count and **First hour complete** badge.
+- **Explain commands and errors (item 145).** The terminal toolbar has an **Explain** button that sends selected text to Linux Coach, and every error toast automatically gets an **Explain** action that prefills Coach's input and explains the message.
+
+**Verification for v0.10.0:** 119 Rust tests pass (+1 ignored live vendor-checksum test), `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `npm run build`, `cargo audit` 0 vulnerabilities / 0 unignored warnings, `npm audit` 0, catalog validation, guest helper `py_compile` and secret scan all pass. Playwright over WebView2 CDP verified the first-run PC wizard, Help navigation/highlight, interactive lesson progress, catalog filtering/sorting/badges, ISO auto-detection, Linux alternatives, release notes, signing panel, Flatpak setup, Starter essentials install, Meld install + Open action, port auto-preview, terminal Explain, toast Explain and the v0.10.0 build. Repo docs: [docs/ROADMAP.md](docs/ROADMAP.md) and [BUILD_LIST.md](BUILD_LIST.md) are updated with the new statuses.
+
 ## What is new in v0.9.0
 
 A reliability, security and polish release on top of the Library-first setup and AnyOS Build work above:
@@ -76,7 +96,7 @@ A reliability, security and polish release on top of the Library-first setup and
 - **Crash guard.** A renderer error now shows a calm panel with the error, a Copy button and a Reload button instead of a blank window. Verified live while developing this release.
 - **Version 0.9.0 everywhere:** `package.json`, `package-lock.json`, `Cargo.toml`, `Cargo.lock`, `tauri.conf.json`, in-app fallbacks and release workflow defaults.
 
-The v0.9.0 release is on `main`; the last published GitHub release is still v0.8.0 (see [Published release](#published-release)).
+The v0.9.0 release notes remain here as history. The current source release is v0.10.0 (see above); the last published GitHub release is still v0.8.0 (see [Published release](#published-release)).
 
 ## Beyond the old VM limits (v0.4.0)
 
@@ -434,7 +454,7 @@ anyos/
 
 ## Published release
 
-AnyOS 0.9.0 is the current source release on `main`. It has not been tagged on GitHub yet; build it locally with `npm ci`, `npm run build`, `npm run tauri build` or push a `v0.9.0` tag to run the Release workflow. The notes below cover the last published release.
+AnyOS 0.10.0 is the current source release on `main`. It has not been tagged on GitHub yet; build it locally with `npm ci`, `npm run build`, `npm run tauri build` or push a `v0.10.0` tag to run the Release workflow. The notes below cover the last published release.
 
 [AnyOS 0.8.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.8.0) was published on
 2026-12-29T04:41:25Z (previous releases

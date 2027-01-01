@@ -1,8 +1,9 @@
-import { useState } from "react";
-import { Loader2, Plus } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Loader2, Plus, Sparkles } from "lucide-react";
 import { api } from "../lib/api";
 import { useStore } from "../lib/store";
 import { useEscapeKey } from "../lib/useEscape";
+import { detectDistroFromUrl } from "../lib/distroDetect";
 import type { Distro } from "../types";
 
 /**
@@ -27,6 +28,20 @@ export function AddDistroModal({
   const [size, setSize] = useState("");
   const [busy, setBusy] = useState(false);
   useEscapeKey(onClose, !busy);
+  const suggestion = useMemo(() => detectDistroFromUrl(url), [url]);
+  const canApply =
+    !!suggestion &&
+    (suggestion.name !== "" || suggestion.version !== "" || suggestion.family !== "");
+
+  const applySuggestion = () => {
+    if (!suggestion) return;
+    if (suggestion.name && !name.trim()) setName(suggestion.name);
+    if (suggestion.version && !version.trim()) setVersion(suggestion.version);
+    if (suggestion.family && !family.trim()) setFamily(suggestion.family);
+    if (suggestion.desktop && (!desktop.trim() || desktop.trim() === "Live desktop")) {
+      setDesktop(suggestion.desktop);
+    }
+  };
 
   const submit = async () => {
     if (!name.trim() || !url.trim()) {
@@ -140,6 +155,35 @@ export function AddDistroModal({
               onChange={(e) => setUrl(e.target.value)}
             />
           </div>
+
+          {suggestion && (
+            <div className="alt-preview" role="status" aria-live="polite">
+              <Sparkles size={15} style={{ color: "var(--focus)", flex: "none" }} />
+              <div>
+                <b>
+                  {canApply
+                    ? `Looks like ${suggestion.name || "a Linux ISO"}${
+                        suggestion.version ? ` ${suggestion.version}` : ""
+                      }`
+                    : "Linux ISO detected"}
+                </b>
+                <span>
+                  {suggestion.note}
+                  {canApply && (
+                    <>
+                      {" "}
+                      · Family {suggestion.family || "?"} · Desktop {suggestion.desktop}
+                    </>
+                  )}
+                </span>
+              </div>
+              {canApply && (
+                <button type="button" className="btn sm" onClick={applySuggestion}>
+                  Use suggestions
+                </button>
+              )}
+            </div>
+          )}
 
           <div className="row2">
             <div className="field">

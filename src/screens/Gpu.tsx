@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useStore } from "../lib/store";
+import { HelpButton } from "../components/HelpButton";
 import type { GpuEvent, GpuGuidance, GpuRunResult, GpuScript, GpuStatus } from "../types";
 
 function formatBytes(bytes: number): string {
@@ -194,9 +195,12 @@ export function Gpu() {
             shared folders.
           </div>
         </div>
-        <button className="btn" onClick={() => void refresh()} disabled={loading || installing}>
-          <RefreshCw size={14} className={loading ? "spin" : undefined} /> Rescan
-        </button>
+        <div style={{ display: "flex", gap: 8 }}>
+          <HelpButton topic="anyos" />
+          <button className="btn" onClick={() => void refresh()} disabled={loading || installing}>
+            <RefreshCw size={14} className={loading ? "spin" : undefined} /> Rescan
+          </button>
+        </div>
       </div>
 
       {error && (

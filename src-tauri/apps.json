@@ -7,7 +7,8 @@
     "packages": [
       "firefox"
     ],
-    "website": "https://www.mozilla.org/firefox/"
+    "website": "https://www.mozilla.org/firefox/",
+    "exec": "firefox"
   },
   {
     "id": "chromium",
@@ -17,7 +18,8 @@
     "packages": [
       "chromium-browser"
     ],
-    "website": "https://www.chromium.org"
+    "website": "https://www.chromium.org",
+    "exec": "chromium"
   },
   {
     "id": "epiphany",
@@ -27,7 +29,8 @@
     "packages": [
       "epiphany-browser"
     ],
-    "website": "https://apps.gnome.org/Epiphany/"
+    "website": "https://apps.gnome.org/Epiphany/",
+    "exec": "epiphany"
   },
   {
     "id": "qutebrowser",
@@ -37,7 +40,8 @@
     "packages": [
       "qutebrowser"
     ],
-    "website": "https://qutebrowser.org"
+    "website": "https://qutebrowser.org",
+    "exec": "qutebrowser"
   },
   {
     "id": "libreoffice",
@@ -47,7 +51,8 @@
     "packages": [
       "libreoffice"
     ],
-    "website": "https://www.libreoffice.org"
+    "website": "https://www.libreoffice.org",
+    "exec": "libreoffice"
   },
   {
     "id": "thunderbird",
@@ -57,7 +62,8 @@
     "packages": [
       "thunderbird"
     ],
-    "website": "https://www.thunderbird.net"
+    "website": "https://www.thunderbird.net",
+    "exec": "thunderbird"
   },
   {
     "id": "calibre",
@@ -67,7 +73,8 @@
     "packages": [
       "calibre"
     ],
-    "website": "https://calibre-ebook.com"
+    "website": "https://calibre-ebook.com",
+    "exec": "calibre"
   },
   {
     "id": "okular",
@@ -77,7 +84,8 @@
     "packages": [
       "okular"
     ],
-    "website": "https://okular.kde.org"
+    "website": "https://okular.kde.org",
+    "exec": "okular"
   },
   {
     "id": "git",
@@ -140,7 +148,8 @@
     "packages": [
       "sqlitebrowser"
     ],
-    "website": "https://sqlitebrowser.org"
+    "website": "https://sqlitebrowser.org",
+    "exec": "sqlitebrowser"
   },
   {
     "id": "meld",
@@ -150,7 +159,8 @@
     "packages": [
       "meld"
     ],
-    "website": "https://meldmerge.org"
+    "website": "https://meldmerge.org",
+    "exec": "meld"
   },
   {
     "id": "vim",
@@ -170,7 +180,8 @@
     "packages": [
       "gcompris-qt"
     ],
-    "website": "https://gcompris.net"
+    "website": "https://gcompris.net",
+    "exec": "gcompris-qt"
   },
   {
     "id": "tuxpaint",
@@ -180,7 +191,8 @@
     "packages": [
       "tuxpaint"
     ],
-    "website": "https://tuxpaint.org"
+    "website": "https://tuxpaint.org",
+    "exec": "tuxpaint"
   },
   {
     "id": "kgeography",
@@ -190,7 +202,8 @@
     "packages": [
       "kgeography"
     ],
-    "website": "https://apps.kde.org/kgeography/"
+    "website": "https://apps.kde.org/kgeography/",
+    "exec": "kgeography"
   },
   {
     "id": "kalzium",
@@ -200,7 +213,8 @@
     "packages": [
       "kalzium"
     ],
-    "website": "https://apps.kde.org/kalzium/"
+    "website": "https://apps.kde.org/kalzium/",
+    "exec": "kalzium"
   },
   {
     "id": "stellarium",
@@ -210,7 +224,8 @@
     "packages": [
       "stellarium"
     ],
-    "website": "https://stellarium.org"
+    "website": "https://stellarium.org",
+    "exec": "stellarium"
   },
   {
     "id": "anki",
@@ -220,7 +235,8 @@
     "packages": [
       "anki"
     ],
-    "website": "https://apps.ankiweb.net"
+    "website": "https://apps.ankiweb.net",
+    "exec": "anki"
   },
   {
     "id": "blender",
@@ -230,7 +246,8 @@
     "packages": [
       "blender"
     ],
-    "website": "https://www.blender.org"
+    "website": "https://www.blender.org",
+    "exec": "blender"
   },
   {
     "id": "kicad",
@@ -240,7 +257,8 @@
     "packages": [
       "kicad"
     ],
-    "website": "https://www.kicad.org"
+    "website": "https://www.kicad.org",
+    "exec": "kicad"
   },
   {
     "id": "qgis",
@@ -250,7 +268,8 @@
     "packages": [
       "qgis"
     ],
-    "website": "https://qgis.org"
+    "website": "https://qgis.org",
+    "exec": "qgis"
   },
   {
     "id": "octave",
@@ -260,7 +279,8 @@
     "packages": [
       "octave"
     ],
-    "website": "https://octave.org"
+    "website": "https://octave.org",
+    "exec": "octave"
   },
   {
     "id": "openscad",
@@ -270,7 +290,8 @@
     "packages": [
       "openscad"
     ],
-    "website": "https://openscad.org"
+    "website": "https://openscad.org",
+    "exec": "openscad"
   },
   {
     "id": "jupyter",
@@ -280,7 +301,8 @@
     "packages": [
       "jupyter-notebook"
     ],
-    "website": "https://jupyter.org"
+    "website": "https://jupyter.org",
+    "exec": "jupyter-notebook"
   },
   {
     "id": "vlc",
@@ -290,7 +312,8 @@
     "packages": [
       "vlc"
     ],
-    "website": "https://www.videolan.org/vlc/"
+    "website": "https://www.videolan.org/vlc/",
+    "exec": "vlc"
   },
   {
     "id": "gimp",
@@ -300,7 +323,8 @@
     "packages": [
       "gimp"
     ],
-    "website": "https://www.gimp.org"
+    "website": "https://www.gimp.org",
+    "exec": "gimp"
   },
   {
     "id": "inkscape",
@@ -310,7 +334,8 @@
     "packages": [
       "inkscape"
     ],
-    "website": "https://inkscape.org"
+    "website": "https://inkscape.org",
+    "exec": "inkscape"
   },
   {
     "id": "krita",
@@ -320,7 +345,8 @@
     "packages": [
       "krita"
     ],
-    "website": "https://krita.org"
+    "website": "https://krita.org",
+    "exec": "krita"
   },
   {
     "id": "audacity",
@@ -330,7 +356,8 @@
     "packages": [
       "audacity"
     ],
-    "website": "https://www.audacityteam.org"
+    "website": "https://www.audacityteam.org",
+    "exec": "audacity"
   },
   {
     "id": "obs",
@@ -340,7 +367,8 @@
     "packages": [
       "obs-studio"
     ],
-    "website": "https://obsproject.com"
+    "website": "https://obsproject.com",
+    "exec": "obs"
   },
   {
     "id": "kdenlive",
@@ -350,7 +378,8 @@
     "packages": [
       "kdenlive"
     ],
-    "website": "https://kdenlive.org"
+    "website": "https://kdenlive.org",
+    "exec": "kdenlive"
   },
   {
     "id": "handbrake",
@@ -360,7 +389,8 @@
     "packages": [
       "handbrake"
     ],
-    "website": "https://handbrake.fr"
+    "website": "https://handbrake.fr",
+    "exec": "ghb"
   },
   {
     "id": "steam",
@@ -370,7 +400,8 @@
     "packages": [
       "steam-installer"
     ],
-    "website": "https://store.steampowered.com"
+    "website": "https://store.steampowered.com",
+    "exec": "steam"
   },
   {
     "id": "supertuxkart",
@@ -380,7 +411,8 @@
     "packages": [
       "supertuxkart"
     ],
-    "website": "https://supertuxkart.net"
+    "website": "https://supertuxkart.net",
+    "exec": "supertuxkart"
   },
   {
     "id": "zero-ad",
@@ -390,7 +422,8 @@
     "packages": [
       "0ad"
     ],
-    "website": "https://play0ad.com"
+    "website": "https://play0ad.com",
+    "exec": "0ad"
   },
   {
     "id": "minetest",
@@ -400,7 +433,8 @@
     "packages": [
       "minetest"
     ],
-    "website": "https://www.luanti.org"
+    "website": "https://www.luanti.org",
+    "exec": "minetest"
   },
   {
     "id": "xiphos",
@@ -410,7 +444,8 @@
     "packages": [
       "xiphos"
     ],
-    "website": "https://xiphos.org"
+    "website": "https://xiphos.org",
+    "exec": "xiphos"
   },
   {
     "id": "bibletime",
@@ -420,7 +455,8 @@
     "packages": [
       "bibletime"
     ],
-    "website": "https://bibletime.info"
+    "website": "https://bibletime.info",
+    "exec": "bibletime"
   },
   {
     "id": "sword-text-kjv",
@@ -440,7 +476,8 @@
     "packages": [
       "timeshift"
     ],
-    "website": "https://github.com/linuxmint/timeshift"
+    "website": "https://github.com/linuxmint/timeshift",
+    "exec": "timeshift-gtk"
   },
   {
     "id": "gparted",
@@ -450,7 +487,8 @@
     "packages": [
       "gparted"
     ],
-    "website": "https://gparted.org"
+    "website": "https://gparted.org",
+    "exec": "gparted"
   },
   {
     "id": "flameshot",
@@ -460,7 +498,8 @@
     "packages": [
       "flameshot"
     ],
-    "website": "https://flameshot.org"
+    "website": "https://flameshot.org",
+    "exec": "flameshot"
   },
   {
     "id": "filezilla",
@@ -470,7 +509,8 @@
     "packages": [
       "filezilla"
     ],
-    "website": "https://filezilla-project.org"
+    "website": "https://filezilla-project.org",
+    "exec": "filezilla"
   },
   {
     "id": "remmina",
@@ -480,7 +520,8 @@
     "packages": [
       "remmina"
     ],
-    "website": "https://remmina.org"
+    "website": "https://remmina.org",
+    "exec": "remmina"
   },
   {
     "id": "keepassxc",
@@ -490,7 +531,8 @@
     "packages": [
       "keepassxc"
     ],
-    "website": "https://keepassxc.org"
+    "website": "https://keepassxc.org",
+    "exec": "keepassxc"
   },
   {
     "id": "wireshark",
@@ -500,7 +542,8 @@
     "packages": [
       "wireshark"
     ],
-    "website": "https://www.wireshark.org"
+    "website": "https://www.wireshark.org",
+    "exec": "wireshark"
   },
   {
     "id": "nmap",
@@ -521,7 +564,8 @@
       "ufw",
       "gufw"
     ],
-    "website": "https://costela.net/projects/gufw/"
+    "website": "https://costela.net/projects/gufw/",
+    "exec": "gufw"
   },
   {
     "id": "clamtk",
@@ -531,6 +575,7 @@
     "packages": [
       "clamtk"
     ],
-    "website": "https://gitlab.com/dave_m/clamtk"
+    "website": "https://gitlab.com/dave_m/clamtk",
+    "exec": "clamtk"
   }
 ]

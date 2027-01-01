@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Check,
+  Cpu,
   Download,
   GraduationCap,
   Loader2,
@@ -12,6 +13,7 @@ import { useStore } from "../lib/store";
 import { api } from "../lib/api";
 import { navigate } from "../lib/router";
 import { DistroOrb } from "./DistroOrb";
+import { HardwareCheckModal } from "./HardwareCheckModal";
 import type { Distro, HostCapacity } from "../types";
 
 type Preset = "light" | "balanced" | "performance";
@@ -69,12 +71,19 @@ export function ChooseLinux({ onBrowse }: { onBrowse: () => void }) {
   const [busy, setBusy] = useState<"workbench" | "distro" | null>(null);
   const [stage, setStage] = useState<Stage | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [hwOpen, setHwOpen] = useState(false);
   // Guards against a second click landing before React re-renders `busy`.
   const startingRef = useRef(false);
 
   useEffect(() => {
     api.hostCapacity().then(setCap).catch(() => {});
+    if (localStorage.getItem("anyos.hwcheck.seen") !== "1") setHwOpen(true);
   }, []);
+
+  const closeHardwareCheck = () => {
+    localStorage.setItem("anyos.hwcheck.seen", "1");
+    setHwOpen(false);
+  };
 
   const choices = useMemo(() => {
     const featured = catalog.filter((d) => d.featured);
@@ -262,6 +271,14 @@ export function ChooseLinux({ onBrowse }: { onBrowse: () => void }) {
           </p>
         </div>
         <div className="choose-points">
+          <button
+            type="button"
+            className="btn sm"
+            style={{ alignSelf: "flex-start" }}
+            onClick={() => setHwOpen(true)}
+          >
+            <Cpu size={14} /> Check this PC
+          </button>
           <span><ShieldCheck size={14} /> Every image checked by SHA-256 / SHA-512</span>
           <span><Check size={14} /> One download, kept on this PC for later machines</span>
         </div>
@@ -453,6 +470,7 @@ export function ChooseLinux({ onBrowse }: { onBrowse: () => void }) {
           </div>
         </div>
       )}
+      {hwOpen && <HardwareCheckModal onClose={closeHardwareCheck} />}
     </div>
   );
 }

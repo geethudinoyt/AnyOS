@@ -3,11 +3,13 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { Channel } from "@tauri-apps/api/core";
 import {
   Check,
+  CheckCircle2,
   Download,
   Loader2,
   PackageOpen,
   Play,
   RefreshCw,
+  Replace,
   Search,
   ShieldCheck,
   Trash2,
@@ -17,6 +19,8 @@ import { api } from "../lib/api";
 import { useStore } from "../lib/store";
 import { navigate } from "../lib/router";
 import { DidYouKnow } from "../components/DidYouKnow";
+import { HelpButton } from "../components/HelpButton";
+import { LinuxAlternativesModal } from "../components/LinuxAlternativesModal";
 import type { AppEntry, AppEvent } from "../types";
 
 type ActionState =
@@ -52,6 +56,8 @@ export function Apps() {
   const [checking, setChecking] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [log, setLog] = useState<{ app: string; line: string } | null>(null);
+  const [flatpakReady, setFlatpakReady] = useState<boolean | null>(null);
+  const [alternativesOpen, setAlternativesOpen] = useState(false);
 
   useEffect(() => {
     api.listApps().then(setApps).catch(() => {});
@@ -71,6 +77,31 @@ export function Apps() {
 
   const target = vms.find((v) => v.id === vmId);
   const targetRunning = target?.running ?? false;
+  const aptTarget = target
+    ? /workbench|ubuntu|debian|mint|kali|pop|zorin/i.test(
+        `${target.distro_id} ${target.distro_name}`,
+      )
+    : false;
+
+  // Check once per machine (and after setup) whether Flatpak + Flathub is ready.
+  useEffect(() => {
+    if (!vmId || !targetRunning) {
+      setFlatpakReady(null);
+      return;
+    }
+    let cancelled = false;
+    api
+      .flatpakStatus(vmId)
+      .then((ready) => {
+        if (!cancelled) setFlatpakReady(ready);
+      })
+      .catch(() => {
+        if (!cancelled) setFlatpakReady(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [vmId, targetRunning, refreshKey]);
 
   // Read install records from the machine. Poll slowly while the page is open
   // so a machine that was still booting catches up, and refresh after actions.
@@ -123,6 +154,7 @@ export function Apps() {
     action: "install" | "update" | "remove",
   ): Promise<void> => {
     if (!vmId || busy) return;
+    const machineId = vmId;
     setState((s) => ({ ...s, [app.id]: action === "install" ? "installing" : action === "update" ? "updating" : "removing" }));
     setLog({ app: app.name, line: "Starting…" });
 
@@ -144,13 +176,28 @@ export function Apps() {
               return next;
             });
           }
+          const openAction =
+            action === "install" && app.exec
+              ? {
+                  label: `Open ${app.name}`,
+                  run: () => {
+                    api
+                      .launchApp(machineId, app.id)
+                      .then((msg) => toast(msg, "success"))
+                      .catch((e) => toast(String(e), "error"));
+                  },
+                }
+              : undefined;
           toast(
             action === "install"
-              ? `${app.name} is installed`
+              ? app.exec
+                ? `${app.name} is installed - where is it? Open it from here`
+                : `${app.name} is installed (command-line tool - open a terminal to use it)`
               : action === "update"
                 ? `${app.name} is up to date`
                 : `${app.name} was removed`,
             "success",
+            openAction,
           );
           setRefreshKey((k) => k + 1);
         } else {
@@ -228,6 +275,41 @@ export function Apps() {
     await runAction(app, "remove");
   };
 
+  const setupFlatpak = async () => {
+    if (!vmId || busy || flatpakReady) return;
+    const yes = await ask(
+      `Set up Flatpak and the Flathub catalog inside ${target?.name ?? "this Linux machine"}?\n\n` +
+        "AnyOS installs the flatpak package with apt and adds the public Flathub remote. " +
+        "Needs internet inside Linux. Once ready you can install apps from Flathub, for example:\n" +
+        "flatpak install flathub org.gimp.GIMP",
+      { title: "Set up Flatpak + Flathub", kind: "info" },
+    );
+    if (!yes) return;
+    const machineId = vmId;
+    setLog({ app: "Flatpak", line: "Starting..." });
+    const channel = new Channel<AppEvent>();
+    channel.onmessage = (event) => {
+      if (event.done) {
+        setLog(null);
+        if (event.ok) {
+          setFlatpakReady(true);
+          toast("Flatpak and Flathub are ready inside Linux", "success");
+          setRefreshKey((k) => k + 1);
+        } else {
+          toast("Flatpak setup failed - read the last messages and try again", "error");
+        }
+        return;
+      }
+      setLog({ app: "Flatpak", line: event.line });
+    };
+    try {
+      await api.setupFlatpak(machineId, channel);
+    } catch (e) {
+      setLog(null);
+      toast(String(e), "error");
+    }
+  };
+
   return (
     <div className="page fade-in">
       <div className="page-head">
@@ -260,6 +342,15 @@ export function Apps() {
               </select>
             </>
           )}
+          <button
+            type="button"
+            className="btn sm ghost"
+            onClick={() => setAlternativesOpen(true)}
+            title="Type a Windows app and see the Linux alternative"
+          >
+            <Replace size={13} /> Linux alternatives
+          </button>
+          <HelpButton topic="anyos" />
         </div>
       </div>
 
@@ -301,6 +392,42 @@ export function Apps() {
           ))}
         </div>
       </div>
+
+      {targetRunning && aptTarget && (
+        <div className="flatpak-strip">
+          <div>
+            <b>
+              <PackageOpen size={14} /> Flatpak apps &amp; Flathub
+            </b>
+            <span>
+              Add the Flathub catalog to install thousands more apps from a terminal. One click
+              installs Flatpak with apt and adds the public remote.
+            </span>
+          </div>
+          {flatpakReady ? (
+            <span className="flatpak-ready">
+              <CheckCircle2 size={14} /> Flatpak + Flathub ready
+            </span>
+          ) : (
+            <button
+              type="button"
+              className="btn sm"
+              onClick={() => void setupFlatpak()}
+              disabled={busy || flatpakReady === null}
+            >
+              {flatpakReady === null ? (
+                <>
+                  <Loader2 size={13} className="spin" /> Checking
+                </>
+              ) : (
+                <>
+                  <Download size={13} /> Set up Flatpak + Flathub
+                </>
+              )}
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="apps-grid">
         {visible.map((app) => {
@@ -399,6 +526,16 @@ export function Apps() {
         packages added for that app.{" "}
         {target ? `Target: ${target.name}.` : ""}
       </div>
+
+      {alternativesOpen && (
+        <LinuxAlternativesModal
+          onClose={() => setAlternativesOpen(false)}
+          onShowInApps={(query) => {
+            setCat("All");
+            setQ(query);
+          }}
+        />
+      )}
     </div>
   );
 }

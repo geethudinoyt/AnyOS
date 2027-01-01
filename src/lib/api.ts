@@ -61,6 +61,7 @@ import type {
   Settings,
   SetupChoice,
   UpdateCheck,
+  UpdateSigningInfo,
   Vm,
   VncBridge,
 } from "../types";
@@ -79,6 +80,7 @@ export const api = {
     invoke<AppUpdateInfo>("check_app_update", { channel: channel ?? null }),
   installAppUpdate: (channel: string | undefined, onEvent: Channel<AppUpdateEvent>) =>
     invoke<void>("install_app_update", { channel: channel ?? null, onEvent }),
+  updateSigningInfo: () => invoke<UpdateSigningInfo>("update_signing_info"),
   doctorCheck: () => invoke<DoctorReport>("doctor_check"),
   doctorRepair: () => invoke<DoctorReport>("doctor_repair"),
   doctorCheckOne: (id: string) => invoke<DoctorCheck>("doctor_check_one", { id }),
@@ -162,6 +164,10 @@ export const api = {
     invoke<void>("update_app", { id, appId, onEvent }),
   uninstallApp: (id: string, appId: string, onEvent: Channel<AppEvent>) =>
     invoke<void>("uninstall_app", { id, appId, onEvent }),
+  flatpakStatus: (id: string) => invoke<boolean>("flatpak_status", { id }),
+  setupFlatpak: (id: string, onEvent: Channel<AppEvent>) =>
+    invoke<void>("setup_flatpak", { id, onEvent }),
+  launchApp: (id: string, appId: string) => invoke<string>("launch_app", { id, appId }),
   listPacks: () => invoke<Pack[]>("list_packs"),
   listInstalledPacks: (id: string) => invoke<string[]>("list_installed_packs", { id }),
   installPack: (

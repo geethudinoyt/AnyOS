@@ -9,7 +9,7 @@ export type Route =
   | { name: "library" }
   | { name: "distros" }
   | { name: "distro"; id: string }
-  | { name: "learn" }
+  | { name: "learn"; topic?: string }
   | { name: "coach" }
   | { name: "apps" }
   | { name: "packs" }
@@ -26,7 +26,7 @@ export function parseRoute(hash: string): Route {
     case "distros":
       return second ? { name: "distro", id: decodeURIComponent(second) } : { name: "distros" };
     case "learn":
-      return { name: "learn" };
+      return second ? { name: "learn", topic: decodeURIComponent(second) } : { name: "learn" };
     case "coach":
       return { name: "coach" };
     case "apps":
@@ -51,7 +51,7 @@ export function routeHref(route: Route): string {
     case "distro":
       return `#/distros/${encodeURIComponent(route.id)}`;
     case "learn":
-      return "#/learn";
+      return route.topic ? `#/learn/${encodeURIComponent(route.topic)}` : "#/learn";
     case "coach":
       return "#/coach";
     case "apps":

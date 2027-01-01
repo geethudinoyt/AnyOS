@@ -7,6 +7,7 @@ import { Sidebar } from "./components/Sidebar";
 import { CommandPalette } from "./components/CommandPalette";
 import { ShortcutsModal } from "./components/ShortcutsModal";
 import { WhatsNewModal } from "./components/WhatsNewModal";
+import { ReleaseNotesModal } from "./components/ReleaseNotesModal";
 import { Library } from "./screens/Library";
 import { StorageAlertModal } from "./components/StorageAlertModal";
 import { SetupScreen } from "./screens/SetupScreen";
@@ -14,6 +15,7 @@ import { useStore } from "./lib/store";
 import { api } from "./lib/api";
 import { useWindowBounds } from "./lib/windowBounds";
 import { navigate, useRoute } from "./lib/router";
+import { explainInCoach } from "./lib/coachNav";
 import type { AppUpdateEvent, Distro } from "./types";
 
 // Screens and overlays load on demand so startup only pays for the Library.
@@ -45,11 +47,13 @@ export default function App() {
   const terminalVm = useStore((s) => s.terminalVm);
   const toasts = useStore((s) => s.toasts);
   const dismissToast = useStore((s) => s.dismissToast);
+  const vms = useStore((s) => s.vms);
   const [target, setTarget] = useState<{ distro: Distro; path: string } | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
-  const [appVersion, setAppVersion] = useState("0.9.0");
+  const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
+  const [appVersion, setAppVersion] = useState("0.10.0");
   const settings = useStore((s) => s.settings);
   const updateCheckStarted = useRef(false);
   const preloadStarted = useRef(false);
@@ -109,15 +113,18 @@ export default function App() {
     const onOpen = () => setPaletteOpen(true);
     const onShortcuts = () => setShortcutsOpen(true);
     const onWhatsNew = () => setWhatsNewOpen(true);
+    const onReleaseNotes = () => setReleaseNotesOpen(true);
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("anyos:open-palette", onOpen);
     window.addEventListener("anyos:shortcuts", onShortcuts);
     window.addEventListener("anyos:whats-new", onWhatsNew);
+    window.addEventListener("anyos:release-notes", onReleaseNotes);
     return () => {
       window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("anyos:open-palette", onOpen);
       window.removeEventListener("anyos:shortcuts", onShortcuts);
       window.removeEventListener("anyos:whats-new", onWhatsNew);
+      window.removeEventListener("anyos:release-notes", onReleaseNotes);
     };
   }, []);
 
@@ -191,6 +198,89 @@ export default function App() {
     const t = setInterval(tick, 4000);
     return () => clearInterval(t);
   }, [ready]);
+
+  // Guest port auto-preview (item 132): when a common dev server starts
+  // listening inside a running Linux machine, offer to forward it and open it
+  // in the Windows browser. Each vm+port is offered once while it stays up.
+  const previewSeen = useRef<Set<string>>(new Set());
+  const runningKey = vms
+    .filter((v) => v.running && !v.builder && !v.safe_mode)
+    .map((v) => v.id)
+    .join(",");
+  useEffect(() => {
+    if (!ready) return;
+    const DEV_PORTS = new Map<number, string>([
+      [3000, "Node / React"],
+      [3001, "Next.js"],
+      [4173, "Vite preview"],
+      [4321, "Astro"],
+      [5000, "Flask"],
+      [5173, "Vite"],
+      [5500, "Live Server"],
+      [8000, "Python / Django"],
+      [8080, "Web server"],
+      [8888, "Jupyter"],
+    ]);
+    let alive = true;
+    const poll = async () => {
+      if (!alive) return;
+      const st = useStore.getState();
+      const running = st.vms.filter((v) => v.running && !v.builder && !v.safe_mode);
+      const activeKeys = new Set<string>();
+      for (const vm of running) {
+        let ports: Awaited<ReturnType<typeof api.listGuestPorts>> = [];
+        try {
+          ports = await api.listGuestPorts(vm.id);
+        } catch {
+          continue;
+        }
+        if (!alive) return;
+        for (const gp of ports) {
+          const label = DEV_PORTS.get(gp.port);
+          if (!label) continue;
+          const key = `${vm.id}:${gp.port}`;
+          activeKeys.add(key);
+          if (previewSeen.current.has(key)) continue;
+          const forwarded = (vm.port_forwards ?? []).some(
+            (r) => r.protocol === "tcp" && r.host_port === gp.port,
+          );
+          if (forwarded) {
+            previewSeen.current.add(key);
+            continue;
+          }
+          previewSeen.current.add(key);
+          const proc = gp.process ? ` (${gp.process})` : "";
+          st.toast(
+            `${vm.name}: port ${gp.port} looks like a ${label} server${proc}. Open it in your browser?`,
+            "info",
+            {
+              label: "Open preview",
+              run: () => {
+                api
+                  .addPortForward(vm.id, gp.port, gp.port, "tcp")
+                  .then(() => {
+                    useStore.getState().refreshVms();
+                    return api.openTarget(`http://127.0.0.1:${gp.port}`);
+                  })
+                  .catch((e) => st.toast(String(e), "error"));
+              },
+            },
+          );
+        }
+      }
+      // Allow a fresh offer if the server stopped and started again later.
+      for (const key of Array.from(previewSeen.current)) {
+        if (!activeKeys.has(key)) previewSeen.current.delete(key);
+      }
+    };
+    const first = window.setTimeout(() => void poll(), 3500);
+    const timer = window.setInterval(() => void poll(), 9000);
+    return () => {
+      alive = false;
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+    };
+  }, [ready, runningKey]);
 
   // Each screen starts at the top, like a fresh page.
   useEffect(() => {
@@ -295,6 +385,12 @@ export default function App() {
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <WhatsNewModal open={whatsNewOpen} onClose={closeWhatsNew} version={appVersion} />
+      {releaseNotesOpen && (
+        <ReleaseNotesModal
+          currentVersion={appVersion}
+          onClose={() => setReleaseNotesOpen(false)}
+        />
+      )}
 
       <div className="toast-wrap" role="region" aria-label="Notifications" aria-live="polite">
         {toasts.map((t) => (
@@ -307,6 +403,28 @@ export default function App() {
               <Info size={15} style={{ color: "var(--text-2)", flex: "none" }} />
             )}
             <span style={{ flex: 1 }}>{t.msg}</span>
+            {t.action ? (
+              <button
+                className="toast-action"
+                onClick={() => {
+                  dismissToast(t.id);
+                  t.action?.run();
+                }}
+              >
+                {t.action.label}
+              </button>
+            ) : t.kind === "error" ? (
+              <button
+                className="toast-action"
+                title="Explain this error with the offline Linux Coach"
+                onClick={() => {
+                  dismissToast(t.id);
+                  explainInCoach(t.msg);
+                }}
+              >
+                Explain
+              </button>
+            ) : null}
             <button className="toast-close" aria-label="Dismiss notification" onClick={() => dismissToast(t.id)}><X size={13} /></button>
           </div>
         ))}

@@ -1,11 +1,19 @@
 import { useMemo, useState } from "react";
 import { ask } from "@tauri-apps/plugin-dialog";
-import { Search, Download, Loader2, Check, ArrowUpRight, Plus } from "lucide-react";
+import { Search, Download, Loader2, Check, ArrowUpRight, Plus, Star } from "lucide-react";
 import { useStore } from "../lib/store";
 import { navigate } from "../lib/router";
 import { mediaFor } from "../lib/media";
 import { DistroOrb } from "../components/DistroOrb";
+import { HelpButton } from "../components/HelpButton";
 import { AddDistroModal } from "./AddDistro";
+import {
+  COMPAT_LABELS,
+  DIFFICULTY_ORDER,
+  PURPOSES,
+  compatNote,
+  metaFor,
+} from "../data/distro-meta";
 import type { Distro } from "../types";
 
 export function Catalog({
@@ -19,6 +27,11 @@ export function Catalog({
   const toast = useStore((s) => s.toast);
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("All");
+  const [family, setFamily] = useState("All");
+  const [desktop, setDesktop] = useState("All");
+  const [level, setLevel] = useState("All");
+  const [purpose, setPurpose] = useState("All");
+  const [sort, setSort] = useState("featured");
   const [busy, setBusy] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
 
@@ -26,20 +39,56 @@ export function Catalog({
     () => ["All", ...Array.from(new Set(catalog.map((c) => c.category)))],
     [catalog]
   );
+  const families = useMemo(
+    () => ["All", ...Array.from(new Set(catalog.map((c) => c.family))).sort()],
+    [catalog]
+  );
+  const desktops = useMemo(
+    () => ["All", ...Array.from(new Set(catalog.map((c) => c.desktop))).sort()],
+    [catalog]
+  );
+  const filtersActive =
+    family !== "All" ||
+    desktop !== "All" ||
+    level !== "All" ||
+    purpose !== "All" ||
+    sort !== "featured";
+
+  const clearFilters = () => {
+    setFamily("All");
+    setDesktop("All");
+    setLevel("All");
+    setPurpose("All");
+    setSort("featured");
+  };
 
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return catalog
+    const filtered = catalog
       .filter((d) => cat === "All" || d.category === cat)
+      .filter((d) => family === "All" || d.family === family)
+      .filter((d) => desktop === "All" || d.desktop === desktop)
+      .filter((d) => level === "All" || metaFor(d.id).difficulty === level)
+      .filter((d) => purpose === "All" || metaFor(d.id).purposes.includes(purpose))
       .filter(
         (d) =>
           !needle ||
-          `${d.name} ${d.version} ${d.family} ${d.desktop}`
+          `${d.name} ${d.version} ${d.family} ${d.desktop} ${metaFor(d.id).purposes.join(" ")}`
             .toLowerCase()
             .includes(needle)
-      )
-      .sort((a, b) => Number(b.featured) - Number(a.featured));
-  }, [catalog, q, cat]);
+      );
+    const sorters: Record<string, (a: Distro, b: Distro) => number> = {
+      featured: (a, b) => Number(b.featured) - Number(a.featured),
+      name: (a, b) => a.name.localeCompare(b.name),
+      "size-asc": (a, b) => a.size_mb - b.size_mb,
+      "size-desc": (a, b) => b.size_mb - a.size_mb,
+      difficulty: (a, b) =>
+        DIFFICULTY_ORDER[metaFor(a.id).difficulty] - DIFFICULTY_ORDER[metaFor(b.id).difficulty] ||
+        a.name.localeCompare(b.name),
+    };
+    // Copy before sorting so the store's catalog order is never mutated.
+    return [...filtered].sort(sorters[sort] ?? sorters.featured);
+  }, [catalog, q, cat, family, desktop, level, purpose, sort]);
 
   const get = async (d: Distro) => {
     const size = d.size_mb > 0 ? `\n\nDownload size: about ${formatSize(d.size_mb)}.` : "";
@@ -71,9 +120,12 @@ export function Catalog({
             {catalog.length} operating systems, one click each
           </div>
         </div>
-        <button className="btn" onClick={() => setAdding(true)}>
-          <Plus size={15} /> Add a distro
-        </button>
+        <div style={{ display: "flex", gap: 8 }}>
+          <HelpButton topic="choose" />
+          <button className="btn" onClick={() => setAdding(true)}>
+            <Plus size={15} /> Add a distro
+          </button>
+        </div>
       </div>
 
       <div className="toolbar">
@@ -101,6 +153,93 @@ export function Catalog({
         </div>
       </div>
 
+      <div className="catalog-filters" role="group" aria-label="Filter and sort distros">
+        <label>
+          <span>Family</span>
+          <select
+            className="input catalog-select"
+            aria-label="Filter by family"
+            value={family}
+            onChange={(e) => setFamily(e.target.value)}
+          >
+            {families.map((f) => (
+              <option key={f} value={f}>
+                {f === "All" ? "All families" : f}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>Desktop</span>
+          <select
+            className="input catalog-select"
+            aria-label="Filter by desktop"
+            value={desktop}
+            onChange={(e) => setDesktop(e.target.value)}
+          >
+            {desktops.map((d) => (
+              <option key={d} value={d}>
+                {d === "All" ? "Any desktop" : d}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>Difficulty</span>
+          <select
+            className="input catalog-select"
+            aria-label="Filter by difficulty"
+            value={level}
+            onChange={(e) => setLevel(e.target.value)}
+          >
+            {["All", "Beginner", "Intermediate", "Advanced"].map((l) => (
+              <option key={l} value={l}>
+                {l === "All" ? "Any level" : l}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>Purpose</span>
+          <select
+            className="input catalog-select"
+            aria-label="Filter by purpose"
+            value={purpose}
+            onChange={(e) => setPurpose(e.target.value)}
+          >
+            <option value="All">Any purpose</option>
+            {PURPOSES.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>Sort</span>
+          <select
+            className="input catalog-select"
+            aria-label="Sort distros"
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+          >
+            <option value="featured">Featured first</option>
+            <option value="name">Name A–Z</option>
+            <option value="size-asc">Smallest download</option>
+            <option value="size-desc">Largest download</option>
+            <option value="difficulty">Easiest first</option>
+          </select>
+        </label>
+        {filtersActive && (
+          <button type="button" className="btn sm ghost" onClick={clearFilters}>
+            Clear filters
+          </button>
+        )}
+        <span className="catalog-count" role="status" aria-live="polite">
+          {list.length} of {catalog.length} shown
+        </span>
+      </div>
+
       <div className="distro-grid">
         {list.map((d) => {
           const dl = downloads[d.filename];
@@ -108,6 +247,7 @@ export function Catalog({
           const downloading = busy === d.id || (dl && dl.total > 0 && pct < 100);
           const done = dl && dl.total > 0 && pct >= 100;
           const shot = mediaFor(d.id).screenshots[0];
+          const meta = metaFor(d.id);
 
           return (
             <div
@@ -145,7 +285,14 @@ export function Catalog({
                       {d.version} · {d.family}
                     </div>
                   </div>
-                  {d.featured && <span className="badge featured">Featured</span>}
+                  <div className="distro-badges">
+                    {meta.beginner && (
+                      <span className="badge beginner" title="Friendly defaults and well-supported in AnyOS">
+                        <Star size={10} /> Best for beginners
+                      </span>
+                    )}
+                    {d.featured && <span className="badge featured">Featured</span>}
+                  </div>
                 </div>
 
                 <div className="distro-desc">{d.description}</div>
@@ -154,7 +301,24 @@ export function Catalog({
                   <span className="badge">{d.desktop}</span>
                   <span className="badge">{d.kind === "cloud" ? "Cloud" : "ISO"}</span>
                   <span className="badge">{formatSize(d.size_mb)}</span>
+                  <span className={`badge difficulty d-${meta.difficulty.toLowerCase()}`}>
+                    {meta.difficulty}
+                  </span>
                   {d.verified && <span className="badge verified">Verified</span>}
+                </div>
+                <div className="compat-row" aria-label={`${d.name} compatibility`}>
+                  {COMPAT_LABELS.map((c) => {
+                    const state = meta.compat[c.key];
+                    return (
+                      <span
+                        key={c.key}
+                        className={`compat-pill c-${state}`}
+                        title={`${c.label}: ${compatNote(state, c.key)}`}
+                      >
+                        <span className="dot" /> {c.short}
+                      </span>
+                    );
+                  })}
                 </div>
 
                 <div className="distro-foot" style={{ minHeight: 34 }}>

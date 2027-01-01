@@ -330,6 +330,21 @@ CI run `52360409679` passed and Release workflow run `52360428401` succeeded (Wo
 
 Public bootstrap.json and latest.json report 0.6.0 with matching hashes/notes; all asset URLs return HTTP 200 with matching lengths. Release body updated with the v0.6.0 highlights.
 
+## v0.10.0 Next feature batch (roadmap audit + 15 items)
+
+Version 0.10.0 is the current source release on `main`. It has **not** been tagged or published on GitHub yet; the last published GitHub release is v0.8.0 below. It ships 15 verified roadmap items (80/150 done, 11 partial, 59 planned): contextual Help (#6), first-run PC check wizard (#8), Find a Linux alternative search (#23), one-click Flatpak + Flathub (#30), Starter essentials pack (#32), post-install Open app toast (#35), distro filters/sorting (#37), beginner + compatibility badges (#38/#39), custom ISO auto-detection (#40), release notes & update history viewer (#109), update signing key panel (#119), guest port auto-preview (#132), interactive Learn lessons (#144), and Terminal/toast Explain (#145). See README "What is new in v0.10.0", `docs/ROADMAP.md` and `BUILD_LIST.md`.
+
+Local unsigned builds from this checkout (release profile, `createUpdaterArtifacts: false` config override):
+
+| Artifact | Size | SHA-256 |
+|---|---:|---|
+| `AnyOS_0.10.0_x64-setup.exe` | 15,104,048 bytes | `c1f613b47c53824b6351a9ccf68c92f0dae71c735e574ed7d8fb47f5fc544668` |
+| `AnyOS_0.10.0_x64_en-US.msi` | 17,518,592 bytes | `7489dc1403a5d156fdbe9a286a6d988f3fcc437f7450bd10907fa7765d1b2678` |
+| `anyos-build.exe` | 2,143,744 bytes | `54cc19fe7052ba954f82e4d62cabaf08d5d6b63bc45c1dcf34393cb804440ec0` |
+| `anyos.exe` (after bundle type patching) | 15,688,192 bytes | `2f2e498ce7582cfc8a5df11b30eb6195a513004c6d207d04e52d35e957358491` |
+
+No v0.10.0 engine/Workbench content release or updater signatures were produced locally; push a `v0.10.0` tag to let the Release workflow build and publish those with the production signing key. The installed local Dev helper at `%LOCALAPPDATA%\AnyOS\bin\anyos-build.exe` was updated to this build and passes `doctor` and the piped-capture build test.
+
 ## v0.9.0 Library-first setup, AnyOS Build, security and polish
 
 Version 0.9.0 is the current source release on `main`. It has **not** been tagged or published on GitHub yet; the last published GitHub release is v0.8.0 below. It includes the Library-first setup flow, AnyOS Build CLI/MCP worker and `anyos-build connect/install/doctor`, the security/bug-hunt fixes (zip 9.9.0 and other RustSec updates, Windows builder pipe-inheritance fix, strict YAML recipes, stronger rolling checksums, atomic agent configs) and the polish round (React 19 / Vite 8 / TypeScript 7 with on-demand screens, Escape-to-close dialogs, accessible command palette, crash guard, internal single-instance guard and `time` crate). See README "What is new in v0.9.0" and `docs/AGENT_BUILD.md` for evidence.

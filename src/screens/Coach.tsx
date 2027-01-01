@@ -18,6 +18,7 @@ import {
 import { navigate } from "../lib/router";
 import { useStore } from "../lib/store";
 import { api } from "../lib/api";
+import { HelpButton } from "../components/HelpButton";
 
 function matchesQuery(topic: CoachTopic, query: string): number {
   const q = query.trim().toLowerCase();
@@ -34,6 +35,8 @@ function matchesQuery(topic: CoachTopic, query: string): number {
  */
 export function Coach() {
   const toast = useStore((s) => s.toast);
+  const coachDraft = useStore((s) => s.coachDraft);
+  const setCoachDraft = useStore((s) => s.setCoachDraft);
   const [query, setQuery] = useState("");
   const [submitted, setSubmitted] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -44,6 +47,17 @@ export function Coach() {
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
+
+  // A command or error sent here from the terminal or a toast is explained
+  // immediately, with the text left editable in the box.
+  useEffect(() => {
+    if (!coachDraft) return;
+    setQuery(coachDraft);
+    setSelectedId(null);
+    setSubmitted(coachDraft);
+    setCoachDraft(null);
+    window.setTimeout(() => inputRef.current?.focus(), 0);
+  }, [coachDraft, setCoachDraft]);
 
   const results = useMemo(() => coachSearch(submitted), [submitted]);
   const selectedTopic = selectedId
@@ -94,9 +108,10 @@ export function Coach() {
           <div className="page-title">Linux Coach</div>
           <div className="page-sub">
             Paste an error or ask a question and get a plain-language explanation with safe next
-            steps. Works completely offline — nothing you type leaves this computer.
+            steps. Works completely offline - nothing you type leaves this computer.
           </div>
         </div>
+        <HelpButton topic="commands" />
       </div>
 
       <div className="coach-layout">

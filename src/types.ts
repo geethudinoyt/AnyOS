@@ -302,6 +302,14 @@ export interface AppEntry {
   description: string;
   packages: string[];
   website?: string;
+  exec?: string;
+}
+
+export interface UpdateSigningInfo {
+  key_id: string;
+  comment: string;
+  algorithm: string;
+  public_key: string;
 }
 
 export interface AppEvent {
