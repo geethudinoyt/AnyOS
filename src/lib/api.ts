@@ -12,8 +12,21 @@ import type {
   ClipboardItem,
   CompactResult,
   ConfigImportResult,
+  AutomationCall,
+  AutomationInfo,
+  ConflictEntry,
+  ConflictPair,
   GuestFilePreview,
   GuestListing,
+  MachineOpResult,
+  ProjectCreateResult,
+  ProjectTemplateInfo,
+  RecipeEvent,
+  RecipePreview,
+  RolePresetInfo,
+  SetupRecipe,
+  TrashEntry,
+  VmPreset,
   CrashReport,
   ShareFile,
   ShareHealth,
@@ -307,10 +320,66 @@ export const api = {
   gpuAddExample: () => invoke<GpuScript[]>("gpu_add_example"),
   applyRolePreset: (id: string, role: string) =>
     invoke<RoleResult>("apply_role_preset", { id, role }),
+  listRolePresets: () => invoke<RolePresetInfo[]>("list_role_presets"),
   skipWelcome: (id: string) => invoke<void>("skip_welcome", { id }),
   profiles: () => invoke<DistroProfile[]>("get_profiles"),
   addCustomDistro: (distro: Distro) =>
     invoke<Distro>("add_custom_distro", { distro }),
   removeCustomDistro: (id: string) =>
     invoke<void>("remove_custom_distro", { id }),
+  renameVm: (id: string, name: string) =>
+    invoke<MachineOpResult>("rename_vm", { id, name }),
+  cloneVm: (id: string, name: string) =>
+    invoke<MachineOpResult>("clone_vm", { id, name }),
+  exportVmArchive: (id: string, destPath: string) =>
+    invoke<MachineOpResult>("export_vm_archive", { id, destPath }),
+  importVmArchive: (srcPath: string, name?: string | null) =>
+    invoke<MachineOpResult>("import_vm_archive", { srcPath, name: name ?? null }),
+  exportVmOva: (id: string, destPath: string) =>
+    invoke<MachineOpResult>("export_vm_ova", { id, destPath }),
+  exportVmPreset: (id: string, destPath: string) =>
+    invoke<MachineOpResult>("export_vm_preset", { id, destPath }),
+  readVmPreset: (path: string) => invoke<VmPreset>("read_vm_preset", { path }),
+  createVmFromPreset: (preset: VmPreset, name?: string | null) =>
+    invoke<MachineOpResult>("create_vm_from_preset", { preset, name: name ?? null }),
+  listProjectTemplates: () => invoke<ProjectTemplateInfo[]>("list_project_templates"),
+  createVmProject: (vmId: string, templateId: string, folderName: string) =>
+    invoke<ProjectCreateResult>("create_vm_project", { vmId, templateId, folderName }),
+  exportSetupRecipe: (id: string, destPath: string) =>
+    invoke<string>("export_setup_recipe", { id, destPath }),
+  readSetupRecipeFile: (path: string) =>
+    invoke<RecipePreview>("read_setup_recipe_file", { path }),
+  fetchSetupRecipe: (url: string) => invoke<RecipePreview>("fetch_setup_recipe", { url }),
+  applySetupRecipe: (
+    id: string,
+    recipe: SetupRecipe,
+    packs: string[],
+    apps: string[],
+    applyRole: boolean,
+    onEvent: Channel<RecipeEvent>,
+  ) =>
+    invoke<void>("apply_setup_recipe", {
+      id,
+      recipe,
+      packsToInstall: packs,
+      appsToInstall: apps,
+      applyRole,
+      onEvent,
+    }),
+  listShareTrash: (vmId: string) => invoke<TrashEntry[]>("list_share_trash", { vmId }),
+  restoreShareTrash: (vmId: string, entryId: string) =>
+    invoke<string>("restore_share_trash", { vmId, entryId }),
+  deleteShareTrashEntry: (vmId: string, entryId: string) =>
+    invoke<void>("delete_share_trash_entry", { vmId, entryId }),
+  clearShareTrash: (vmId: string) => invoke<number>("clear_share_trash", { vmId }),
+  listShareConflicts: (vmId: string) => invoke<ConflictEntry[]>("list_share_conflicts", { vmId }),
+  readConflictPair: (vmId: string, conflictId: string) =>
+    invoke<ConflictPair>("read_conflict_pair", { vmId, conflictId }),
+  resolveConflict: (vmId: string, conflictId: string, action: string) =>
+    invoke<string>("resolve_conflict", { vmId, conflictId, action }),
+  automationStatus: () => invoke<AutomationInfo>("automation_status"),
+  automationRecent: () => invoke<AutomationCall[]>("automation_recent"),
+  setAutomationEnabled: (enabled: boolean) =>
+    invoke<AutomationInfo>("set_automation_enabled", { enabled }),
+  regenerateAutomationToken: () => invoke<AutomationInfo>("regenerate_automation_token"),
 };

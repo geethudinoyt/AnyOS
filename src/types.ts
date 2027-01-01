@@ -157,7 +157,141 @@ export interface RoleResult {
   name: string;
   share_dir: string;
   created: string[];
+  /** Recommended Workbench pack ids for this role. */
+  packs: string[];
+  wallpaper_applied: boolean;
   message: string;
+}
+
+export interface RolePresetInfo {
+  id: string;
+  name: string;
+  tagline: string;
+  files: string[];
+  packs: string[];
+  pack_names: string[];
+}
+
+export interface TrashEntry {
+  id: string;
+  rel: string;
+  saved_at: string;
+  kind: "delete" | "edit" | string;
+  source: "windows" | "linux" | string;
+  size: number;
+}
+
+export interface ConflictEntry {
+  id: string;
+  original_rel: string;
+  conflict_rel: string;
+  created_at: string;
+  original_size: number;
+  conflict_size: number;
+}
+
+export interface ConflictPair {
+  entry: ConflictEntry;
+  original_binary: boolean;
+  conflict_binary: boolean;
+  original_text: string | null;
+  conflict_text: string | null;
+  original_mtime: number;
+  conflict_mtime: number;
+}
+
+export interface MachineOpResult {
+  id: string;
+  name: string;
+  message: string;
+  bytes?: number;
+}
+
+export interface VmPreset {
+  schema: number;
+  kind: string;
+  name: string;
+  description: string;
+  distro_id: string;
+  distro_name: string;
+  source_kind: string;
+  memory_mb: number;
+  cpus: number;
+  disk_gb: number;
+  firmware?: string;
+  network_model?: string;
+  usb_enabled?: boolean;
+  perf_mode?: string;
+  role?: string | null;
+  port_forwards?: PortForward[];
+}
+
+export interface ProjectTemplateInfo {
+  id: string;
+  name: string;
+  description: string;
+  run_hint: string;
+  files: string[];
+}
+
+export interface ProjectCreateResult {
+  path: string;
+  folder: string;
+  files: string[];
+  message: string;
+}
+
+export interface SetupRecipe {
+  schema: number;
+  kind: string;
+  name: string;
+  description?: string;
+  created_at?: string;
+  packs: string[];
+  apps: string[];
+  role?: string | null;
+  source?: string;
+}
+
+export interface RecipeNamedItem {
+  id: string;
+  name: string;
+}
+
+export interface RecipePreview {
+  recipe: SetupRecipe;
+  pack_items: RecipeNamedItem[];
+  app_items: RecipeNamedItem[];
+  unknown_packs: string[];
+  unknown_apps: string[];
+  role_name: string | null;
+  summary: string;
+  source_url?: string;
+}
+
+export interface RecipeEvent {
+  stage: string;
+  line: string;
+  done: boolean;
+  ok: boolean;
+}
+
+export interface AutomationInfo {
+  enabled: boolean;
+  running: boolean;
+  port: number;
+  url: string;
+  token: string;
+  endpoints: string[];
+  note: string;
+}
+
+export interface AutomationCall {
+  time: string;
+  method: string;
+  path: string;
+  status: number;
+  note: string;
 }
 
 export interface PortForward {
@@ -535,6 +669,7 @@ export interface Settings {
   preload_workbench: boolean;
   restore_points_keep: number;
   clipboard_clear_minutes: number;
+  automation_enabled: boolean;
 }
 
 export interface PowerStatus {

@@ -83,6 +83,10 @@ pub struct Settings {
     /// password, token or key is never stored in the history at all.
     #[serde(default = "default_clipboard_clear")]
     pub clipboard_clear_minutes: u32,
+    /// Localhost-only, token-protected automation API for scripts (off by
+    /// default). The token is stored separately and never exported.
+    #[serde(default)]
+    pub automation_enabled: bool,
 }
 
 fn default_clipboard_clear() -> u32 {
@@ -133,6 +137,7 @@ impl Default for Settings {
             preload_workbench: false,
             restore_points_keep: 0,
             clipboard_clear_minutes: 5,
+            automation_enabled: false,
         }
     }
 }
@@ -222,6 +227,9 @@ pub fn get_settings() -> Settings {
 #[tauri::command]
 pub fn save_settings(settings: Settings) -> Result<Settings, String> {
     let mut clean = settings;
+    // The automation listener is toggled only through its own command, so a
+    // stale Settings form can never silently disable or enable it.
+    clean.automation_enabled = Settings::load().automation_enabled;
     clean.guest_user = clean.guest_user.trim().to_string();
     if clean.guest_user.is_empty() {
         clean.guest_user = "anyos".into();

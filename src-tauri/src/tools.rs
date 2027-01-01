@@ -1049,6 +1049,7 @@ pub fn privacy_report() -> PrivacyReport {
     let share = settings::Settings::load().share_root();
     let entries = [
         ("settings.json", "App preferences (account name, defaults, update channel).", data.join("settings.json")),
+        ("automation.json", "Local automation API token (stays on this PC, never exported or included in diagnostics).", data.join("automation.json")),
         ("machines/", "One folder per machine: disk image, cloud-init seed, SSH identity references and config. Agent tokens and passwords never leave this PC.", store::vms_dir()),
         ("images/", "Downloaded Workbench and distro images.", store::images_dir()),
         ("runtime/", "Portable QEMU engine.", store::runtime_dir()),

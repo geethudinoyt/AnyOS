@@ -2,6 +2,7 @@ mod agent;
 mod agent_connect;
 mod apps;
 mod audit;
+mod automation;
 mod backups;
 mod bootstrap;
 pub mod builder;
@@ -21,6 +22,7 @@ mod packs;
 mod power;
 mod profiles;
 mod qemu;
+mod recipes;
 mod safety;
 mod seed;
 mod selftest;
@@ -28,10 +30,12 @@ mod settings;
 mod single_instance;
 mod storage;
 mod store;
+mod templates;
 mod terminal;
 mod tools;
 mod updates;
 mod vm;
+mod vmmgmt;
 mod vnc;
 
 use std::sync::Mutex;
@@ -106,6 +110,7 @@ pub fn run() {
             let _ = store::ensure_dirs();
             storage::spawn_watcher(app.handle().clone());
             power::spawn_watcher(app.handle().clone());
+            automation::init(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -163,6 +168,7 @@ pub fn run() {
             storage::storage_report,
             storage::snooze_storage_alert,
             onboarding::apply_role_preset,
+            onboarding::list_role_presets,
             onboarding::skip_welcome,
             gpu::gpu_status,
             gpu::gpu_app_guidance,
@@ -231,6 +237,31 @@ pub fn run() {
             vm::share_demo_pull,
             vm::suspend_vm,
             vm::resume_vm,
+            agent::list_share_trash,
+            agent::restore_share_trash,
+            agent::delete_share_trash_entry,
+            agent::clear_share_trash,
+            agent::list_share_conflicts,
+            agent::read_conflict_pair,
+            agent::resolve_conflict,
+            vmmgmt::rename_vm,
+            vmmgmt::clone_vm,
+            vmmgmt::export_vm_archive,
+            vmmgmt::import_vm_archive,
+            vmmgmt::export_vm_ova,
+            vmmgmt::export_vm_preset,
+            vmmgmt::read_vm_preset,
+            vmmgmt::create_vm_from_preset,
+            templates::list_project_templates,
+            templates::create_vm_project,
+            recipes::export_setup_recipe,
+            recipes::read_setup_recipe_file,
+            recipes::fetch_setup_recipe,
+            recipes::apply_setup_recipe,
+            automation::automation_status,
+            automation::automation_recent,
+            automation::set_automation_enabled,
+            automation::regenerate_automation_token,
             agent::agent_health,
             agent::agent_notices,
             agent::agent_reinstall,

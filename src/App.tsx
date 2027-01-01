@@ -60,7 +60,7 @@ export default function App() {
   const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
   const [helpCenterOpen, setHelpCenterOpen] = useState(false);
   const [glossaryTerm, setGlossaryTerm] = useState<string | null | undefined>(undefined);
-  const [appVersion, setAppVersion] = useState("0.14.0");
+  const [appVersion, setAppVersion] = useState("0.15.0");
   const settings = useStore((s) => s.settings);
   const updateCheckStarted = useRef(false);
   const preloadStarted = useRef(false);

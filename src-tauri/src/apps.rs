@@ -187,6 +187,55 @@ fn marker_path_script(app_id: &str) -> String {
     format!("$HOME/.local/share/anyos/apps/{app_id}.list")
 }
 
+/// Catalog lookup for recipe validation and other backend helpers.
+pub(crate) fn catalog_entry(app_id: &str) -> Option<AppEntry> {
+    catalog().into_iter().find(|a| a.id == app_id)
+}
+
+/// Build the install script for one catalog app, choosing the package names
+/// for this machine's package manager. Used by setup recipes.
+pub(crate) fn recipe_install_script(
+    ssh_port: u16,
+    user: &str,
+    app_id: &str,
+) -> Result<(String, String), String> {
+    let entry = catalog_entry(app_id).ok_or_else(|| format!("Unknown app id: {app_id}"))?;
+    let manager = detect_manager(ssh_port, user);
+    let Some(packages) = packages_for(&entry, manager) else {
+        return Err(if manager == Manager::Unsupported {
+            format!(
+                "{} does not have a supported package manager for automatic app installs.",
+                entry.name
+            )
+        } else {
+            format!(
+                "{} is not packaged for this machine's package manager ({}).",
+                entry.name,
+                manager.id()
+            )
+        });
+    };
+    let script = if manager == Manager::Apt {
+        apt_install_script(&entry.id, &packages)
+    } else {
+        install_script(manager, &packages).map(|base| {
+            let marker = format!(
+                "mkdir -p \"$HOME/.local/share/anyos/apps\"\nprintf '%s\\n' {list} > \"{marker}\"\n",
+                list = packages.join(" "),
+                marker = marker_path_script(&entry.id),
+            );
+            if let Some(pos) = base.rfind("echo ANYOS_APP_DONE") {
+                format!("{}{}{}", &base[..pos], marker, &base[pos..])
+            } else {
+                format!("{base}{marker}")
+            }
+        })
+    };
+    let script =
+        script.ok_or_else(|| format!("Could not build an install script for {}.", entry.name))?;
+    Ok((entry.name, script))
+}
+
 /// apt install script that records only the packages this machine did not
 /// already have, so uninstall never removes base-image software.
 fn apt_install_script(app_id: &str, packages: &[String]) -> Option<String> {

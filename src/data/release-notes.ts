@@ -7,6 +7,21 @@ export interface ReleaseNote {
 
 export const APP_RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.15.0",
+    date: "2027-01-02",
+    title: "Machine tools, role presets, setup recipes, sharing safety and local automation",
+    highlights: [
+      "Role presets (item #3): Student, Developer, Creator, Tinkerer and Office create matching starter files and an SVG wallpaper in ~/AnyOS/Starter, apply the wallpaper on a running Xfce desktop, and highlight recommended Workbench packs. Verified live with Student and Developer presets, including a fresh desktop with no existing wallpaper properties.",
+      "Machine tools (items #43, #134): Library cards gain a Machine tools dialog to rename a machine, clone a stopped machine with its disk, seed and shared files, export a portable .anyosvm archive, export an OVA package (OVF + VMDK), and export a shareable preset JSON with no disk, passwords or tokens. Library -> Import brings back archives, AnyOS OVAs or presets as new machines. Verified live: rename, clone, archive export/import (11.8 s), OVA export/import (64 s import, booted to LightDM/SSH), and preset create.",
+      "Setup recipes (items #33, #148): Save the installed packs, apps and role preset from a running machine as safe JSON; preview a recipe from a local file or an HTTP(S) URL (256 KB cap, HTTPS only except localhost); then apply selected items to another running machine with a live progress log. Verified live from a local HTTP URL: containers pack + git app + Developer role applied, then export included them with no credentials.",
+      "Shared-folder conflict resolver (item #65): when both Windows and Linux edit the same file, the Sharing panel lists the conflict, shows both copies side by side, and offers Keep both, Keep Windows or Keep Linux. Verified live with a side-by-side compare and all three actions, including Linux replacing Windows with the old copy saved to history.",
+      "Shared-folder trash and versions (item #66): deleted files and replaced versions from both sides are saved per machine with size, origin and time, and can be restored (or permanently removed) from Sharing -> Trash & versions. Verified live: edited version saved, Windows delete snapshotted the Linux copy, Restore brought it back and synced it into Linux; history capped at 200 entries / 2 GB.",
+      "Project templates (item #131): Machine tools -> Starter project writes React + Vite, Python + FastAPI, Rust, Go, Embedded (PlatformIO) or Data notebook starter folders into Projects/ in the shared folder, so they appear at ~/AnyOS/Projects inside Linux. Verified live with the FastAPI template synced and py_compile checked in Workbench.",
+      "Local automation API (item #139): Settings -> Automation can enable a localhost-only (127.0.0.1) token-protected HTTP API for scripts: GET /v1/health, /v1/status, /v1/vms, /v1/vms/{id}, POST /v1/vms/{id}/start and /stop. It rejects missing/wrong tokens (401), non-localhost Host headers and browser origins (403), logs recent calls, and keeps its token out of settings exports and diagnostics. Verified live with curl-style requests, stop (1.9 s) and start.",
+      "All v0.14.0 features remain: desktop tour, hardware editor, content rollback, crash recovery, 16-distro catalog with 8 verified desktops, image library and pre-download storage alerts.",
+    ],
+  },
+  {
     version: "0.14.0",
     date: "2027-01-01",
     title: "All partial features finished, desktop tour, crash recovery, image library and download storage checks",

@@ -1,9 +1,10 @@
 # AnyOS roadmap: the 150 upgrades
 
-Status as of AnyOS **v0.14.0** (101 done, 0 partial, 49 planned of 150; every partial item is now complete). Every item from the 150-upgrade list is tracked here; items without a status in the table below are **Planned** (not implemented yet). A tickable working copy of all 150 items is in [BUILD_LIST.md](../BUILD_LIST.md).
+Status as of AnyOS **v0.15.0** (110 done, 0 partial, 40 planned of 150; every partial item remains complete). Every item from the 150-upgrade list is tracked here; items without a status in the table below are **Planned** (not implemented yet). A tickable working copy of all 150 items is in [BUILD_LIST.md](../BUILD_LIST.md).
 
 ## Legend
 
+- **Shipped v0.15.0** - VM tools, role presets, setup recipes, sharing safety and local automation: #3 role presets, #33 setup recipes save/apply, #43 clone/rename/export/import (archive and OVA), #65 conflict resolver with side-by-side compare, #66 shared-folder trash and version history, #131 six project templates, #134 shareable machine presets, #139 localhost token-protected automation API, and #148 recipe import from URL with preview.
 - **Shipped v0.14.0** - all five partial items completed (#12 desktop tour, #36 eight verified distros with Zorin OS, #44 hardware editor network/USB, #97 content update progress + rollback, #100 crash recovery) plus #41 image library manager and #107 pre-download storage alerts with one-click cleanup. No partial items remain.
 - **v0.13.0 progress (no new item ticked yet)** - item #36 moved from Planned to **Partial**: six more distros added to the catalog and live boot-tested (openSUSE Tumbleweed GNOME, Fedora Workstation 45, Pop!_OS 24.04, CachyOS, Bazzite, Kali 2026.4), joining Linux Mint 22 verified earlier; automatic UEFI (OVMF) boot added for UEFI-only installer media such as Bazzite; Gaming and Security distro filters plus clearer live/installer/UEFI boot hints. elementary OS remains open pending a stable direct download URL.
 - **Shipped v0.12.0** - install previews, catalog check, glossary, update history and cached image reuse: exact app download/disk sizes and free-space warnings before installs, App catalog package check against current repositories, plain-language "What does this mean?" glossary with "Why this matters", per-PC update history in Release notes, and an explicit cached-image reuse flow. Also fixed a Packs space-warning unit bug.
@@ -17,6 +18,20 @@ Status as of AnyOS **v0.14.0** (101 done, 0 partial, 49 planned of 150; every pa
 - **Shipped earlier** - already delivered in v0.3.x or v0.4.x.
 - **Partial** - a useful part is shipped; the remaining part is still planned.
 - **Planned** - not implemented yet; kept on the backlog.
+
+## v0.15.0 batch (9 shipped: machine tools, onboarding, sharing safety and automation)
+
+| # | Upgrade | Status | What shipped |
+| --- | --- | --- | --- |
+| 3 | Role presets (Student, Developer, Creator, Tinkerer, Office) that choose packs, wallpaper, starter files and settings. | **Shipped v0.15.0** | Five role presets in `onboarding.rs` (legacy ids mapped): each creates starter files plus `Starter/wallpaper.svg` and `role.json` (recommended packs), applies the wallpaper on a running Xfce desktop via xfconf-query (handles fresh images with no backdrop properties and older `/tmp/dbus-*` session buses), and is available in the first-open welcome dialog and Machine tools -> Role & starter kit. Packs highlights recommended packs (For Developer etc.). Verified live with Student and Developer presets: files created, wallpaper property set on a fresh channel, SVG label/size matched on both sides with no sync conflicts, recommended Packs badges shown. |
+| 33 | "My setup recipe" save/restore of installed apps and packs for new machines. | **Shipped v0.15.0** | `recipes.rs`: `export_setup_recipe` saves installed packs, apps and role from a running machine; `apply_setup_recipe` previews and applies selected packs/apps/role to another running machine with a streaming progress log. Verified live on Workbench: saved recipe included starter/containers and git/meld with Developer role and no credentials; applied containers + git + Developer role from a local HTTP recipe in one run with markers created. |
+| 43 | VM clone, rename, duplicate, archive and export/import (`.qcow2`/`.ova`). | **Shipped v0.15.0** | `vmmgmt.rs`: rename and stopped-machine clone (compressed standalone disk, seed and shared folder copy, fresh ports/token/MAC/share folder); export/import portable `.anyosvm` archive (flattened compressed qcow2 + vm.json + seed); export/import OVA (OVF + stream-optimized VMDK + anyos-vm.json via bundled qemu-img and tar). UI: Machine tools -> rename/clone/export; Library -> Import. Verified live: rename there/back, clone with disk/seed/share, archive export 74 s (2.4 GB) and UI import 11.8 s producing a standalone zstd qcow2, OVA export/import (64 s) that booted to LightDM/SSH in console log. |
+| 65 | Conflict resolver UI with side-by-side compare and "keep both". | **Shipped v0.15.0** | Sync records both-sides-edited conflicts (`conflicts.json`); Sharing -> Resolve conflicts lists them, shows Windows vs Linux copy side by side (text or binary flag, sizes) and offers Keep both, Keep Windows and Keep Linux (Linux replaces original and saves the previous Windows copy to history). Verified live: side-by-side compare showed windows edit vs linux edit, Keep both kept both files synced, Keep Linux and Keep Windows both verified on fresh conflicts including history snapshot. |
+| 66 | Shared-folder trash/version history for accidental deletes and edits. | **Shipped v0.15.0** | Sync snapshots overwritten and deleted files from both Windows and Linux into per-machine `trash/` (origin, kind, time, size; max 200 entries / 2 GB); Sharing -> Trash & versions lists, restores (timestamped copy if occupied) and deletes/clears entries. Verified live: root file edit saved old Linux version, host delete snapshotted Linux copy and removed it, UI Restore recreated the file on Windows and synced version two back into Linux. |
+| 131 | Project templates: React/Vite, Python/FastAPI, Rust, Go, Embedded, Data notebook. | **Shipped v0.15.0** | `templates.rs`: six embedded starter templates; Machine tools -> Starter project writes them to Projects/ in the machine's shared folder (safe folder names, no overwrite, audit, sync nudge). Verified live: FastAPI template created from the debug UI, synced to ~/AnyOS/Projects/live-fastapi, and `python3 -m py_compile` passed in Workbench; JSON notebook/package templates parse-checked by unit tests. |
+| 134 | Export/import VM configuration as JSON and shareable presets. | **Shipped v0.15.0** | `VMPreset` JSON (distro, RAM, CPU, disk, firmware, NIC model, USB, perf mode, role, port forwards; no disk/password/token/MAC/path) with export, read/preview and create; Workbench and cached-cloud presets create a machine with fresh ports/token/MAC/share folder; existing settings+machine JSON export/import remains. Verified live: preset export 435 B, UI preview and Create machine from preset produced a 8 GB/8 vCPU/64 GB Developer Workbench machine. |
+| 139 | Localhost-only, token-protected automation API for scripts. | **Shipped v0.15.0** | `automation.rs`: off by default; Settings -> Automation enable/disable, token copy/rotate, endpoint list, recent calls. Binds 127.0.0.1 only, requires Bearer token on every request, rejects non-localhost Host headers and browser origins, token kept in `automation.json` and excluded from settings exports/diagnostics; endpoints GET /v1/health, /v1/status, /v1/vms, /v1/vms/{id}, POST /v1/vms/{id}/start|stop. Verified live: 401 without/bad token, 403 for evil Host/Origin, 200 health/status/vms, POST start/stop worked (stop 1.9 s) and setting+token persisted across restart. |
+| 148 | Shareable setup recipes (safe JSON, no credentials) imported from a URL with preview. | **Shipped v0.15.0** | URL/file recipe preview (256 KB cap, https or localhost only, schema/kind/id validation, BOM tolerant, unknown ids listed) before anything runs; apply only selected known items with per-stage progress. Verified live: local HTTP recipe previewed 1 pack + 1 app + Developer role, applied 3 steps with live log; HTTP non-localhost URL rejected; URL recipe export produced no secrets. |
 
 ## v0.14.0 batch (7 shipped: 5 partials completed + 2 planned)
 
@@ -196,7 +211,7 @@ Status as of AnyOS **v0.14.0** (101 done, 0 partial, 49 planned of 150; every pa
 | --- | --- | --- |
 | 1 | ⭐ Guided first-launch checklist inside Workbench: open browser, terminal, files, save a restore point, share a file — with remembered progress. (highlighted) | Shipped v0.5.0 |
 | 2 | ⭐ “What do you want to do?” launcher on first desktop open: Learn Linux, Code, Write, Study, Build, Tinker. (highlighted) | Shipped v0.5.0 |
-| 3 | Role presets (Student, Developer, Creator, Tinkerer, Office) that choose packs, wallpaper, starter files and settings. | Planned |
+| 3 | Role presets (Student, Developer, Creator, Tinkerer, Office) that choose packs, wallpaper, starter files and settings. | Shipped v0.15.0 |
 | 4 | Starter-project folders in `~/AnyOS` per preset (HTML page, Python script, Arduino sketch, spreadsheet, etc.). | Shipped v0.5.0 |
 | 5 | Plain-language “What does this mean?” panel for technical terms and errors, with a “Why this matters” sentence. | Shipped v0.12.0 |
 | 6 | Contextual `?` help buttons on every screen that open the matching Learn section. | Shipped v0.10.0 |
@@ -231,7 +246,7 @@ Status as of AnyOS **v0.14.0** (101 done, 0 partial, 49 planned of 150; every pa
 | 30 | One-click Flatpak + Flathub setup for apt-based machines. | Shipped v0.10.0 |
 | 31 | Desktop shortcut to GNOME Software / KDE Discover / Xfce software centre. | Planned |
 | 32 | Curated “Starter essentials” pack for users who want a fuller toolbox in one click. | Shipped v0.10.0 |
-| 33 | “My setup recipe” save/restore of installed apps and packs for new machines. | Planned |
+| 33 | “My setup recipe” save/restore of installed apps and packs for new machines. | Shipped v0.15.0 |
 | 34 | App catalog refresh check so package names stay current with distro repos. | Shipped v0.12.0 |
 | 35 | Post-install “Where is it?” toast with a button to open the new app. | Shipped v0.10.0 |
 
@@ -246,7 +261,7 @@ Status as of AnyOS **v0.14.0** (101 done, 0 partial, 49 planned of 150; every pa
 | 40 | Custom ISO wizard with automatic distro detection and metadata suggestions. | Shipped v0.10.0 |
 | 41 | Image library manager: verify, rename, delete, re-download and see disk usage. | Shipped v0.14.0 |
 | 42 | Explicit “reuse this image” flow for creating a second VM from cached images. | Shipped v0.12.0 |
-| 43 | VM clone, rename, duplicate, archive and export/import (`.qcow2`/`.ova`). | Planned |
+| 43 | VM clone, rename, duplicate, archive and export/import (`.qcow2`/`.ova`). | Shipped v0.15.0 |
 | 44 | VM hardware editor while stopped: RAM, vCPU, disk, network, USB, display. | Shipped v0.14.0 |
 | 45 | Live disk growth for Linux guests, expanding partitions and filesystems through the agent. | Shipped earlier |
 | 46 | Drag-and-drop files onto a VM card to copy them into the machine. | Planned |
@@ -273,8 +288,8 @@ Status as of AnyOS **v0.14.0** (101 done, 0 partial, 49 planned of 150; every pa
 | 62 | Built-in SFTP/file browser panel for VMs. | Shipped v0.8.0 | Machine insights → Files: browse Linux over SSH, preview text ≤64 KB (binary detection), upload, download, new folder, rename, delete (confirm-first); writes confined to the Linux home folder. Verified live in backend and UI. |
 | 63 | Shared-folder controls: pause, sync now, interval, per-folder excludes. | Shipped v0.8.0 | Sharing tab + set_sync_controls / sync_now: pause/resume, 2-60 s interval, up to 20 whole-name excludes, immediate nudge; loop re-reads the record each tick. Verified live. |
 | 64 | Sync activity log with file counts, sizes and retry. | Shipped v0.8.0 | sync-log.jsonl per machine (newest 200; sent, received, deleted, conflicts, bytes, errors, duration) shown in the Sharing tab newest first; Sync now is retry. Verified live. |
-| 65 | Conflict resolver UI with side-by-side compare and “keep both”. | Planned |
-| 66 | Shared-folder trash/version history for accidental deletes and edits. | Planned |
+| 65 | Conflict resolver UI with side-by-side compare and “keep both”. | Shipped v0.15.0 |
+| 66 | Shared-folder trash/version history for accidental deletes and edits. | Shipped v0.15.0 |
 | 67 | “Send to PC” right-click action inside Xfce. | Shipped v0.8.0 | anyos-send-to-pc helper + Thunar uca.xml custom action installed at boot; copies selected files to ~/AnyOS/From Linux so folder sync carries them to Windows. Verified helper + XML + sync (right-click menu not clicked). |
 | 68 | Auto-export guest screenshots into Windows `Pictures/AnyOS`. | Planned |
 | 69 | Global clipboard sync toggle, including image support. | Planned |
@@ -359,15 +374,15 @@ Status as of AnyOS **v0.14.0** (101 done, 0 partial, 49 planned of 150; every pa
 | 128 | Windows Explorer right-click: “Open this folder in Linux terminal”. | Planned |
 | 129 | VS Code / Cursor / Zed install shortcut with Remote-SSH config generator. | Planned |
 | 130 | Dev-container stack pack (Podman/Docker, Compose, common runtimes). | Planned |
-| 131 | Project templates: React/Vite, Python/FastAPI, Rust, Go, Embedded, Data notebook. | Planned |
+| 131 | Project templates: React/Vite, Python/FastAPI, Rust, Go, Embedded, Data notebook. | Shipped v0.15.0 |
 | 132 | Guest port auto-preview: detect a dev server and offer to open it in the Windows browser. | Shipped v0.10.0 |
 | 133 | Optional Windows Terminal profile and shell completion install. | Planned |
-| 134 | Export/import VM configuration as JSON and shareable presets. | Planned |
+| 134 | Export/import VM configuration as JSON and shareable presets. | Shipped v0.15.0 |
 | 135 | Scoped Git credential sharing and SSH agent forwarding with explicit permission prompts. | Planned |
 | 136 | “Open in AnyOS” context-menu action for files/folders on Windows. | Planned |
 | 137 | Workspace folders that map a Windows project directory into a chosen VM path. | Planned |
 | 138 | Scheduled backups of projects and VM configs. | Planned |
-| 139 | Localhost-only, token-protected automation API for scripts. | Planned |
+| 139 | Localhost-only, token-protected automation API for scripts. | Shipped v0.15.0 |
 | 140 | Plugin SDK / extension API for custom screens, actions and integrations. | Planned |
 
 ### Learning, AI & community (141–150)
@@ -381,12 +396,13 @@ Status as of AnyOS **v0.14.0** (101 done, 0 partial, 49 planned of 150; every pa
 | 145 | “Explain this command/error” button on selected terminal text and toast errors. | Shipped v0.10.0 |
 | 146 | Curated project gallery with one-click template VMs and screenshots. | Planned |
 | 147 | Community pack and distro recommendations with verified-contributor badges. | Planned |
-| 148 | Shareable setup recipes (safe JSON, no credentials) imported from a URL with preview. | Planned |
+| 148 | Shareable setup recipes (safe JSON, no credentials) imported from a URL with preview. | Shipped v0.15.0 |
 | 149 | Learning milestones: first VM, first terminal command, first shared file, first Pack installed. | Shipped v0.11.0 |
 | 150 | “What’s new” tour after each update highlighting only features relevant to that user. | Shipped v0.11.0 |
 
 ## Summary counts
 
+- Shipped v0.15.0: 9
 - Shipped v0.14.0: 7
 - Shipped v0.12.0: 5
 - Shipped v0.11.0: 9
@@ -398,7 +414,7 @@ Status as of AnyOS **v0.14.0** (101 done, 0 partial, 49 planned of 150; every pa
 - Shipped v0.5.0: 11
 - Shipped earlier: 5
 - Partial: 0
-- Planned: 49
+- Planned: 40
 - Total: 150
 
 ## Backlog principles

@@ -575,6 +575,33 @@ fn send_failure(on_event: &Channel<PackEvent>, message: String) {
     });
 }
 
+/// Plan a pack install for recipes and automations: returns the display name,
+/// the guest shell script and the estimated extra disk in MB.
+pub(crate) fn recipe_install_plan(
+    pack_id: &str,
+    variant_id: Option<&str>,
+    user: &str,
+) -> Result<(String, String, u64), String> {
+    let pack = PACKS
+        .iter()
+        .find(|p| p.id == pack_id)
+        .ok_or_else(|| format!("Unknown pack id: {pack_id}"))?;
+    let variants = variants_for(pack);
+    let chosen = match variant_id {
+        None | Some("") => variants.first(),
+        Some(vid) => variants.iter().find(|v| v.id == vid),
+    }
+    .ok_or_else(|| format!("Unknown pack variant for {pack_id}"))?;
+    let script = install_script(pack.id, &chosen.packages, user)
+        .ok_or_else(|| format!("Pack {pack_id} contains an invalid package name"))?;
+    let name = if chosen.id == "full" {
+        pack.name.to_string()
+    } else {
+        format!("{} ({})", pack.name, chosen.name)
+    };
+    Ok((name, script, u64::from(chosen.disk_mb)))
+}
+
 /// Return the ids of packs installed through AnyOS in this machine.
 #[tauri::command]
 pub fn list_installed_packs(id: String) -> Result<Vec<String>, String> {

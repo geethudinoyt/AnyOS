@@ -154,7 +154,7 @@ export function MaintenanceCenter() {
   };
 
   const openIssue = () => {
-    const title = `[v${bundle ? "0.14.0" : ""}] ${reportText.split("\n")[0].replace(/^#+\s*/, "").slice(0, 70) || "Problem report"}`;
+    const title = `[v${bundle ? "0.15.0" : ""}] ${reportText.split("\n")[0].replace(/^#+\s*/, "").slice(0, 70) || "Problem report"}`;
     const body = reportText.slice(0, 1800);
     const url = `https://github.com/geethudinoyt/AnyOS/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
     api.openTarget(url).catch((e) => toast(String(e), "error"));

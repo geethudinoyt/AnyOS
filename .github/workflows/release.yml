@@ -63,7 +63,7 @@ jobs:
           echo "Resolver after:"; cat /etc/resolv.conf
       - name: Build AnyOS Workbench
         env:
-          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.14.0' }}
+          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.15.0' }}
         run: |
           V="${VERSION#v}"
           VERSION="$V" bash scripts/build-workbench.sh
@@ -105,7 +105,7 @@ jobs:
       - name: Package content and bake the setup manifest
         shell: pwsh
         run: |
-          $version = "${{ github.ref_type == 'tag' && github.ref_name || '0.14.0' }}".TrimStart("v")
+          $version = "${{ github.ref_type == 'tag' && github.ref_name || '0.15.0' }}".TrimStart("v")
           $image = Get-ChildItem dist/content-src/anyos-workbench-*.qcow2 | Select-Object -First 1
           # Keep packaged content outside dist/: Vite empties dist/ during the
           # frontend build, which would silently delete the 2 GB Workbench and
@@ -124,8 +124,8 @@ jobs:
       - name: Write updater manifest
         shell: pwsh
         run: |
-          $version = "${{ github.ref_type == 'tag' && github.ref_name || '0.14.0' }}".TrimStart("v")
-          $notes = "AnyOS ${version}: every remaining partial roadmap item completed - the first-login desktop tour (Start Here, menu, Terminal, Files), the stopped-machine hardware editor (network adapter model, USB controller, RAM, vCPU, disk, display), content-update progress dialog with explicit rollback, crash recovery with logs and Restart & reopen, and Zorin OS 18.2 Core completing the 8 verified distros - plus an Image library manager (verify, rename, delete, re-download, disk usage) and storage alerts with one-click cleanup before downloads."
+          $version = "${{ github.ref_type == 'tag' && github.ref_name || '0.15.0' }}".TrimStart("v")
+          $notes = "AnyOS ${version}: VM tools and safer sharing - rename, clone and export/import machines as portable archives, OVA packages or shareable presets; role presets for Student, Developer, Creator, Tinkerer and Office with starter files, wallpapers and recommended packs; save and apply setup recipes from a file or URL with preview; side-by-side conflict resolver and shared-folder trash/version history; six starter project templates; and a localhost-only, token-protected automation API."
           ./scripts/make-latest.ps1 -Version $version -BundleDir src-tauri/target/release/bundle -OutFile dist/release/latest.json -Notes $notes
           # Copy the installers and signatures next to latest.json for one upload pattern.
           Get-ChildItem src-tauri/target/release/bundle -Recurse -File |
@@ -134,7 +134,7 @@ jobs:
       - name: Verify all release assets exist
         shell: pwsh
         run: |
-          $version = "${{ github.ref_type == 'tag' && github.ref_name || '0.14.0' }}".TrimStart("v")
+          $version = "${{ github.ref_type == 'tag' && github.ref_name || '0.15.0' }}".TrimStart("v")
           $required = @(
             "dist/release/latest.json",
             "release-content/bootstrap.json",
@@ -151,7 +151,7 @@ jobs:
         if: github.ref_type == 'tag' || inputs.publish_draft
         uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}-draft', '0.14.0') }}
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}-draft', '0.15.0') }}
           draft: true
           prerelease: false
           generate_release_notes: true

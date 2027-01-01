@@ -545,3 +545,24 @@ auto-detection when present.
   with one-click cleanup (debug fake free-space hook; live verified low-space
   alert, cleanup, still-needed message and continue-to-confirm happy path).
   Roadmap checklist is now 101 done / 0 partial / 49 planned of 150.
+
+- **v0.15.0 tools-and-safety batch (9 planned items):** #3 role presets
+  (Student/Developer/Creator/Tinkerer/Office starter files, SVG wallpaper
+  applied on Xfce with fresh-channel and session-bus handling, recommended
+  packs); #33/#148 setup recipes (save/apply installed packs+apps+role, URL
+  fetch with https/localhost guard, 256 KB cap, BOM tolerance, preview and
+  streamed apply); #43/#134 machine tools (`vmmgmt.rs`: rename, stopped clone
+  with compressed standalone disk+seed+share, `.anyosvm` archive export/import,
+  OVA OVF+VMDK export/import, shareable preset JSON read/create); #65 conflict
+  resolver (recorded conflicts, side-by-side compare, keep both/Windows/Linux);
+  #66 shared-folder trash/version history (both-side snapshots, restore,
+  delete/clear, 200 entries / 2 GB cap); #131 six project templates written to
+  Projects/; #139 localhost-only token-protected automation API (off by
+  default, Host/Origin guards, health/status/vms/start/stop, token in
+  automation.json outside exports). Also fixed sync-loop slot takeover with
+  generations and shorter timeout so a paused machine's old loop cannot block
+  the restarted machine. Verified live on Workbench (role wallpaper, FastAPI
+  template py_compile, local HTTP recipe apply, conflict compare/actions,
+  trash restore, automation HTTP 401/403/200/start/stop, rename/clone,
+  2.4 GB archive/OVA export-import and boot, preset create). Roadmap
+  checklist is now 110 done / 0 partial / 40 planned of 150.

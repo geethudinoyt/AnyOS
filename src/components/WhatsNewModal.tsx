@@ -20,34 +20,34 @@ function hasRunning(vms: Vm[]) {
 
 const HIGHLIGHTS: Highlight[] = [
   {
-    title: "A desktop tour on first login",
-    body: "The first Xfce login now follows the checklist with a four-step tour that outlines the Applications menu, Terminal, Files and Start Here. Finish or Skip it once and it stays out of the way; reopen it any time from the checklist.",
+    title: "Role presets that set up your desktop",
+    body: "Choose Student, Developer, Creator, Tinkerer or Office: AnyOS adds matching starter files and an SVG wallpaper to ~/AnyOS/Starter, applies the wallpaper on the Xfce desktop, and highlights recommended Packs. Change it any time from Machine tools.",
     relevant: () => true,
   },
   {
-    title: "Tune network and USB hardware",
-    body: "Tune now edits the network adapter model (Virtio or Intel e1000e) and the USB controller/tablet alongside RAM, vCPU, disk and display. Changes apply on the next start and your network address stays the same.",
+    title: "Machine tools: rename, clone, export and import",
+    body: "A new Machine tools dialog on every card renames a machine, clones a stopped machine with its disk and shared files, exports a portable archive (.anyosvm), an OVA package or a shareable preset JSON, and saves a setup recipe. Library -> Import creates new machines from archives, AnyOS OVAs or presets.",
     relevant: (vms) => hasMachine(vms),
   },
   {
-    title: "Content updates show progress and can be rolled back",
-    body: "Installing an Engine or Workbench update opens a progress dialog. Afterwards, Settings shows Roll back last content update so you can restore the previous Engine and Workbench with one confirmed click.",
+    title: "Setup recipes and a local automation API",
+    body: "Save installed packs, apps and role from one machine as a safe JSON recipe, preview a recipe from a file or URL, then apply it to another running machine with a live log. Settings -> Automation adds an off-by-default localhost-only token-protected API for scripts.",
     relevant: () => true,
   },
   {
-    title: "Crash recovery with logs",
-    body: "If a Linux machine stops unexpectedly, AnyOS keeps its disk, shows what happened, lets you read or copy the emulator and console logs, and restarts it with the display reopened in one click.",
+    title: "Shared-folder conflict resolver",
+    body: "When Windows and Linux edit the same file, the Sharing panel now lists the conflict, compares both copies side by side and lets you Keep both, Keep Windows or Keep Linux.",
     relevant: (vms) => hasMachine(vms),
   },
   {
-    title: "Zorin OS completes all 8 verified distros",
-    body: "Zorin OS 18.2 Core joined Linux Mint 22, openSUSE Tumbleweed, Fedora Workstation 45, Pop!_OS 24.04, CachyOS, Bazzite and Kali. Every partial roadmap item is now finished - 101 of 150 upgrades are done.",
-    relevant: () => true,
+    title: "Trash and version history for shared folders",
+    body: "Deleted files and older versions from either side are saved in Trash & versions with origin and time. One click restores a file and syncs it back into Linux, so accidental edits and deletes can be undone.",
+    relevant: (vms) => hasMachine(vms),
   },
   {
-    title: "Image library and storage checks before downloads",
-    body: "Settings -> Storage -> Manage images shows cached image sizes and owners, verifies checksums, renames or deletes unused files and re-downloads catalog images. Before a download that will not fit, AnyOS now shows the shortfall and frees cleanup items in one click.",
-    relevant: () => true,
+    title: "Starter project templates",
+    body: "Machine tools -> Starter project writes React + Vite, Python + FastAPI, Rust, Go, Embedded (PlatformIO) or Data notebook projects into ~/AnyOS/Projects inside Linux, ready to run.",
+    relevant: (vms) => hasMachine(vms),
   },
   {
     title: "New here? Start with the Library",

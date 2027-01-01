@@ -14,10 +14,24 @@ import {
   ShieldAlert,
   Wrench,
   XCircle,
+  History,
+  GitMerge,
+  GitCompare,
+  Trash2,
+  RotateCcw,
 } from "lucide-react";
+import { ask } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { useStore } from "../lib/store";
-import type { ShareFile, ShareHealth, SyncEvent, Vm } from "../types";
+import type {
+  ConflictEntry,
+  ConflictPair,
+  ShareFile,
+  ShareHealth,
+  SyncEvent,
+  TrashEntry,
+  Vm,
+} from "../types";
 
 function fmtBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
@@ -206,6 +220,112 @@ export function SharingTab({ vm }: { vm: Vm }) {
       toast(String(e), "error");
     } finally {
       setSendBusy(false);
+    }
+  };
+
+  // Shared-folder conflict resolver (item 65) and trash / version history (item 66).
+  const [conflicts, setConflicts] = useState<ConflictEntry[] | null>(null);
+  const [pair, setPair] = useState<ConflictPair | null>(null);
+  const [careBusy, setCareBusy] = useState<string | null>(null);
+  const [trash, setTrash] = useState<TrashEntry[] | null>(null);
+
+  const loadCare = useCallback(async () => {
+    try {
+      const [c, t] = await Promise.all([api.listShareConflicts(vm.id), api.listShareTrash(vm.id)]);
+      const items = Array.isArray(c) ? c : [];
+      setConflicts(items.sort((a, b) => (a.created_at < b.created_at ? 1 : -1)));
+      setTrash(t);
+      setPair((prev) => {
+        if (!prev) return prev;
+        return items.some((x) => x.id === prev.entry.id) ? prev : null;
+      });
+    } catch {
+      /* transient while the machine changes state */
+    }
+  }, [vm.id]);
+
+  useEffect(() => {
+    setPair(null);
+    setConflicts(null);
+    setTrash(null);
+    void loadCare();
+    const timer = window.setInterval(() => void loadCare(), 5000);
+    return () => window.clearInterval(timer);
+  }, [loadCare, vm.running]);
+
+  const openCompare = async (entry: ConflictEntry) => {
+    setCareBusy(entry.id);
+    try {
+      const p = await api.readConflictPair(vm.id, entry.id);
+      setPair(p);
+    } catch (e) {
+      toast(String(e), "error");
+      void loadCare();
+    } finally {
+      setCareBusy(null);
+    }
+  };
+
+  const resolve = async (action: "keep_both" | "keep_windows" | "keep_linux") => {
+    if (!pair || careBusy) return;
+    setCareBusy(action);
+    try {
+      const msg = await api.resolveConflict(vm.id, pair.entry.id, action);
+      toast(msg, "success");
+      setPair(null);
+      await loadCare();
+      window.setTimeout(() => void loadLog(), 1200);
+      void checkHealth();
+    } catch (e) {
+      toast(String(e), "error");
+    } finally {
+      setCareBusy(null);
+    }
+  };
+
+  const restoreTrash = async (entry: TrashEntry) => {
+    setCareBusy(entry.id);
+    try {
+      const msg = await api.restoreShareTrash(vm.id, entry.id);
+      toast(msg, "success");
+      await loadCare();
+      window.setTimeout(() => void loadLog(), 1200);
+      void loadShareFiles();
+    } catch (e) {
+      toast(String(e), "error");
+    } finally {
+      setCareBusy(null);
+    }
+  };
+
+  const deleteTrash = async (entry: TrashEntry) => {
+    setCareBusy(entry.id);
+    try {
+      await api.deleteShareTrashEntry(vm.id, entry.id);
+      await loadCare();
+    } catch (e) {
+      toast(String(e), "error");
+    } finally {
+      setCareBusy(null);
+    }
+  };
+
+  const clearTrash = async () => {
+    if (!trash || trash.length === 0) return;
+    const yes = await ask("Delete every saved version in this machine's shared-folder history?", {
+      title: "Clear shared-folder history",
+      kind: "warning",
+    });
+    if (!yes) return;
+    setCareBusy("clear");
+    try {
+      const n = await api.clearShareTrash(vm.id);
+      toast(`Removed ${n} saved version${n === 1 ? "" : "s"}`, "success");
+      await loadCare();
+    } catch (e) {
+      toast(String(e), "error");
+    } finally {
+      setCareBusy(null);
     }
   };
 
@@ -450,6 +570,208 @@ export function SharingTab({ vm }: { vm: Vm }) {
                 <span className="sync-log-meta">
                   {fmtBytes(e.bytes_sent + e.bytes_received)} · {e.duration_ms} ms
                 </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Conflict resolver (item 65) */}
+      <div className="insight-section">
+        <div className="insight-section-head">
+          <div>
+            <b>Resolve conflicts</b>
+            <span>
+              When Windows and Linux edit the same file between syncs, AnyOS keeps the Windows copy
+              and saves the Linux copy beside it. Compare them side by side and choose which to keep.
+            </span>
+          </div>
+          <button className="btn sm" onClick={() => void loadCare()} disabled={!!careBusy}>
+            <RefreshCw size={13} /> Refresh
+          </button>
+        </div>
+        {conflicts && conflicts.length === 0 && !pair && (
+          <div className="insight-note">
+            <CheckCircle2 size={14} /> No unresolved conflicts. If both sides edit the same file,
+            it will appear here for a side-by-side comparison.
+          </div>
+        )}
+        {pair && (
+          <div style={{ display: "grid", gap: 10 }} data-conflict-compare>
+            <div className="settings-note" style={{ paddingTop: 0, marginTop: 0 }}>
+              <b>{pair.entry.original_rel}</b> - compare the two copies before choosing.
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+              <div>
+                <div className="section-label" style={{ marginTop: 0 }}>
+                  Windows kept (current) - {fmtBytes(pair.entry.original_size)}
+                </div>
+                <pre
+                  aria-label="Windows version"
+                  style={{
+                    maxHeight: 190,
+                    overflow: "auto",
+                    background: "var(--bg)",
+                    border: "1px solid var(--border)",
+                    borderRadius: 8,
+                    padding: 10,
+                    fontSize: 11.5,
+                    whiteSpace: "pre-wrap",
+                    margin: 0,
+                  }}
+                >
+                  {pair.original_binary
+                    ? "Binary file - compare it in an app on Windows."
+                    : pair.original_text ?? "(empty file)"}
+                </pre>
+              </div>
+              <div>
+                <div className="section-label" style={{ marginTop: 0 }}>
+                  Linux copy - {fmtBytes(pair.entry.conflict_size)}
+                </div>
+                <pre
+                  aria-label="Linux version"
+                  style={{
+                    maxHeight: 190,
+                    overflow: "auto",
+                    background: "var(--bg)",
+                    border: "1px solid var(--border)",
+                    borderRadius: 8,
+                    padding: 10,
+                    fontSize: 11.5,
+                    whiteSpace: "pre-wrap",
+                    margin: 0,
+                  }}
+                >
+                  {pair.conflict_binary
+                    ? "Binary file - compare it in an app on Windows."
+                    : pair.conflict_text ?? "(empty file)"}
+                </pre>
+              </div>
+            </div>
+            <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>
+              Linux copy file: <code>{pair.entry.conflict_rel}</code>
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button
+                className="btn sm primary"
+                onClick={() => void resolve("keep_both")}
+                disabled={!!careBusy}
+              >
+                <GitMerge size={13} /> Keep both
+              </button>
+              <button
+                className="btn sm"
+                onClick={() => void resolve("keep_windows")}
+                disabled={!!careBusy}
+              >
+                Keep Windows
+              </button>
+              <button
+                className="btn sm"
+                onClick={() => void resolve("keep_linux")}
+                disabled={!!careBusy}
+              >
+                Keep Linux
+              </button>
+              <button className="btn sm ghost" onClick={() => setPair(null)} disabled={!!careBusy}>
+                Back
+              </button>
+            </div>
+          </div>
+        )}
+        {!pair && conflicts && conflicts.length > 0 && (
+          <div className="transfer-list" role="list" aria-label="Unresolved conflicts">
+            {conflicts.map((c) => (
+              <div className="transfer-row" role="listitem" key={c.id}>
+                <span className="transfer-name" title={`${c.original_rel} vs ${c.conflict_rel}`}>
+                  <b>{c.original_rel}</b>
+                  <span style={{ display: "block", fontSize: 11.5, color: "var(--text-3)" }}>
+                    Linux copy: {c.conflict_rel} - {fmtBytes(c.original_size)} vs{" "}
+                    {fmtBytes(c.conflict_size)}
+                  </span>
+                </span>
+                <button
+                  className="btn sm"
+                  onClick={() => void openCompare(c)}
+                  disabled={!!careBusy}
+                >
+                  {careBusy === c.id ? (
+                    <Loader2 size={13} className="spin" />
+                  ) : (
+                    <GitCompare size={13} />
+                  )}
+                  Compare
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Trash and version history (item 66) */}
+      <div className="insight-section">
+        <div className="insight-section-head">
+          <div>
+            <b>Trash &amp; versions</b>
+            <span>
+              Files deleted in either Windows or Linux, and older versions replaced by an edit, are
+              saved here before they are removed. Restore puts a file back in the shared folder and
+              syncs it into Linux on the next tick.
+            </span>
+          </div>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button className="btn sm" onClick={() => void loadCare()} disabled={!!careBusy}>
+              <RefreshCw size={13} /> Refresh
+            </button>
+            {trash && trash.length > 0 && (
+              <button className="btn sm" onClick={() => void clearTrash()} disabled={!!careBusy}>
+                <Trash2 size={13} /> Clear all
+              </button>
+            )}
+          </div>
+        </div>
+        {(!trash || trash.length === 0) && (
+          <div className="insight-note">
+            <History size={14} /> Nothing in shared-folder history yet. Deleted or replaced files
+            will be kept here so accidental changes can be undone.
+          </div>
+        )}
+        {trash && trash.length > 0 && (
+          <div className="transfer-list" role="list" aria-label="Shared-folder trash and versions">
+            {trash.map((t) => (
+              <div className="transfer-row" role="listitem" key={t.id} data-trash-entry={t.rel}>
+                <span className="transfer-name" title={t.rel}>
+                  <b>{t.rel}</b>
+                  <span style={{ display: "block", fontSize: 11.5, color: "var(--text-3)" }}>
+                    {t.kind === "delete" ? "Deleted" : "Older version"} ?{" "}
+                    {t.source === "linux" ? "from Linux" : "from Windows"} ?{" "}
+                    {new Date(t.saved_at).toLocaleString()} ? {fmtBytes(t.size)}
+                  </span>
+                </span>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <button
+                    className="btn sm"
+                    onClick={() => void restoreTrash(t)}
+                    disabled={!!careBusy}
+                  >
+                    {careBusy === t.id ? (
+                      <Loader2 size={13} className="spin" />
+                    ) : (
+                      <RotateCcw size={13} />
+                    )}
+                    Restore
+                  </button>
+                  <button
+                    className="btn sm ghost"
+                    onClick={() => void deleteTrash(t)}
+                    disabled={!!careBusy}
+                    aria-label={`Delete saved version of ${t.rel}`}
+                    title="Delete this saved version"
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
               </div>
             ))}
           </div>

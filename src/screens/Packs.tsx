@@ -19,7 +19,7 @@ import { navigate } from "../lib/router";
 import { DidYouKnow } from "../components/DidYouKnow";
 import { HelpButton } from "../components/HelpButton";
 import { useEscapeKey } from "../lib/useEscape";
-import type { HostCapacity, Pack, PackEvent, PackVariant } from "../types";
+import type { HostCapacity, Pack, PackEvent, PackVariant, RolePresetInfo } from "../types";
 
 type ActionState = "installing" | "updating" | "uninstalling" | "error" | "remove-error";
 
@@ -57,13 +57,17 @@ export function Packs() {
   const [freeMb, setFreeMb] = useState<number | null>(null);
   const [hostCap, setHostCap] = useState<HostCapacity | null>(null);
   const [removing, setRemoving] = useState<Pack | null>(null);
+  const [rolePresets, setRolePresets] = useState<RolePresetInfo[]>([]);
 
   const target = vms.find((v) => v.id === vmId);
   const targetRunning = target?.running ?? false;
+  const rolePreset = rolePresets.find((r) => r.id === target?.role);
+  const rolePacks = new Set(rolePreset?.packs ?? []);
 
   useEffect(() => {
     api.listPacks().then(setPacks).catch(() => {});
     api.hostCapacity().then(setHostCap).catch(() => {});
+    api.listRolePresets().then(setRolePresets).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -484,6 +488,15 @@ export function Packs() {
               <div className="app-card-head">
                 <div className="app-name">
                   {pack.name}
+                  {rolePacks.has(pack.id) && (
+                    <span
+                      className="recommend-badge"
+                      title={`Recommended for the ${rolePreset?.name} role preset`}
+                      data-role-recommended={pack.id}
+                    >
+                      For {rolePreset?.name}
+                    </span>
+                  )}
                   {recommendations[pack.id] && (
                     <span className="recommend-badge" title={recommendations[pack.id]}>
                       Suggested

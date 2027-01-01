@@ -23,6 +23,9 @@ import {
   ShieldAlert,
   SlidersHorizontal,
   Rocket,
+  Wrench,
+  FileJson,
+  FolderInput,
 } from "lucide-react";
 import { useStore } from "../lib/store";
 import { api } from "../lib/api";
@@ -46,6 +49,15 @@ const BackupsModal = lazy(() =>
 const InsightModal = lazy(() =>
   import("../components/InsightModal").then((m) => ({ default: m.InsightModal })),
 );
+const MachineToolsModal = lazy(() =>
+  import("../components/MachineToolsModal").then((m) => ({ default: m.MachineToolsModal })),
+);
+const ImportMachineModal = lazy(() =>
+  import("../components/MachineToolsModal").then((m) => ({ default: m.ImportMachineModal })),
+);
+const RecipesModal = lazy(() =>
+  import("../components/RecipesModal").then((m) => ({ default: m.RecipesModal })),
+);
 
 export function Library({ onBrowse }: { onBrowse: () => void }) {
   const vms = useStore((s) => s.vms);
@@ -63,6 +75,9 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
   const startWorkbench = useStore((s) => s.startWorkbench);
   const toast = useStore((s) => s.toast);
   const [tuning, setTuning] = useState<Vm | null>(null);
+  const [toolsFor, setToolsFor] = useState<Vm | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const [recipesOpen, setRecipesOpen] = useState(false);
   const [portsFor, setPortsFor] = useState<string | null>(null);
   const [backupsOpen, setBackupsOpen] = useState<{ vmId: string | null } | null>(null);
   const [insightFor, setInsightFor] = useState<{ vmId: string; tab: InsightTab } | null>(null);
@@ -201,6 +216,12 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
           )}
           <button className="btn" onClick={() => setBackupsOpen({ vmId: null })}>
             <Archive size={15} /> Backups
+          </button>
+          <button className="btn" onClick={() => setRecipesOpen(true)} title="Save or apply setup recipes (packs, apps and role)">
+            <FileJson size={15} /> Recipes
+          </button>
+          <button className="btn" onClick={() => setImportOpen(true)} title="Import a machine archive, OVA or preset">
+            <FolderInput size={15} /> Import
           </button>
           <button className="btn" onClick={onBrowse}>
             <Compass size={15} /> Add a distro
@@ -602,6 +623,14 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                       <FolderOpen size={14} />
                     </button>
                     <button
+                      className="btn sm ghost"
+                      title="Machine tools: rename, clone, export, role preset and starter projects"
+                      aria-label="Machine tools: rename, clone, export, role preset and starter projects"
+                      onClick={() => setToolsFor(vm)}
+                    >
+                      <Wrench size={13} />
+                    </button>
+                    <button
                       className="btn sm ghost danger-ghost"
                       title="Delete this machine"
                       aria-label="Delete this machine"
@@ -643,6 +672,9 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
         {backupsOpen && (
           <BackupsModal vmId={backupsOpen.vmId} onClose={() => setBackupsOpen(null)} />
         )}
+        {toolsFor && <MachineToolsModal vm={toolsFor} onClose={() => setToolsFor(null)} />}
+        {importOpen && <ImportMachineModal onClose={() => setImportOpen(false)} />}
+        {recipesOpen && <RecipesModal onClose={() => setRecipesOpen(false)} />}
       </Suspense>
     </div>
   );

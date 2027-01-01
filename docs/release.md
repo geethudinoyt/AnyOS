@@ -330,6 +330,23 @@ CI run `52360409679` passed and Release workflow run `52360428401` succeeded (Wo
 
 Public bootstrap.json and latest.json report 0.6.0 with matching hashes/notes; all asset URLs return HTTP 200 with matching lengths. Release body updated with the v0.6.0 highlights.
 
+## v0.15.0 Machine tools, role presets, setup recipes, sharing safety and local automation
+
+Version 0.15.0 is the current source release on `main`. It ships nine Planned items: #3 role presets, #33 setup recipes save/restore, #43 VM rename/clone/export/import (portable archive and OVA), #65 shared-folder conflict resolver, #66 shared-folder trash and version history, #131 project templates, #134 shareable machine presets, #139 localhost-only token-protected automation API, and #148 recipe import from URL with preview. Checklist: **110 done / 0 partial / 40 planned** of 150. See README "What is new in v0.15.0", `docs/PLAN.md`, `docs/HANDOFF.md`, `docs/ROADMAP.md` and `BUILD_LIST.md`.
+
+Local unsigned builds from this checkout (release profile, `createUpdaterArtifacts: false` config override; kept for local verification, not the published assets):
+
+| Artifact | Size | SHA-256 |
+|---|---:|---|
+| `AnyOS_0.15.0_x64-setup.exe` (local unsigned) | 13,859,030 bytes | `6e802bdd14770a97566e3f469178c5f4cdf0843dfd2351d9391c6970c0d0c51a` |
+| `AnyOS_0.15.0_x64_en-US.msi` (local unsigned) | 15,331,328 bytes | `42559ecd2a45a1e8001873d77b4033ee3d27fc4341fb6e8b0018eff49d380ee6` |
+| `anyos-build.exe` | 2,148,864 bytes | `54f8fe54dda04b01958ffc818cf02b87c09cd5a5a4b8c584b194415ae50ee100` |
+| `anyos.exe` | 16,214,528 bytes | `6bb1cc32f1cf463a8064bc910503627e85dcfccfefe3949de8e02cddc55416a7` |
+
+Local helper check: installed `%LOCALAPPDATA%\AnyOS\bin\anyos-build.exe` to 0.15.0 (previous 0.14.0 binary renamed `anyos-build-0.14.0.old.exe` while the MCP host held it), `doctor` ready (engine 11.2.0, WHPX, Workbench installed, Builder stopped), piped `build --project <temp node project> --json` returned exit 0 in 18.5 s (job `b-20270102-020026-0d4933`, 1 artifact `dist/out.txt` 30 B, SHA-256 `3435e28acfffea1cf484c059bfcf775525292088821b6073039bde0db8d1b07c`), builder stopped with `env stop --wait 60`.
+
+V015_PUBLISHED_SECTION
+
 ## v0.14.0 All partial items completed, image library and pre-download storage checks
 
 Version 0.14.0 is the current source release on `main`. It completes **every Partial roadmap item** (#12 first-login desktop tour, #36 all 8 verified distros with Zorin OS 18.2 Core replacing elementary OS with the owner's approval, #44 stopped-machine network adapter model + USB controller editor, #97 content update progress dialog + explicit rollback, #100 crash recovery dialog with logs and Restart & reopen display) and ships two Planned items (#41 image library manager, #107 pre-download storage alerts with one-click cleanup). Checklist: **101 done / 0 partial / 49 planned** of 150. See README "What is new in v0.14.0", `docs/PLAN.md`, `docs/HANDOFF.md`, `docs/ROADMAP.md` and `BUILD_LIST.md`.

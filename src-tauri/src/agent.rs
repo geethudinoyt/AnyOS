@@ -1,24 +1,47 @@
 use crate::store;
 use serde::Serialize;
 use std::collections::HashSet;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
-/// Which machines already have a sync loop. Self-healing can ask for a
-/// reinstall while a loop is running; two loops would fight over the same
-/// files, so the second one exits immediately.
-fn sync_slots() -> &'static Mutex<HashSet<String>> {
-    static SLOTS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+/// Which sync loop generation is current for each machine. Starting a machine
+/// again (or self-healing reinstalling its agent) replaces the generation, so
+/// a new loop takes over immediately even if an older loop is still waiting
+/// on a network request during a pause/stop; the superseded loop exits at its
+/// next check instead of fighting over the same files.
+fn sync_slots() -> &'static Mutex<std::collections::HashMap<String, u64>> {
+    static SLOTS: OnceLock<Mutex<std::collections::HashMap<String, u64>>> = OnceLock::new();
     SLOTS.get_or_init(Default::default)
 }
 
-struct SyncSlot(String);
+fn next_sync_generation() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::SeqCst)
+}
+
+struct SyncSlot {
+    id: String,
+    generation: u64,
+}
+
+impl SyncSlot {
+    fn is_current(&self) -> bool {
+        sync_slots()
+            .lock()
+            .map(|m| m.get(&self.id) == Some(&self.generation))
+            .unwrap_or(false)
+    }
+}
 
 impl Drop for SyncSlot {
     fn drop(&mut self) {
         if let Ok(mut slots) = sync_slots().lock() {
-            slots.remove(&self.0);
+            if slots.get(&self.id) == Some(&self.generation) {
+                slots.remove(&self.id);
+            }
         }
     }
 }
@@ -467,6 +490,513 @@ fn conflict_target(host_dir: &Path, rel: &Path) -> PathBuf {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Shared-folder trash, version history and conflict resolver (items 65, 66)
+// ---------------------------------------------------------------------------
+
+const TRASH_MAX_ENTRIES: usize = 200;
+const TRASH_MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+const SYNC_MAX_FILE: u64 = 200 * 1024 * 1024;
+const CONFLICT_PREVIEW_BYTES: usize = 128 * 1024;
+
+#[derive(Serialize, serde::Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct TrashEntry {
+    pub id: String,
+    pub rel: String,
+    pub saved_at: String,
+    /// "delete" (file was removed) or "edit" (an older version was replaced).
+    pub kind: String,
+    /// Which side's version was replaced: "windows" or "linux".
+    pub source: String,
+    pub size: u64,
+}
+
+#[derive(Serialize, serde::Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ConflictEntry {
+    pub id: String,
+    pub original_rel: String,
+    pub conflict_rel: String,
+    pub created_at: String,
+    #[serde(default)]
+    pub original_size: u64,
+    #[serde(default)]
+    pub conflict_size: u64,
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct ConflictPair {
+    pub entry: ConflictEntry,
+    pub original_binary: bool,
+    pub conflict_binary: bool,
+    pub original_text: Option<String>,
+    pub conflict_text: Option<String>,
+    pub original_mtime: f64,
+    pub conflict_mtime: f64,
+}
+
+fn valid_trash_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 96
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+fn trash_root(vm_id: &str) -> PathBuf {
+    store::vm_dir(vm_id).join("trash")
+}
+
+fn prune_trash(vm_id: &str) {
+    let root = trash_root(vm_id);
+    let Ok(entries) = std::fs::read_dir(&root) else {
+        return;
+    };
+    let mut items: Vec<(TrashEntry, PathBuf)> = Vec::new();
+    for entry in entries.flatten() {
+        let dir = entry.path();
+        if !dir.is_dir() {
+            continue;
+        }
+        let Ok(raw) = std::fs::read_to_string(dir.join("meta.json")) else {
+            continue;
+        };
+        let Ok(meta) = serde_json::from_str::<TrashEntry>(&raw) else {
+            continue;
+        };
+        if valid_trash_id(&meta.id) && dir.join("file").is_file() {
+            items.push((meta, dir));
+        }
+    }
+    items.sort_by(|a, b| {
+        b.0.saved_at
+            .cmp(&a.0.saved_at)
+            .then_with(|| b.0.id.cmp(&a.0.id))
+    });
+    let mut kept_bytes = 0u64;
+    for (index, (meta, dir)) in items.into_iter().enumerate() {
+        let fits =
+            index < TRASH_MAX_ENTRIES && kept_bytes.saturating_add(meta.size) <= TRASH_MAX_BYTES;
+        if fits {
+            kept_bytes = kept_bytes.saturating_add(meta.size);
+        } else {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+}
+
+fn save_trash_bytes(
+    vm_id: &str,
+    rel: &str,
+    kind: &str,
+    source: &str,
+    bytes: &[u8],
+) -> Result<TrashEntry, String> {
+    if bytes.len() as u64 > SYNC_MAX_FILE {
+        return Err("file is larger than the 200 MB history limit".into());
+    }
+    let root = trash_root(vm_id);
+    std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+    let id = format!(
+        "{}-{}",
+        crate::clock::local_stamp(),
+        &uuid::Uuid::new_v4().simple().to_string()[..8]
+    );
+    let dir = root.join(&id);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let meta = TrashEntry {
+        id: id.clone(),
+        rel: rel.to_string(),
+        saved_at: crate::clock::utc_rfc3339(),
+        kind: kind.to_string(),
+        source: source.to_string(),
+        size: bytes.len() as u64,
+    };
+    let write = (|| -> Result<(), String> {
+        std::fs::write(dir.join("file"), bytes).map_err(|e| e.to_string())?;
+        std::fs::write(
+            dir.join("meta.json"),
+            serde_json::to_string_pretty(&meta).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    })();
+    if let Err(e) = write {
+        let _ = std::fs::remove_dir_all(&dir);
+        return Err(e);
+    }
+    prune_trash(vm_id);
+    Ok(meta)
+}
+
+fn snapshot_host_file(vm_id: &str, rel: &Path, kind: &str, source: &str) -> Result<(), String> {
+    let host_dir = store::load(vm_id).map_err(|e| e.to_string())?.share_dir();
+    let path = host_path(&host_dir, rel);
+    let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
+    if !meta.is_file() || meta.len() > SYNC_MAX_FILE {
+        return Ok(());
+    }
+    let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+    let rel_s = rel.to_string_lossy().replace('\\', "/");
+    save_trash_bytes(vm_id, &rel_s, kind, source, &bytes).map(|_| ())
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn snapshot_remote(
+    vm_id: &str,
+    http: &reqwest::Client,
+    base: &str,
+    token: &str,
+    e: &Entry,
+    rel: &Path,
+    kind: &str,
+    source: &str,
+) -> Result<(), String> {
+    if e.size > SYNC_MAX_FILE {
+        return Ok(());
+    }
+    let res = http
+        .get(format!("{base}/file"))
+        .query(&[("p", &e.p)])
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|err| err.to_string())?;
+    if !res.status().is_success() {
+        return Err(format!("HTTP {}", res.status()));
+    }
+    let bytes = res.bytes().await.map_err(|err| err.to_string())?;
+    let rel_s = rel.to_string_lossy().replace('\\', "/");
+    save_trash_bytes(vm_id, &rel_s, kind, source, &bytes).map(|_| ())
+}
+
+fn conflicts_path(vm_id: &str) -> PathBuf {
+    store::vm_dir(vm_id).join("conflicts.json")
+}
+
+fn load_conflicts(vm_id: &str) -> Vec<ConflictEntry> {
+    std::fs::read_to_string(conflicts_path(vm_id))
+        .ok()
+        .and_then(|raw| serde_json::from_str::<Vec<ConflictEntry>>(&raw).ok())
+        .unwrap_or_default()
+}
+
+fn save_conflicts(vm_id: &str, list: &[ConflictEntry]) {
+    if let Ok(json) = serde_json::to_string_pretty(list) {
+        let _ = std::fs::write(conflicts_path(vm_id), json);
+    }
+}
+
+fn record_conflict(vm_id: &str, original_rel: &str, conflict_rel: &str) {
+    let mut list = load_conflicts(vm_id);
+    if list
+        .iter()
+        .any(|c| c.original_rel == original_rel && c.conflict_rel == conflict_rel)
+    {
+        return;
+    }
+    list.push(ConflictEntry {
+        id: uuid::Uuid::new_v4().simple().to_string(),
+        original_rel: original_rel.to_string(),
+        conflict_rel: conflict_rel.to_string(),
+        created_at: crate::clock::utc_rfc3339(),
+        original_size: 0,
+        conflict_size: 0,
+    });
+    save_conflicts(vm_id, &list);
+}
+
+/// Newest-first list of files saved by the shared-folder trash and version
+/// history.
+#[tauri::command]
+pub fn list_share_trash(vm_id: String) -> Vec<TrashEntry> {
+    let root = trash_root(&vm_id);
+    let Ok(entries) = std::fs::read_dir(&root) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for entry in entries.flatten() {
+        let dir = entry.path();
+        if !dir.is_dir() || !dir.join("file").is_file() {
+            continue;
+        }
+        let Ok(raw) = std::fs::read_to_string(dir.join("meta.json")) else {
+            continue;
+        };
+        if let Ok(meta) = serde_json::from_str::<TrashEntry>(&raw) {
+            if valid_trash_id(&meta.id) {
+                out.push(meta);
+            }
+        }
+    }
+    out.sort_by(|a, b| b.saved_at.cmp(&a.saved_at).then_with(|| b.id.cmp(&a.id)));
+    out
+}
+
+fn restore_name(rel: &str) -> String {
+    let path = Path::new(rel);
+    let parent = path.parent().filter(|p| !p.as_os_str().is_empty());
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("file");
+    let ext = path.extension().and_then(|s| s.to_str());
+    let stamp = crate::clock::local_stamp();
+    let name = match ext {
+        Some(ext) => format!("{stem} (restored {stamp}).{ext}"),
+        None => format!("{stem} (restored {stamp})"),
+    };
+    match parent {
+        Some(parent) => parent.join(name).to_string_lossy().replace('\\', "/"),
+        None => name,
+    }
+}
+
+/// Restore a file from the shared-folder trash back into the Windows folder.
+/// If the original path is occupied, the restored copy gets a timestamped
+/// name instead of overwriting the newer file. The running sync loop then
+/// sends it back to Linux on the next tick.
+#[tauri::command]
+pub fn restore_share_trash(vm_id: String, entry_id: String) -> Result<String, String> {
+    if !valid_trash_id(&entry_id) {
+        return Err("Invalid trash entry.".into());
+    }
+    let rec = store::load(&vm_id).map_err(|e| e.to_string())?;
+    let dir = trash_root(&vm_id).join(&entry_id);
+    let raw = std::fs::read_to_string(dir.join("meta.json"))
+        .map_err(|_| "That trash entry no longer exists.".to_string())?;
+    let meta: TrashEntry = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+    let safe = safe_rel_path(&meta.rel).ok_or("That trash entry has an unsafe path.")?;
+    let bytes = std::fs::read(dir.join("file"))
+        .map_err(|e| format!("Could not read the saved version: {e}"))?;
+    let host_dir = rec.share_dir();
+    let mut target_rel = safe.clone();
+    let mut target = host_dir.join(&target_rel);
+    if target.exists() {
+        let alt = restore_name(&meta.rel);
+        target_rel = safe_rel_path(&alt).ok_or("Could not build a safe restore path.")?;
+        target = host_dir.join(&target_rel);
+    }
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(&target, &bytes).map_err(|e| format!("Could not restore the file: {e}"))?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs_f64())
+        .unwrap_or(0.0);
+    set_mtime(&target, now);
+    let _ = std::fs::remove_dir_all(&dir);
+    let rel_out = target_rel.to_string_lossy().replace('\\', "/");
+    nudge_sync(&vm_id);
+    crate::audit::record(
+        "share.restore",
+        &format!(
+            "Restored {} from shared-folder history in {}",
+            rel_out, rec.name
+        ),
+    );
+    Ok(format!(
+        "Restored {rel_out} ({:.1} KB). It will appear in Linux on the next sync.",
+        bytes.len() as f64 / 1024.0
+    ))
+}
+
+#[tauri::command]
+pub fn delete_share_trash_entry(vm_id: String, entry_id: String) -> Result<(), String> {
+    if !valid_trash_id(&entry_id) {
+        return Err("Invalid trash entry.".into());
+    }
+    let dir = trash_root(&vm_id).join(&entry_id);
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn clear_share_trash(vm_id: String) -> Result<u32, String> {
+    let root = trash_root(&vm_id);
+    let mut removed = 0u32;
+    if let Ok(entries) = std::fs::read_dir(&root) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() && std::fs::remove_dir_all(&path).is_ok() {
+                removed += 1;
+            }
+        }
+    }
+    Ok(removed)
+}
+
+/// Conflicts recorded when both Windows and Linux edited the same file.
+/// Entries whose files disappeared are pruned.
+#[tauri::command]
+pub fn list_share_conflicts(vm_id: String) -> Vec<ConflictEntry> {
+    let Ok(rec) = store::load(&vm_id) else {
+        return Vec::new();
+    };
+    let host_dir = rec.share_dir();
+    let mut list = load_conflicts(&vm_id);
+    let before = list.len();
+    list.retain(|c| {
+        safe_rel_path(&c.original_rel).is_some()
+            && safe_rel_path(&c.conflict_rel).is_some()
+            && host_dir.join(&c.original_rel).is_file()
+            && host_dir.join(&c.conflict_rel).is_file()
+    });
+    if list.len() != before {
+        save_conflicts(&vm_id, &list);
+    }
+    for c in &mut list {
+        c.original_size = std::fs::metadata(host_dir.join(&c.original_rel))
+            .map(|m| m.len())
+            .unwrap_or(0);
+        c.conflict_size = std::fs::metadata(host_dir.join(&c.conflict_rel))
+            .map(|m| m.len())
+            .unwrap_or(0);
+    }
+    list.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+    list
+}
+
+fn preview_path(path: &Path) -> (bool, Option<String>, f64) {
+    let mtime = std::fs::metadata(path)
+        .ok()
+        .and_then(|m| m.modified().ok())
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs_f64())
+        .unwrap_or(0.0);
+    let meta_len = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return (false, None, mtime);
+    };
+    let mut buf = vec![0u8; CONFLICT_PREVIEW_BYTES.min(meta_len as usize)];
+    let mut read = 0usize;
+    while read < buf.len() {
+        match file.read(&mut buf[read..]) {
+            Ok(0) => break,
+            Ok(n) => read += n,
+            Err(_) => break,
+        }
+    }
+    buf.truncate(read);
+    if buf.contains(&0) {
+        return (true, None, mtime);
+    }
+    match String::from_utf8(buf) {
+        Ok(mut text) => {
+            if meta_len as usize > CONFLICT_PREVIEW_BYTES {
+                text.push_str("\n\n[preview truncated - the file is larger]");
+            }
+            (false, Some(text), mtime)
+        }
+        Err(_) => (true, None, mtime),
+    }
+}
+
+/// Texts (or binary flags) for both sides of a conflict, for side-by-side
+/// comparison in the Sharing panel.
+#[tauri::command]
+pub fn read_conflict_pair(vm_id: String, conflict_id: String) -> Result<ConflictPair, String> {
+    let rec = store::load(&vm_id).map_err(|e| e.to_string())?;
+    let host_dir = rec.share_dir();
+    let list = load_conflicts(&vm_id);
+    let mut entry = list
+        .into_iter()
+        .find(|c| c.id == conflict_id)
+        .ok_or("That conflict was already resolved or is no longer listed.")?;
+    let original = host_dir.join(&entry.original_rel);
+    let conflict = host_dir.join(&entry.conflict_rel);
+    if !original.is_file() || !conflict.is_file() {
+        return Err("One side of this conflict was moved or deleted.".into());
+    }
+    entry.original_size = std::fs::metadata(&original).map(|m| m.len()).unwrap_or(0);
+    entry.conflict_size = std::fs::metadata(&conflict).map(|m| m.len()).unwrap_or(0);
+    let (ob, ot, om) = preview_path(&original);
+    let (cb, ct, cm) = preview_path(&conflict);
+    Ok(ConflictPair {
+        entry,
+        original_binary: ob,
+        conflict_binary: cb,
+        original_text: ot,
+        conflict_text: ct,
+        original_mtime: om,
+        conflict_mtime: cm,
+    })
+}
+
+/// Resolve a recorded conflict: keep both copies, keep the Windows version or
+/// keep the Linux version.
+#[tauri::command]
+pub fn resolve_conflict(
+    vm_id: String,
+    conflict_id: String,
+    action: String,
+) -> Result<String, String> {
+    let rec = store::load(&vm_id).map_err(|e| e.to_string())?;
+    let host_dir = rec.share_dir();
+    let mut list = load_conflicts(&vm_id);
+    let index = list
+        .iter()
+        .position(|c| c.id == conflict_id)
+        .ok_or("That conflict was already resolved or is no longer listed.")?;
+    let entry = list[index].clone();
+    let original_rel = safe_rel_path(&entry.original_rel).ok_or("Unsafe conflict path.")?;
+    let conflict_rel = safe_rel_path(&entry.conflict_rel).ok_or("Unsafe conflict path.")?;
+    let original = host_dir.join(&original_rel);
+    let conflict = host_dir.join(&conflict_rel);
+    let message = match action.as_str() {
+        "keep_both" => {
+            if !conflict.is_file() {
+                return Err("The Linux copy is missing from this folder.".into());
+            }
+            format!(
+                "Kept both versions: the Windows copy stays in {} and the Linux copy stays as {}.",
+                entry.original_rel, entry.conflict_rel
+            )
+        }
+        "keep_windows" => {
+            if conflict.exists() {
+                std::fs::remove_file(&conflict)
+                    .map_err(|e| format!("Could not remove the Linux copy: {e}"))?;
+            }
+            format!("Kept the Windows version of {}.", entry.original_rel)
+        }
+        "keep_linux" => {
+            if !conflict.is_file() {
+                return Err("The Linux copy is missing from this folder.".into());
+            }
+            if original.is_file() {
+                let _ = snapshot_host_file(&vm_id, &original_rel, "edit", "linux");
+            }
+            if let Some(parent) = original.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            std::fs::copy(&conflict, &original)
+                .map_err(|e| format!("Could not replace the Windows copy: {e}"))?;
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs_f64())
+                .unwrap_or(0.0);
+            set_mtime(&original, now);
+            let _ = std::fs::remove_file(&conflict);
+            format!(
+                "Kept the Linux version of {} - the previous Windows copy is in Trash & versions.",
+                entry.original_rel
+            )
+        }
+        _ => return Err("Unknown conflict action.".into()),
+    };
+    list.remove(index);
+    save_conflicts(&vm_id, &list);
+    nudge_sync(&vm_id);
+    crate::audit::record(
+        "share.conflict",
+        &format!(
+            "Resolved conflict for {} ({action}) in {}",
+            entry.original_rel, rec.name
+        ),
+    );
+    Ok(message)
+}
+
 /// One entry in a machine's sync activity log (item 64). Only ticks that
 /// changed something (or hit an error) are logged, newest last in the file.
 #[derive(Serialize, serde::Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -567,16 +1097,14 @@ pub fn sync_now(id: String) -> Result<(), String> {
     Ok(())
 }
 
-async fn pull_remote(
+async fn pull_remote_to(
     http: &reqwest::Client,
     base: &str,
     token: &str,
     e: &Entry,
-    rel: &Path,
-    host_dir: &Path,
-    as_conflict: bool,
+    target: &Path,
 ) -> Result<u64, String> {
-    if e.size > 200 * 1024 * 1024 {
+    if e.size > SYNC_MAX_FILE {
         return Err("file is larger than the 200 MB sync limit".into());
     }
     let res = http
@@ -590,11 +1118,6 @@ async fn pull_remote(
         return Err(format!("HTTP {}", res.status()));
     }
     let bytes = res.bytes().await.map_err(|err| err.to_string())?;
-    let target = if as_conflict {
-        conflict_target(host_dir, rel)
-    } else {
-        host_path(host_dir, rel)
-    };
     if let Some(parent) = target.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
@@ -604,14 +1127,31 @@ async fn pull_remote(
         return Err("could not write the local copy".into());
     }
     if target.exists() {
-        let _ = std::fs::remove_file(&target);
+        let _ = std::fs::remove_file(target);
     }
-    if std::fs::rename(&tmp, &target).is_err() {
+    if std::fs::rename(&tmp, target).is_err() {
         let _ = std::fs::remove_file(&tmp);
         return Err("could not replace the local copy".into());
     }
-    set_mtime(&target, e.mtime);
+    set_mtime(target, e.mtime);
     Ok(bytes.len() as u64)
+}
+
+async fn pull_remote(
+    http: &reqwest::Client,
+    base: &str,
+    token: &str,
+    e: &Entry,
+    rel: &Path,
+    host_dir: &Path,
+    as_conflict: bool,
+) -> Result<u64, String> {
+    let target = if as_conflict {
+        conflict_target(host_dir, rel)
+    } else {
+        host_path(host_dir, rel)
+    };
+    pull_remote_to(http, base, token, e, &target).await
 }
 
 async fn push_local(
@@ -682,17 +1222,18 @@ pub async fn sync_loop(
     pid_start: u64,
     state_path: PathBuf,
 ) {
-    if !sync_slots()
-        .lock()
-        .map(|mut s| s.insert(id.clone()))
-        .unwrap_or(false)
-    {
-        return;
+    let generation = next_sync_generation();
+    if let Ok(mut slots) = sync_slots().lock() {
+        slots.insert(id.clone(), generation);
     }
-    let _slot = SyncSlot(id.clone());
-    // Large files can take longer than a health check; this client lives for
-    // the whole sync session.
-    let http = client_with_timeout(300);
+    let slot = SyncSlot {
+        id: id.clone(),
+        generation,
+    };
+    // A file can take a moment, but a suspended or stopped machine must not
+    // hold the loop for minutes; short timeouts let a new generation take
+    // over promptly after a pause or restart.
+    let http = client_with_timeout(60);
     let base = format!("http://127.0.0.1:{agent_port}");
     let mut state = load_state(&state_path);
 
@@ -700,14 +1241,15 @@ pub async fn sync_loop(
     tokio::time::sleep(Duration::from_secs(3)).await;
 
     loop {
-        if !crate::vm::machine_alive(monitor_port, pid, pid_start) {
+        if !slot.is_current() || !crate::vm::machine_alive(monitor_port, pid, pid_start) {
             return;
         }
         let Ok(rec) = store::load(&id) else {
             return;
         };
-        if rec.sync_paused {
-            // Paused from the AnyOS UI: keep checking liveness, do no I/O.
+        if rec.sync_paused || rec.suspended {
+            // Paused from the AnyOS UI or by idle/battery suspend: keep
+            // checking liveness, do no network I/O while the CPU is paused.
             tokio::time::sleep(Duration::from_millis(800)).await;
             continue;
         }
@@ -789,12 +1331,22 @@ pub async fn sync_loop(
                     if l_changed && r_changed {
                         // Both sides edited the same file. Keep the Windows
                         // copy, preserve the Linux copy as a conflict file
-                        // instead of silently throwing either edit away.
+                        // instead of silently throwing either edit away, and
+                        // record the pair for the conflict resolver UI.
                         conflicts += 1;
-                        match pull_remote(&http, &base, &token, r, &rel, &host_dir, true).await {
+                        let conflict_path = conflict_target(&host_dir, &rel);
+                        match pull_remote_to(&http, &base, &token, r, &conflict_path).await {
                             Ok(n) => {
                                 received += 1;
                                 bytes_received += n;
+                                let original_rel = rel.to_string_lossy().replace('\\', "/");
+                                let conflict_rel = conflict_path
+                                    .strip_prefix(&host_dir)
+                                    .map(|p| p.to_string_lossy().replace('\\', "/"))
+                                    .unwrap_or_default();
+                                if !conflict_rel.is_empty() {
+                                    record_conflict(&id, &original_rel, &conflict_rel);
+                                }
                             }
                             Err(_) => errors += 1,
                         }
@@ -806,6 +1358,9 @@ pub async fn sync_loop(
                             Err(_) => errors += 1,
                         }
                     } else if r.mtime > l.mtime + 0.5 {
+                        // The Linux copy replaces the Windows copy: keep the
+                        // older Windows version in history first.
+                        let _ = snapshot_host_file(&id, &rel, "edit", "linux");
                         match pull_remote(&http, &base, &token, r, &rel, &host_dir, false).await {
                             Ok(n) => {
                                 received += 1;
@@ -814,6 +1369,15 @@ pub async fn sync_loop(
                             Err(_) => errors += 1,
                         }
                     } else {
+                        // The Windows copy replaces the Linux copy: keep the
+                        // older Linux version in history first (only when the
+                        // file already had a sync baseline).
+                        if baseline.is_some() {
+                            let _ = snapshot_remote(
+                                &id, &http, &base, &token, r, &rel, "edit", "windows",
+                            )
+                            .await;
+                        }
                         match push_local(&http, &base, &token, l, &rel, &host_dir).await {
                             Ok(n) => {
                                 sent += 1;
@@ -827,6 +1391,7 @@ pub async fn sync_loop(
                     if let Some(b) = baseline {
                         if !changed_since(l, b) {
                             // Deleted in Linux while unchanged on Windows.
+                            let _ = snapshot_host_file(&id, &rel, "delete", "linux");
                             let target = host_path(&host_dir, &rel);
                             if std::fs::remove_file(&target).is_ok() {
                                 remove_empty_parents(&host_dir, target.parent());
@@ -848,6 +1413,12 @@ pub async fn sync_loop(
                     if let Some(b) = baseline {
                         if !changed_since(r, b) {
                             // Deleted on Windows while unchanged in Linux.
+                            // Save the Linux copy before removing it, so it
+                            // can be restored from history.
+                            let _ = snapshot_remote(
+                                &id, &http, &base, &token, r, &rel, "delete", "windows",
+                            )
+                            .await;
                             let ok = http
                                 .delete(format!("{base}/file"))
                                 .query(&[("p", &path)])
