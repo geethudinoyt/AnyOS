@@ -487,7 +487,13 @@ anyos/
 
 ## Published release
 
-AnyOS 0.12.0 is the current source release on `main`. It has not been tagged on GitHub yet; build it locally with `npm ci`, `npm run build`, `npm run tauri build` or push a `v0.12.0` tag to run the Release workflow. The notes below cover the last published release.
+AnyOS 0.12.0 is the current source release on `main` and the latest published GitHub release:
+[AnyOS 0.12.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.12.0) was published on
+2027-01-01T05:20:38Z from tag `v0.12.0` with signed NSIS and MSI installers, updater
+signatures, `anyos-engine-0.12.0.zip`, `anyos-workbench-0.12.0.qcow2`, `bootstrap.json`
+and `latest.json` (see [docs/release.md](docs/release.md) for sizes and hashes). The notes
+below cover earlier releases. Session delivery rules and the current resume point live in
+[AGENTS.md](AGENTS.md) and [docs/HANDOFF.md](docs/HANDOFF.md).
 
 [AnyOS 0.8.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.8.0) was published on
 2026-12-29T04:41:25Z (previous releases

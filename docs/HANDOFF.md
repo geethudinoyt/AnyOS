@@ -8,11 +8,20 @@ Last updated: 2027-01-01 (session continuing #36 distro verification after v0.12
 
 ## Current state
 
-- **Current release:** v0.12.0 at commit `9d911e8`, pushed to `origin/main`.
-- **CI:** run `53089618315` passed all three jobs (Web, Catalog/agent/secrets, Rust).
-- **GitHub Release:** not published yet for v0.12.0 at the time this note was
-  written; the last published release is v0.8.0. Publishing v0.12.0 is the next
-  required release step (see "Publishing the pending v0.12.0 release" below).
+- **Current release:** v0.12.0 — code at commit `9d911e8`; tag `v0.12.0` points
+  at commit `47dfc2f` on `origin/main` (the release commit adds `AGENTS.md`,
+  `docs/HANDOFF.md`, roadmap/plan notes and the Workbench build fix).
+- **GitHub Release:** **published** — <https://github.com/geethudinoyt/AnyOS/releases/tag/v0.12.0>
+  (published 2027-01-01T05:20:38Z, Release workflow run `53091607504` passed
+  both jobs). 8 assets: signed `AnyOS_0.12.0_x64-setup.exe` and
+  `AnyOS_0.12.0_x64_en-US.msi`, `.sig` files, `latest.json`, `bootstrap.json`,
+  `anyos-engine-0.12.0.zip` and `anyos-workbench-0.12.0.qcow2`. Sizes/hashes
+  are in `docs/release.md`.
+- **CI:** code run `53089618315` (commit `9d911e8`) passed all three jobs. The
+  `47dfc2f` CI run flaked on an AlmaLinux TLS handshake timeout in
+  `validate_catalog.py`; that script now retries transient network failures
+  before reporting a dead URL. Confirm the latest `main` run with
+  `gh run list --repo geethudinoyt/AnyOS`.
 - **Roadmap:** 94 done / 4 partial / 52 planned of 150 (`BUILD_LIST.md`,
   `docs/ROADMAP.md`). Remaining partial items: #12 guest desktop tour, #44 VM
   hardware editor, #97 content rollback button, #100 crash recovery flow.
@@ -67,24 +76,28 @@ are still not in the catalog.
 3. Update `BUILD_LIST.md`, `docs/ROADMAP.md`, `docs/PLAN.md`, release notes,
    bump to v0.13.0, run the gates and publish the GitHub Release.
 
-## Publishing the pending v0.12.0 release
+## Release publishing status (v0.12.0)
 
-Per `AGENTS.md`, v0.12.0 must get a GitHub Release. Once the docs commits for
-this session are pushed, tag the latest commit and let the Release workflow do
-the signed build:
-
-```powershell
-git tag v0.12.0
-git push origin v0.12.0
-gh run list --workflow release.yml --limit 3
-```
-
-The workflow creates a **draft** release with signed NSIS/MSI installers,
-`.sig` files, `latest.json`, `anyos-engine-0.12.0.zip`,
-`anyos-workbench-0.12.0.qcow2` and `bootstrap.json`. After it succeeds, check
-the assets and publish with `gh release edit v0.12.0 --draft=false`, then write
-the published URL/date and asset sizes/hashes into `docs/release.md` and update
-this handoff.
+- **v0.12.0 is published.** Release workflow run `53091607504` passed:
+  Workbench image job 9m25s, installer/content job 9m38s, 8 uploaded assets.
+  Draft verified (manifest hashes + public URLs HTTP 200 with matching
+  `Content-Length`; `/releases/latest/download/bootstrap.json` and
+  `latest.json` report 0.12.0) and published with
+  `gh release edit v0.12.0 --draft=false`.
+- **First tag attempt failed:** run `53091241354` failed in the Workbench job
+  because Debian's rolling `trixie/latest` cloud image no longer matched the
+  hard-coded `BASE_SHA512` in `scripts/build-workbench.sh`. Fixed in commit
+  `47dfc2f`: the script now downloads the official `SHA512SUMS` from the same
+  `trixie/latest` directory and verifies the image against its current entry.
+  The failed tag was removed and recreated on `47dfc2f` (no release had been
+  created from the failed run).
+- **CI flake fix:** the `47dfc2f` CI run failed only on a transient AlmaLinux
+  TLS handshake timeout in `scripts/validate_catalog.py`; `check_url` now
+  retries network/DNS/TLS failures up to 3 times before reporting a dead URL.
+- **Next version rule:** per `AGENTS.md`, the next milestone bumps to v0.13.0
+  and must be tagged and published the same way. The Release workflow creates
+  a draft release; verify assets, then publish with
+  `gh release edit vX.Y.Z --draft=false`.
 
 ## How to test a distro in AnyOS (resume recipe)
 
@@ -140,8 +153,20 @@ this handoff.
   which is expected for a live ISO before installation. The test VM was then
   stopped and deleted; the ISO remains in `%LOCALAPPDATA%\AnyOS\images` as a
   verified cached image for the next session.
+- Published v0.12.0 GitHub Release (see "Release publishing status" above):
+  fixed `scripts/build-workbench.sh` to verify Debian's rolling image against
+  the current official `SHA512SUMS` (commit `47dfc2f`), recreated the
+  `v0.12.0` tag, verified and published the draft release with all 8 signed
+  assets, and updated `docs/release.md` and `README.md` with the published
+  URL/date and asset hashes.
+- Made `scripts/validate_catalog.py` retry transient mirror network failures
+  after the `47dfc2f` CI run hit an AlmaLinux TLS handshake timeout.
+- Added links to `AGENTS.md` and `docs/HANDOFF.md` from `CONTRIBUTING.md` and
+  `README.md` so future human and agent sessions find the milestone rules.
 - Machine state at pausing: release app, test VM and dev server stopped; no
   `anyos.exe` or `qemu-system-x86_64.exe` processes left. Only the usual
   `vms` folders for Workbench and the builder exist. The `workbench-0.8.0`
-  image and the new Mint ISO are in the image cache; no temporary test files
-  were left in shared folders.
+  image and the new Mint ISO (2,773 MB) are in the local image cache; no
+  temporary test files were left in shared folders. The local image cache is
+  not part of the repo; the published 0.12.0 Workbench image is the release
+  asset.

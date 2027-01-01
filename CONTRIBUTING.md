@@ -11,6 +11,14 @@ runs Linux machines through QEMU/WHPX.
   `scripts/bundle-qemu.ps1` to ship one inside the app
 - `npm install`, then `npm run tauri dev`
 
+## Agent sessions and session continuity
+
+AI agents working in this repository must follow [AGENTS.md](AGENTS.md): every
+verified milestone is committed, pushed to `main`, built and published as a
+GitHub Release before it counts as done. The current progress and exact resume
+steps are kept in [docs/HANDOFF.md](docs/HANDOFF.md) so deleting a chat session
+never loses work.
+
 ## Before you open a pull request
 
 Run exactly what CI runs:

@@ -332,18 +332,33 @@ Public bootstrap.json and latest.json report 0.6.0 with matching hashes/notes; a
 
 ## v0.12.0 Install previews, catalog check, glossary, update history and cached images
 
-Version 0.12.0 is the current source release on `main`. It has **not** been tagged or published on GitHub yet; the last published GitHub release is v0.8.0 below. It ships 5 more verified roadmap items (checklist 94 done / 4 partial / 52 planned of 150): exact app install preview with download/disk sizes and free-space warnings (#29), App catalog refresh check (#34), plain-language "What does this mean?" glossary with "Why this matters" (#5), local update history in Release notes (#101) and explicit cached-image reuse (#42). It also fixes a Packs space-warning unit bug (MB compared to MB) and nested-dialog Escape handling. See README "What is new in v0.12.0", `docs/ROADMAP.md`, `docs/PLAN.md` and `BUILD_LIST.md`.
+Version 0.12.0 is the current source release on `main` and is **published** on GitHub: <https://github.com/geethudinoyt/AnyOS/releases/tag/v0.12.0> (published 2027-01-01T05:20:38Z from tag `v0.12.0` at commit `47dfc2f`). It ships 5 more verified roadmap items (checklist 94 done / 4 partial / 52 planned of 150): exact app install preview with download/disk sizes and free-space warnings (#29), App catalog refresh check (#34), plain-language "What does this mean?" glossary with "Why this matters" (#5), local update history in Release notes (#101) and explicit cached-image reuse (#42). It also fixes a Packs space-warning unit bug (MB compared to MB), nested-dialog Escape handling, and the Workbench build script now verifies the rolling Debian 13 cloud image against the current official `SHA512SUMS` instead of a stale hard-coded hash. See README "What is new in v0.12.0", `docs/ROADMAP.md`, `docs/PLAN.md`, `docs/HANDOFF.md` and `BUILD_LIST.md`.
 
-Local unsigned builds from this checkout (release profile, `createUpdaterArtifacts: false` config override):
+Construction note: the first `v0.12.0` tag (run `53091241354`) failed in the Workbench build because the Debian 13 `trixie/latest` image had rolled and no longer matched the script's pinned SHA-512. After fixing `scripts/build-workbench.sh` (commit `47dfc2f`), the tag was recreated on that commit; Release run `53091607504` succeeded (Workbench image job 9m25s, installer/content job 9m38s) and the draft release was verified and published.
+
+### v0.12.0 published assets
+
+| Asset | Size | SHA-256 |
+|---|---:|---|
+| `AnyOS_0.12.0_x64-setup.exe` | 15,140,617 bytes | `f64d2ebee6f6d9b363f0281eb5b880c091a77c7da018a71c11d9983906340e63` |
+| `AnyOS_0.12.0_x64_en-US.msi` | 17,559,552 bytes | `916394cc37bed75489974b5555739e2804af2b7e508e18d75e544fefe57f2d32` |
+| `anyos-engine-0.12.0.zip` | 88,318,756 bytes | `21eb36393d9fa268db95571e854426e39dbe4aabd4cfa5291d4508a383370c77` |
+| `anyos-workbench-0.12.0.qcow2` | 1,971,526,656 bytes (1.84 GiB) | `b9886e8c78b1599b65dc273522ce7f6398ce88cdea43ad6d43002752d563bdf0` |
+| `bootstrap.json` | 1,190 bytes | `4a54420447f27c35ccfe122d112116c28716f6ba37fa3544750ec414dd27513d` |
+| `latest.json` | 1,666 bytes | `e15a716c2996c765b7135cf5319d6360f22a4825f18e4b8fd9d1e5de64f8df8f` |
+
+The release also carries `AnyOS_0.12.0_x64-setup.exe.sig` and `AnyOS_0.12.0_x64_en-US.msi.sig` (minisign updater signatures). Public asset URLs all returned HTTP 200 with matching `Content-Length`, and `/releases/latest/download/bootstrap.json` + `latest.json` report version 0.12.0. The published installers are signed by the production updater key used by the Release workflow.
+
+Local unsigned builds from this checkout (release profile, `createUpdaterArtifacts: false` config override; kept for local verification, not the published assets):
 
 | Artifact | Size | SHA-256 |
 |---|---:|---|
-| `AnyOS_0.12.0_x64-setup.exe` | 15,139,061 bytes | `62bf7ec2de3a18b1e9a17042e5c006a72713db97e2e2c1501d7a258f1766da81` |
-| `AnyOS_0.12.0_x64_en-US.msi` | 17,555,456 bytes | `7e535697c911ed4e5f01298cb5391076f3d8223486db99de0ba0b467987ac85f` |
+| `AnyOS_0.12.0_x64-setup.exe` (local unsigned) | 15,139,061 bytes | `62bf7ec2de3a18b1e9a17042e5c006a72713db97e2e2c1501d7a258f1766da81` |
+| `AnyOS_0.12.0_x64_en-US.msi` (local unsigned) | 17,555,456 bytes | `7e535697c911ed4e5f01298cb5391076f3d8223486db99de0ba0b467987ac85f` |
 | `anyos-build.exe` | 2,143,744 bytes | `f35053928d33aa8457623c23b1149445b479db0492531d97cb2bdca39308155f` |
 | `anyos.exe` (after bundle type patching) | 15,752,704 bytes | `b7f5330fd27b8ab4315754e75cf6a3b68bd59ff73dbade198106ac8a1248a6f4` |
 
-No v0.12.0 engine/Workbench content release or updater signatures were produced locally; push a `v0.12.0` tag to let the Release workflow build and publish those with the production signing key. The installed local Dev helper at `%LOCALAPPDATA%\AnyOS\bin\anyos-build.exe` was updated to 0.12.0, passes `doctor` (status ready) and the piped-capture build test returned exit 0 with valid JSON in 20.4 s.
+The installed local Dev helper at `%LOCALAPPDATA%\AnyOS\bin\anyos-build.exe` was updated to 0.12.0, passes `doctor` (status ready) and the piped-capture build test returned exit 0 with valid JSON in 20.4 s.
 
 ## v0.11.0 Sharing, Packs, Library shortcuts and Help Center
 

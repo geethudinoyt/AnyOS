@@ -13,6 +13,7 @@ import argparse
 import json
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -25,22 +26,35 @@ UA = "AnyOS-CatalogCheck/1.0 (+https://github.com/geethudinoyt/AnyOS)"
 
 
 def check_url(url: str) -> tuple[bool, str]:
-    for method in ("HEAD", "GET"):
-        headers = {"User-Agent": UA}
-        if method == "GET":
-            headers["Range"] = "bytes=0-0"
-        req = urllib.request.Request(url, method=method, headers=headers)
-        try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                if resp.status in (200, 206):
-                    return True, f"HTTP {resp.status}"
-                last = f"HTTP {resp.status}"
-        except urllib.error.HTTPError as e:
-            last = f"HTTP {e.code}"
-            if method == "HEAD" and e.code in (403, 405, 501):
-                continue
-        except Exception as e:  # network/DNS/TLS
-            return False, str(e)[:140]
+    last = "no response"
+    # Mirrors occasionally time out a TLS handshake (seen on GitHub runners and
+    # home connections). Retry network failures before reporting a dead URL;
+    # real HTTP errors (404/410/...) fail without retrying.
+    for attempt in range(3):
+        last = "no response"
+        retry = False
+        for method in ("HEAD", "GET"):
+            headers = {"User-Agent": UA}
+            if method == "GET":
+                headers["Range"] = "bytes=0-0"
+            req = urllib.request.Request(url, method=method, headers=headers)
+            try:
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    if resp.status in (200, 206):
+                        return True, f"HTTP {resp.status}"
+                    last = f"HTTP {resp.status}"
+            except urllib.error.HTTPError as e:
+                last = f"HTTP {e.code}"
+                if method == "HEAD" and e.code in (403, 405, 501):
+                    continue
+            except Exception as e:  # network/DNS/TLS
+                last = str(e)[:140]
+                retry = True
+                break
+        if not retry:
+            return False, last
+        if attempt < 2:
+            time.sleep(3)
     return False, last
 
 
