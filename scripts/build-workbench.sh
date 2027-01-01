@@ -10,16 +10,17 @@
 # Requires: qemu-system-x86, qemu-utils, cloud-image-utils, openssh-client,
 #           curl, sha512sum, tar, ssh-keygen, python3
 # Run from the repository root:
-#   VERSION=0.8.0 bash scripts/build-workbench.sh
+#   VERSION=0.12.0 bash scripts/build-workbench.sh
 # Output: dist/content-src/anyos-workbench-${VERSION}.qcow2 (under GitHub's 2 GiB limit)
 set -euo pipefail
 
-VERSION="${VERSION:-0.8.0}"
+VERSION="${VERSION:-0.12.0}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK="${WORK:-$ROOT/dist/workbench-build}"
 OUT="${OUT:-$ROOT/dist/content-src/anyos-workbench-${VERSION}.qcow2}"
 BASE_URL="https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2"
-BASE_SHA512="95353a3ba8480eb3560ccbb6cff82738d9d0fb066cc30fff9ce8d6978468f8cb82d5b935b8f150d3f481f33dba62be6b2236e7a79111e33569762269867a2e42"
+BASE_DIR="${BASE_URL%/*}"
+BASE_NAME="${BASE_URL##*/}"
 
 for tool in qemu-system-x86_64 qemu-img cloud-localds ssh ssh-keygen curl python3; do
   if ! command -v "$tool" >/dev/null 2>&1; then
@@ -37,7 +38,20 @@ if [[ ! -f "$BASE" ]]; then
   curl -fL --retry 5 --retry-delay 2 -o "$BASE.part" "$BASE_URL"
   mv "$BASE.part" "$BASE"
 fi
-echo "$BASE_SHA512  $BASE" | sha512sum -c -
+# Debian's trixie/latest image rolls to new point releases, so a hard-coded
+# checksum goes stale and breaks every release build. Fetch the signed-file
+# manifest from the same official directory and pin the download to the
+# current entry before booting it.
+SUMS="$WORK/debian-13-SHA512SUMS"
+echo "Fetching Debian 13 checksums..."
+curl -fsSL --retry 5 --retry-delay 2 -o "$SUMS.part" "$BASE_DIR/SHA512SUMS"
+mv "$SUMS.part" "$SUMS"
+EXPECTED_SHA512="$(awk -v name="$BASE_NAME" '$2 == name { print $1; exit }' "$SUMS")"
+if [[ -z "$EXPECTED_SHA512" ]]; then
+  echo "Could not find $BASE_NAME in $BASE_DIR/SHA512SUMS" >&2
+  exit 1
+fi
+echo "$EXPECTED_SHA512  $BASE" | sha512sum -c -
 
 DISK="$WORK/workbench-overlay.qcow2"
 SEED="$WORK/seed.img"
