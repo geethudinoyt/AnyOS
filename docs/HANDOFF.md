@@ -17,8 +17,9 @@ Last updated: 2027-01-01 (v0.13.0 distro milestone: six more verified desktops, 
   Gaming and Security distro purposes/categories plus clearer boot hints.
 - **CI:** code run `53163579962` passed all three jobs on `main` at `3f86661`
   (Rust tests/lints, Web build, Catalog/agent/secret checks). The docs-only
-  release-record commit after publishing has its own CI run recorded at the
-  bottom of this file once pushed.
+  release-record commit `7d58768` also passed all three jobs in CI run
+  `53166889816`. The final handoff-note commit on top only updates this file;
+  confirm its latest CI on `main` with `gh run list --repo geethudinoyt/AnyOS`.
 - **Previous release:** v0.12.0 is published at
   <https://github.com/geethudinoyt/AnyOS/releases/tag/v0.12.0> (tag `v0.12.0`
   on commit `47dfc2f`, Release workflow `53091607504`).
@@ -274,5 +275,11 @@ Honest gaps:
 
 ## Docs follow-up
 
-- Docs-only commit pushed after the release: DOCS_COMMIT_PENDING
-- CI run for the docs follow-up: DOCS_CI_PENDING
+- Docs-only commit `7d58768` ("docs(release): record published v0.13.0
+  release, assets and verification") updated `README.md`, `docs/release.md`,
+  `docs/PLAN.md` and this handoff with the published release record.
+- CI run `53166889816` passed all three jobs on `7d58768` (Rust tests/lints,
+  Web build, Catalog/agent/secret checks).
+- A final handoff-only commit updates this section with those references; its
+  own CI is the latest run on `main` and does not change any code or the
+  published `v0.13.0` tag/release (the tag remains at `3f86661`).
