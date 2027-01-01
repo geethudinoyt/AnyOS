@@ -15,7 +15,9 @@ Last updated: 2027-01-02 (v0.15.0: nine planned items - machine tools, role pres
   roadmap items and keeps **every prior Partial item complete**.
 - **CI:** code run `53195592530` passed all three jobs on `main` at `a9b904f`
   (Rust tests/lints, Web build, Catalog/agent/secret checks). The docs-only
-  release-record commit's CI run is recorded in the docs-follow-up section.
+  release-record commit `d27c19e` also passed all three jobs in CI run
+  `53199075476`. The final handoff-note commit on top only updates this file;
+  confirm its latest CI on `main` with `gh run list --repo geethudinoyt/AnyOS`.
 - **Roadmap:** **110 done / 0 partial / 40 planned** of 150 (`BUILD_LIST.md`,
   `docs/ROADMAP.md`).
 - **Previous release:** v0.14.0 is published at
@@ -149,7 +151,14 @@ Last updated: 2027-01-02 (v0.15.0: nine planned items - machine tools, role pres
 
 ## Docs follow-up
 
-DOCS_FOLLOWUP_PENDING
+- Docs-only commit `d27c19e` ("docs(release): record published v0.15.0
+  release, assets and verification") updated `README.md`, `docs/release.md`,
+  `docs/PLAN.md` and this handoff with the published release record.
+- CI run `53199075476` passed all three jobs on `d27c19e` (Rust tests/lints,
+  Web build, Catalog/agent/secret checks).
+- A final handoff-only commit updates this section with those references; its
+  own CI is the latest run on `main` and does not change any code or the
+  published `v0.15.0` tag/release (the tag remains at `a9b904f`).
 
 ## Machine state at pausing
 
