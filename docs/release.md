@@ -332,7 +332,7 @@ Public bootstrap.json and latest.json report 0.6.0 with matching hashes/notes; a
 
 ## v0.13.0 Six more verified distros, UEFI boot and Gaming/Security filters
 
-Version 0.13.0 is the current source release on `main`. It advances roadmap item #36 (More verified desktop distros) from Planned to **Partial**: 7 of 8 named distros are now verified (Linux Mint 22, openSUSE Tumbleweed GNOME, Fedora Workstation 45, Pop!_OS 24.04, CachyOS, Bazzite, Kali Linux 2026.4), while elementary OS still lacks a stable direct download URL. It also adds optional UEFI (OVMF pflash) boot for UEFI-only installer media, Gaming/Security distro filters and clearer live/installer/UEFI boot hints. Checklist: 94 done / 5 partial / 51 planned of 150. See README "What is new in v0.13.0", `docs/PLAN.md`, `docs/HANDOFF.md`, `docs/ROADMAP.md` and `BUILD_LIST.md`.
+Version 0.13.0 is the current source release on `main` and is **published** on GitHub: <https://github.com/geethudinoyt/AnyOS/releases/tag/v0.13.0> (published 2027-01-01T16:34:13Z, tag `v0.13.0` at commit `3f86661`). It advances roadmap item #36 (More verified desktop distros) from Planned to **Partial**: 7 of 8 named distros are now verified (Linux Mint 22, openSUSE Tumbleweed GNOME, Fedora Workstation 45, Pop!_OS 24.04, CachyOS, Bazzite, Kali Linux 2026.4), while elementary OS still lacks a stable direct download URL. It also adds optional UEFI (OVMF pflash) boot for UEFI-only installer media, Gaming/Security distro filters and clearer live/installer/UEFI boot hints. Checklist: 94 done / 5 partial / 51 planned of 150. See README "What is new in v0.13.0", `docs/PLAN.md`, `docs/HANDOFF.md`, `docs/ROADMAP.md` and `BUILD_LIST.md`.
 
 Local unsigned builds from this checkout (release profile, `createUpdaterArtifacts: false` config override; kept for local verification, not the published assets):
 
@@ -345,7 +345,22 @@ Local unsigned builds from this checkout (release profile, `createUpdaterArtifac
 
 Local helper check: installed to `%LOCALAPPDATA%\AnyOS\bin\anyos-build.exe` (old 0.12.0 binary moved aside while the MCP host held it), `doctor` ready, piped `build --json` returned exit 0 in 18.9 s with one artifact (`dist/out.txt`, 30 B), builder stopped afterwards.
 
-Release workflow / published assets: **pending** at the time of this record; the updated published details will be appended after the tag run.
+### v0.13.0 published assets
+
+Release workflow run `53164341010` succeeded for tag `v0.13.0` (Workbench image job 6m29s, installer/content job 12m16s). The draft release had all 8 assets; `bootstrap.json` (1,190 B, SHA-256 `83c105b7ca4e2269cd377452356e86e828f39a8198ad40fe39de97d63c1d7d21`) reported version 0.13.0 with engine/workbench hashes matching the asset digests, and `latest.json` (1,657 B, SHA-256 `c0089ea408340fa47319248d6699c31eddd151f3f093c50bb495516abf9367a0`) reported 0.13.0 with both signed updater platforms. The release was published with `gh release edit v0.13.0 --draft=false` on **2027-01-01T16:34:13Z** at <https://github.com/geethudinoyt/AnyOS/releases/tag/v0.13.0>.
+
+| Asset | Size | SHA-256 |
+|---|---:|---|
+| `AnyOS_0.13.0_x64-setup.exe` | 15,145,277 bytes | `2fd747b39c20540749128d08ec563d27dcf7115fb4f66c102a05b64ec2ec7488` |
+| `AnyOS_0.13.0_x64-setup.exe.sig` | 436 bytes | `a2159a8189c230a811600b4b60b908d9b9887d64093b2367800a571a374d5122` |
+| `AnyOS_0.13.0_x64_en-US.msi` | 17,563,648 bytes | `c16f244a485ba36806f7c3524f1f32ed2c7783a22fcef91312b7e0595d7ca86c` |
+| `AnyOS_0.13.0_x64_en-US.msi.sig` | 436 bytes | `6e277f2c2b8662865f8c6c0a45daf1e87903ed792fd8b4f56808003a1b937124` |
+| `anyos-engine-0.13.0.zip` | 88,318,756 bytes | `8ffa57450aa8098450eb9ec3d0d1f410033f0a7dace945c27461684330bfed35` |
+| `anyos-workbench-0.13.0.qcow2` | 1,974,212,096 bytes (1.84 GiB) | `97ae660b8d639e0ee2ae89c3c06ebc1e121aa5ce35b7c0644ff4a6ddf96bf84a` |
+| `bootstrap.json` | 1,190 bytes | `83c105b7ca4e2269cd377452356e86e828f39a8198ad40fe39de97d63c1d7d21` |
+| `latest.json` | 1,657 bytes | `c0089ea408340fa47319248d6699c31eddd151f3f093c50bb495516abf9367a0` |
+
+Post-publish checks: `/releases/latest/download/latest.json` and `/releases/latest/download/bootstrap.json` return HTTP 200 and report version 0.13.0 (the updater notes carry the six new distros, UEFI boot, Gaming/Security filters and boot hints); HEAD requests for all eight assets under `/releases/download/v0.13.0/` return HTTP 200 with matching `Content-Length`; the installers are signed by the production updater key used by the Release workflow. CI run `53163579962` passed on `main` at commit `3f86661` (Rust tests/lints, Web build, Catalog/agent/secret checks) before the tag was pushed. The Workbench 0.13.0 image was built and published by CI and verified through its manifest hash and public asset size; it was not booted locally in this session.
 
 ## v0.12.0 Install previews, catalog check, glossary, update history and cached images
 

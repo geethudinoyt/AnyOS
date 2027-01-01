@@ -8,11 +8,17 @@ Last updated: 2027-01-01 (v0.13.0 distro milestone: six more verified desktops, 
 
 ## Current state
 
-- **Current release:** v0.13.0 — code on `main` (commit and CI recorded below),
-  tag and GitHub Release in progress. It advances #36 (More verified desktop
-  distros) from Planned to **Partial** (7 of 8 verified), adds automatic UEFI
-  (OVMF pflash) boot for UEFI-only ISOs such as Bazzite, and adds Gaming and
-  Security distro purposes/categories plus clearer boot hints.
+- **Current release:** v0.13.0 — code at commit `3f86661` on `main`; annotated
+  tag `v0.13.0` points at that commit and the GitHub Release is **published**
+  at <https://github.com/geethudinoyt/AnyOS/releases/tag/v0.13.0> (published
+  2027-01-01T16:34:13Z, Release workflow `53164341010`). It advances #36 (More
+  verified desktop distros) from Planned to **Partial** (7 of 8 verified), adds
+  automatic UEFI (OVMF pflash) boot for UEFI-only ISOs such as Bazzite, and adds
+  Gaming and Security distro purposes/categories plus clearer boot hints.
+- **CI:** code run `53163579962` passed all three jobs on `main` at `3f86661`
+  (Rust tests/lints, Web build, Catalog/agent/secret checks). The docs-only
+  release-record commit after publishing has its own CI run recorded at the
+  bottom of this file once pushed.
 - **Previous release:** v0.12.0 is published at
   <https://github.com/geethudinoyt/AnyOS/releases/tag/v0.12.0> (tag `v0.12.0`
   on commit `47dfc2f`, Release workflow `53091607504`).
@@ -139,7 +145,31 @@ Honest gaps:
 
 ## Release publishing status (v0.13.0)
 
-V013_RELEASE_PENDING
+- **v0.13.0 is published.** Release workflow run `53164341010` passed for tag
+  `v0.13.0` (Workbench image job 6m29s, installer/content job 12m16s).
+- The draft release had all 8 assets. `bootstrap.json` (1,190 B, SHA-256
+  `83c105b7ca4e2269cd377452356e86e828f39a8198ad40fe39de97d63c1d7d21`) reported
+  version 0.13.0 with engine SHA-256 `8ffa57450aa8098450eb9ec3d0d1f410033f0a7dace945c27461684330bfed35`
+  (88,318,756 B) and workbench SHA-256 `97ae660b8d639e0ee2ae89c3c06ebc1e121aa5ce35b7c0644ff4a6ddf96bf84a`
+  (1,974,212,096 B), matching the GitHub asset digests. `latest.json` (1,657 B,
+  SHA-256 `c0089ea408340fa47319248d6699c31eddd151f3f093c50bb495516abf9367a0`)
+  reported 0.13.0 and both signed Windows updater platforms.
+- The release notes/body were replaced with the v0.13.0 highlights and the
+  draft was published with `gh release edit v0.13.0 --draft=false` on
+  2027-01-01T16:34:13Z. Published assets: signed NSIS setup
+  `AnyOS_0.13.0_x64-setup.exe` (15,145,277 B) + `.sig` (436 B), MSI
+  `AnyOS_0.13.0_x64_en-US.msi` (17,563,648 B) + `.sig` (436 B), engine zip,
+  Workbench qcow2, `bootstrap.json` and `latest.json`; hashes are in
+  `docs/release.md`.
+- Post-publish checks passed: `/releases/latest/download/latest.json` and
+  `bootstrap.json` return HTTP 200 and report 0.13.0; HEAD requests for all
+  eight assets under `/releases/download/v0.13.0/` return HTTP 200 with
+  matching `Content-Length`.
+- Honest note: the 0.13.0 Workbench image was built and published by CI and
+  verified by manifest hash + asset size; it was not booted locally in this
+  session (the already-cached 0.8.0 Workbench stayed in the local data dir).
+- **Next version rule:** per `AGENTS.md`, the next milestone bumps to v0.14.0
+  and must be tagged and published the same way.
 
 ## Previous release (v0.12.0) status
 
@@ -212,23 +242,37 @@ V013_RELEASE_PENDING
 - Verified the release app (What's New 0.13.0, 15-distro catalog with UEFI
   badge, Settings 0.13.0, zero console errors), rebuilt and installed the
   0.13.0 helper and ran the piped build test.
-- V013_SESSION_RELEASE_LOG
+- Pushed commit `3f86661` to `main`; CI run `53163579962` passed all three
+  jobs. Pushed tag `v0.13.0`; Release run `53164341010` passed (Workbench
+  6m29s, installer/content 12m16s). Draft assets and manifests were verified,
+  the body was replaced with the v0.13.0 highlights, and the release was
+  published on 2027-01-01T16:34:13Z. Public manifest and HEAD checks for all
+  eight assets passed. `docs/release.md`, `README.md`, `docs/PLAN.md` and this
+  handoff were updated with the published record and pushed as the docs
+  follow-up commit (CI run recorded below).
 
 ## Machine state at pausing
 
-- Stop any `anyos.exe`, `qemu-system-x86_64.exe`, dev server or builder VM
-  started for testing. The release app, VMs and builder are stopped at the
-  time of this note; verify again before pausing.
+- The release app, debug app, dev server, all test VMs, AnyOS Builder and
+  `qemu-system-x86_64.exe` are stopped; no `anyos.exe` or QEMU process is
+  running.
 - The `AnyOS Builder` and `My Linux PC` VM folders remain as usual under
   `%LOCALAPPDATA%\AnyOS\vms`; only test VMs created for this milestone were
   deleted (all `Test …` VMs removed).
-- Large test ISOs downloaded for this milestone (openSUSE, Fedora, Pop!_OS,
-  CachyOS, Bazzite, Kali) and the earlier Mint ISO live in
-  `%LOCALAPPDATA%\AnyOS\images`; they are cache, not repo content. Delete
-  them once no longer needed if disk space matters (keep
-  `workbench-0.8.0.qcow2` and `workbench.current`).
+- The six large test ISOs downloaded for this milestone (openSUSE, Fedora,
+  Pop!_OS, CachyOS, Bazzite, Kali) were deleted from
+  `%LOCALAPPDATA%\AnyOS\images` after verification to leave the machine clean.
+  The earlier Mint ISO (`linuxmint-22-cinnamon-64bit.iso`), the cached
+  `workbench-0.8.0.qcow2` base and `workbench.current` remain. The image cache
+  is not part of the repo.
 - The old helper binary `%LOCALAPPDATA%\AnyOS\bin\anyos-build-0.12.0.old.exe`
   is safe to delete after the next full restart (it was held open by the MCP
   host during replacement); `anyos-build.exe` is 0.13.0.
-- Temp Playwright scripts/screenshots live under
-  `C:\Users\asus\AppData\Local\Temp\opencode` and are not part of the repo.
+- Temp Playwright scripts/screenshots and the downloaded manifest verification
+  copies live under `C:\Users\asus\AppData\Local\Temp\opencode` and are not
+  part of the repo.
+
+## Docs follow-up
+
+- Docs-only commit pushed after the release: DOCS_COMMIT_PENDING
+- CI run for the docs follow-up: DOCS_CI_PENDING

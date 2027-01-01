@@ -83,7 +83,7 @@ Another roadmap pass on **#36 More verified desktop distros**, plus the UEFI boo
 
 Also included: version **0.13.0** across the app, Cargo, Tauri, package files, in-app fallbacks, release workflow notes and What’s New / release notes data.
 
-**Verification for v0.13.0:** 124 Rust tests pass (+1 ignored live vendor-checksum test passes), `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `npm ci`, `npm run build`, `npm audit` 0, `cargo audit` 0 vulnerabilities / 0 unignored warnings, online catalog validation 15/15 URLs OK, guest helper `py_compile` and secret scan (399 files) all pass. Real debug-app Playwright/CDP checks covered the catalog (15 of 15 cards, UEFI badge, Gaming/Security purpose and category filters, Bazzite detail page with UEFI boot badge), reuse-cached image confirmation and Create & Start for all six new distros, and zero console errors. Local unsigned release artifacts are recorded in `docs/release.md` and `docs/PLAN.md`.
+**Verification for v0.13.0:** 124 Rust tests pass (+1 ignored live vendor-checksum test passes), `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `npm ci`, `npm run build`, `npm audit` 0, `cargo audit` 0 vulnerabilities / 0 unignored warnings, online catalog validation 15/15 URLs OK, guest helper `py_compile` and secret scan (399 files) all pass. Real debug-app Playwright/CDP checks covered the catalog (15 of 15 cards, UEFI badge, Gaming/Security purpose and category filters, Bazzite detail page with UEFI boot badge), reuse-cached image confirmation and Create & Start for all six new distros, and zero console errors. CI run `53163579962` passed on commit `3f86661`; Release workflow `53164341010` built and published all 8 signed v0.13.0 assets, with public manifests and asset HEAD checks passing. Local unsigned release artifacts are recorded in `docs/release.md` and `docs/PLAN.md`.
 
 ## What is new in v0.12.0
 
@@ -151,7 +151,7 @@ A reliability, security and polish release on top of the Library-first setup and
 - **Crash guard.** A renderer error now shows a calm panel with the error, a Copy button and a Reload button instead of a blank window. Verified live while developing this release.
 - **Version 0.9.0 everywhere:** `package.json`, `package-lock.json`, `Cargo.toml`, `Cargo.lock`, `tauri.conf.json`, in-app fallbacks and release workflow defaults.
 
-The v0.11.0, v0.10.0 and v0.9.0 release notes remain here as history. The current source release is v0.12.0 (see above); the last published GitHub release is still v0.8.0 (see [Published release](#published-release)).
+The v0.12.0, v0.11.0, v0.10.0 and v0.9.0 release notes remain here as history. The current release is v0.13.0 (see above and [Published release](#published-release)).
 
 ## Beyond the old VM limits (v0.4.0)
 
@@ -509,13 +509,15 @@ anyos/
 
 ## Published release
 
-AnyOS 0.12.0 is the current source release on `main` and the latest published GitHub release:
-[AnyOS 0.12.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.12.0) was published on
-2027-01-01T05:20:38Z from tag `v0.12.0` with signed NSIS and MSI installers, updater
-signatures, `anyos-engine-0.12.0.zip`, `anyos-workbench-0.12.0.qcow2`, `bootstrap.json`
-and `latest.json` (see [docs/release.md](docs/release.md) for sizes and hashes). The notes
-below cover earlier releases. Session delivery rules and the current resume point live in
-[AGENTS.md](AGENTS.md) and [docs/HANDOFF.md](docs/HANDOFF.md).
+AnyOS 0.13.0 is the current release on `main` and the latest published GitHub release:
+[AnyOS 0.13.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.13.0) was published on
+2027-01-01T16:34:13Z from tag `v0.13.0` (commit `3f86661`, Release workflow `53164341010`) with
+signed NSIS and MSI installers, updater signatures, `anyos-engine-0.13.0.zip`,
+`anyos-workbench-0.13.0.qcow2`, `bootstrap.json` and `latest.json` (see
+[docs/release.md](docs/release.md) for sizes and hashes). The previous release,
+[AnyOS 0.12.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.12.0), was published on
+2027-01-01T05:20:38Z. The notes below cover earlier releases. Session delivery rules and the
+current resume point live in [AGENTS.md](AGENTS.md) and [docs/HANDOFF.md](docs/HANDOFF.md).
 
 [AnyOS 0.8.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.8.0) was published on
 2026-12-29T04:41:25Z (previous releases
