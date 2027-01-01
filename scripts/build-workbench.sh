@@ -10,11 +10,11 @@
 # Requires: qemu-system-x86, qemu-utils, cloud-image-utils, openssh-client,
 #           curl, sha512sum, tar, ssh-keygen, python3
 # Run from the repository root:
-#   VERSION=0.13.0 bash scripts/build-workbench.sh
+#   VERSION=0.14.0 bash scripts/build-workbench.sh
 # Output: dist/content-src/anyos-workbench-${VERSION}.qcow2 (under GitHub's 2 GiB limit)
 set -euo pipefail
 
-VERSION="${VERSION:-0.13.0}"
+VERSION="${VERSION:-0.14.0}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK="${WORK:-$ROOT/dist/workbench-build}"
 OUT="${OUT:-$ROOT/dist/content-src/anyos-workbench-${VERSION}.qcow2}"
@@ -202,6 +202,7 @@ set -euo pipefail
 I=/tmp/anyos-image
 sudo -n install -d -m 755 \
   /etc/lightdm/lightdm.conf.d /etc/xdg/autostart \
+  /usr/local/share/applications \
   /etc/skel/Desktop /etc/skel/Documents \
   /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml
 sudo -n install -m 644 "$I/lightdm-anyos-autologin.conf" /etc/lightdm/lightdm.conf.d/50-anyos-autologin.conf
@@ -212,8 +213,10 @@ sudo -n install -m 644 "$I/StartHere.txt" "/etc/skel/Documents/AnyOS Guide.txt"
 # Guided first-steps checklist (Tkinter, offline). --once autostart shows it
 # once; the Desktop/Applications launcher always opens it.
 sudo -n install -m 755 "$I/anyos-welcome.py" /usr/local/bin/anyos-welcome
+sudo -n install -m 755 "$I/anyos-tour.py" /usr/local/bin/anyos-tour
+sudo -n install -m 644 "$I/anyos-tour-launcher.desktop" /usr/local/share/applications/anyos-tour.desktop
+sudo -n install -m 755 "$I/anyos-tour-launcher.desktop" "/etc/skel/Desktop/AnyOS Desktop Tour.desktop"
 sudo -n install -m 644 "$I/anyos-checklist.desktop" /etc/xdg/autostart/anyos-checklist.desktop
-sudo -n install -d -m 755 /usr/local/share/applications
 sudo -n install -m 644 "$I/anyos-checklist-launcher.desktop" /usr/local/share/applications/anyos-checklist.desktop
 sudo -n install -m 755 "$I/anyos-checklist-launcher.desktop" "/etc/skel/Desktop/AnyOS Checklist.desktop"
 # One clean full-width top panel replaces Debian's default two-panel layout,

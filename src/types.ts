@@ -40,6 +40,8 @@ export interface Vm {
   ssh_port: number;
   monitor_port: number;
   running: boolean;
+  /** The emulator process exited without a normal stop. */
+  crashed?: boolean;
   suspended: boolean;
   profile: string | null;
   profile_done: boolean;
@@ -61,6 +63,9 @@ export interface Vm {
   perf_mode?: string;
   suspend_reason?: string | null;
   firmware?: string;
+  mac_address?: string;
+  network_model?: string;
+  usb_enabled?: boolean;
   offline?: boolean;
   ephemeral?: boolean;
   sync_paused?: boolean;
@@ -219,6 +224,63 @@ export interface UpdateCheck {
   total_download_bytes: number;
 }
 
+export interface ImageEntry {
+  filename: string;
+  size_bytes: number;
+  catalog_id: string | null;
+  catalog_name: string | null;
+  catalog_version: string | null;
+  expected: string | null;
+  used_by: string[];
+}
+
+export interface ImageLibrary {
+  cache_dir: string;
+  entries: ImageEntry[];
+  total_bytes: number;
+  free_bytes: number;
+}
+
+export interface ImageCheck {
+  filename: string;
+  size_bytes: number;
+  ok: boolean;
+  algorithm: string;
+  actual: string;
+  expected: string | null;
+  message: string;
+}
+
+export interface ImageOpResult {
+  message: string;
+  freed_bytes: number;
+}
+
+export interface DownloadPreflight {
+  size_bytes: number;
+  free_bytes: number;
+  required_bytes: number;
+  enough: boolean;
+  simulated: boolean;
+  message: string;
+}
+
+export interface RollbackInfo {
+  available: boolean;
+  engine_available: boolean;
+  engine_version: string | null;
+  workbench_available: boolean;
+  workbench_version: string | null;
+  previous_content_version: string | null;
+  current_content_version: string;
+}
+
+export interface RollbackResult {
+  rolled_back: string[];
+  content_version: string | null;
+  message: string;
+}
+
 export interface DoctorCheck {
   id: string;
   title: string;
@@ -233,6 +295,20 @@ export interface DoctorReport {
   healthy: boolean;
   repairable: boolean;
   checks: DoctorCheck[];
+}
+
+export interface CrashReport {
+  vm_id: string;
+  name: string;
+  distro_name: string;
+  crashed: boolean;
+  disk_present: boolean;
+  emulator_pid: number;
+  start_log_path: string;
+  console_log_path: string;
+  start_log_tail: string;
+  console_log_tail: string;
+  summary: string;
 }
 
 export interface SetupEvent {

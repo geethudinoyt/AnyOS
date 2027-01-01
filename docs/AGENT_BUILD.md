@@ -524,3 +524,24 @@ auto-detection when present.
   compile and secret scan (399 files) all pass; local unsigned NSIS/MSI
   bundles, `anyos-build.exe` and `anyos.exe` were built and recorded in
   `docs/release.md`.
+- **v0.14.0 all-partials-complete batch (7 items: 5 partials + 2 planned):**
+  completed #12 desktop tour (new `image/anyos-tour.py` + launcher, launched
+  by `anyos-welcome --once`; four highlighted steps for Applications menu,
+  Terminal, Files and Start Here; Finish/Skip stored in `tour.json`; live
+  verified on Workbench), #36 with **Zorin OS 18.2 Core** (owner-approved
+  replacement for elementary OS; official kernel.org mirror; live desktop +
+  installer welcome verified; 8 of 8 distros verified), #44 hardware editor
+  (Tune edits network adapter model Virtio/Intel e1000e and USB controller
+  plus RAM/vCPU/disk/display; live verified xHCI removal and Intel 82574L NIC
+  with SSH healthy), #97 content progress modal + snapshot/rollback
+  (`bootstrap_rollback_info`, `bootstrap_rollback_content`; live verified with
+  a real local Workbench 0.8.0 -> 0.14.0-test update and rollback), #100
+  crash recovery (`crashed` detection, `crash_report`/`dismiss_crash`,
+  CrashRecoveryModal with logs, Restart & reopen display and Dismiss; live
+  verified by killing QEMU and recovering), #41 image library manager
+  (`imagelib.rs`: list/verify/rename/delete/unused lock; live verified with
+  checksum mismatch, rename, delete, real Alpine re-download, genuine Zorin
+  SHA-256 verification and in-use lock), and #107 pre-download storage alert
+  with one-click cleanup (debug fake free-space hook; live verified low-space
+  alert, cleanup, still-needed message and continue-to-confirm happy path).
+  Roadmap checklist is now 101 done / 0 partial / 49 planned of 150.

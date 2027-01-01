@@ -178,6 +178,30 @@ pub struct VmView {
     pub record: store::VmRecord,
     pub running: bool,
     pub ws_port: Option<u16>,
+    /// The emulator process disappeared without a normal stop (item #100).
+    pub crashed: bool,
+}
+
+/// A non-builder machine is crashed when its record still carries an emulator
+/// pid but that process is gone. A normal stop clears the pid, so the two
+/// states cannot be confused.
+pub fn machine_crashed(rec: &store::VmRecord, running: bool) -> bool {
+    !running && rec.pid != 0 && !rec.builder
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct CrashReport {
+    pub vm_id: String,
+    pub name: String,
+    pub distro_name: String,
+    pub crashed: bool,
+    pub disk_present: bool,
+    pub emulator_pid: u32,
+    pub start_log_path: String,
+    pub console_log_path: String,
+    pub start_log_tail: String,
+    pub console_log_tail: String,
+    pub summary: String,
 }
 
 /// Is a machine this app spawned still running? `try_wait` reaps the child the
@@ -200,11 +224,13 @@ fn child_running(state: &AppState, id: &str) -> bool {
 
 fn view(rec: store::VmRecord, state: &AppState) -> VmView {
     let running = child_running(state, &rec.id) || record_alive(&rec);
+    let crashed = machine_crashed(&rec, running);
     let ws_port = state.ws_ports.lock().unwrap().get(&rec.id).map(|b| b.port);
     VmView {
         record: rec,
         running,
         ws_port,
+        crashed,
     }
 }
 
@@ -525,6 +551,73 @@ pub fn firmware_mode(raw: &str) -> String {
     }
 }
 
+/// A fresh locally administered MAC in QEMU's 52:54:00 range.
+pub fn new_mac_address() -> String {
+    let b = uuid::Uuid::new_v4();
+    let bytes = b.as_bytes();
+    format!(
+        "52:54:00:{:02x}:{:02x}:{:02x}",
+        bytes[0], bytes[1], bytes[2]
+    )
+}
+
+/// Normalize a user-entered MAC address to lowercase colon form. Accepts
+/// colon-, hyphen- or dot-separated hex pairs; rejects multicast, broadcast
+/// and all-zero addresses (they cannot be used by a guest NIC).
+pub fn normalize_mac(raw: &str) -> Result<String, String> {
+    let compact: String = raw
+        .trim()
+        .chars()
+        .filter(|c| *c != ':' && *c != '-' && *c != '.')
+        .collect();
+    if compact.len() != 12 || !compact.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err(
+            "Enter a MAC address as six hexadecimal pairs, for example 52:54:00:12:34:56.".into(),
+        );
+    }
+    let octets: Vec<u8> = (0..6)
+        .map(|i| u8::from_str_radix(&compact[i * 2..i * 2 + 2], 16).unwrap_or(0))
+        .collect();
+    if octets[0] & 1 == 1 {
+        return Err(
+            "That MAC address is multicast; the first byte must be even (for example 52).".into(),
+        );
+    }
+    if octets.iter().all(|b| *b == 0) {
+        return Err("The all-zero MAC address cannot be used for a network adapter.".into());
+    }
+    Ok(octets
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<Vec<_>>()
+        .join(":"))
+}
+
+/// Canonical network adapter model: "virtio" (default) or "e1000e".
+pub fn network_model_mode(raw: &str) -> String {
+    if raw.trim().eq_ignore_ascii_case("e1000e") {
+        "e1000e".to_string()
+    } else {
+        "virtio".to_string()
+    }
+}
+
+/// The QEMU device argument for the machine's NIC: the selected model plus
+/// the stored hardware address when there is one.
+pub fn nic_device_option(rec: &store::VmRecord) -> String {
+    let device = if network_model_mode(&rec.network_model) == "e1000e" {
+        "e1000e"
+    } else {
+        "virtio-net-pci"
+    };
+    let mac = rec.mac_address.trim();
+    if mac.is_empty() {
+        format!("{device},netdev=n0")
+    } else {
+        format!("{device},netdev=n0,mac={mac}")
+    }
+}
+
 fn host_timezone() -> Option<String> {
     match iana_time_zone::get_timezone() {
         Ok(tz) if !tz.is_empty() && tz != "Etc/Unknown" => Some(tz),
@@ -822,6 +915,80 @@ mod tests {
             .find(|d| d.id == "bazzite")
             .expect("bazzite catalog entry");
         assert_eq!(config.firmware, "uefi");
+    }
+
+    #[test]
+    fn crash_detection_requires_a_stale_pid_and_not_running() {
+        let mut rec: store::VmRecord = serde_json::from_str(
+            r#"{
+              "id":"test","name":"PC","distro_id":"anyos-workbench",
+              "distro_name":"AnyOS Workbench","memory_mb":4096,"cpus":4,
+              "disk_gb":40,"created_at":"2026-01-01T00:00:00Z",
+              "source_kind":"workbench","iso_path":null,"cloud_image":null,
+              "seed_path":null,"vnc_display":50,"ssh_port":0,"pid":4242,"pid_start":99
+            }"#,
+        )
+        .unwrap();
+        assert!(machine_crashed(&rec, false));
+        assert!(!machine_crashed(&rec, true));
+        rec.pid = 0;
+        assert!(!machine_crashed(&rec, false));
+        rec.pid = 4242;
+        rec.builder = true;
+        assert!(
+            !machine_crashed(&rec, false),
+            "builder VMs never show a crash dialog"
+        );
+    }
+
+    #[test]
+    fn mac_addresses_are_normalized_and_nic_device_uses_them() {
+        assert_eq!(
+            normalize_mac("52-54-00-AB-CD-EF").unwrap(),
+            "52:54:00:ab:cd:ef"
+        );
+        assert_eq!(
+            normalize_mac("5254.00ab.cdef").unwrap(),
+            "52:54:00:ab:cd:ef"
+        );
+        assert!(normalize_mac("01:00:5e:00:00:01").is_err()); // multicast
+        assert!(normalize_mac("00:00:00:00:00:00").is_err());
+        assert!(normalize_mac("52:54:00:zz:00:01").is_err());
+        assert!(normalize_mac("52:54:00").is_err());
+
+        let mac = new_mac_address();
+        assert!(mac.starts_with("52:54:00:"));
+        assert_eq!(normalize_mac(&mac).unwrap(), mac);
+
+        let mut rec: store::VmRecord = serde_json::from_str(
+            r#"{
+              "id":"test","name":"PC","distro_id":"anyos-workbench",
+              "distro_name":"AnyOS Workbench","memory_mb":4096,"cpus":4,
+              "disk_gb":40,"created_at":"2026-01-01T00:00:00Z",
+              "source_kind":"workbench","iso_path":null,"cloud_image":null,
+              "seed_path":null,"vnc_display":50,"ssh_port":0
+            }"#,
+        )
+        .unwrap();
+        assert!(rec.usb_enabled, "legacy records default USB on");
+        assert_eq!(nic_device_option(&rec), "virtio-net-pci,netdev=n0");
+        rec.mac_address = "52:54:00:aa:bb:cc".into();
+        assert_eq!(
+            nic_device_option(&rec),
+            "virtio-net-pci,netdev=n0,mac=52:54:00:aa:bb:cc"
+        );
+        assert_eq!(network_model_mode(" E1000E "), "e1000e");
+        assert_eq!(network_model_mode(""), "virtio");
+        rec.network_model = "e1000e".into();
+        assert_eq!(
+            nic_device_option(&rec),
+            "e1000e,netdev=n0,mac=52:54:00:aa:bb:cc"
+        );
+        rec.network_model = "virtio".into();
+        assert_eq!(
+            nic_device_option(&rec),
+            "virtio-net-pci,netdev=n0,mac=52:54:00:aa:bb:cc"
+        );
     }
 
     #[test]
@@ -1160,6 +1327,9 @@ pub fn create_vm_inner(mut req: CreateVmRequest) -> Result<store::VmRecord, Stri
         sync_interval_secs: 3,
         sync_excludes: Vec::new(),
         firmware: firmware_mode(req.firmware.as_deref().unwrap_or("")),
+        mac_address: normalize_mac(&new_mac_address()).unwrap_or_default(),
+        network_model: "virtio".into(),
+        usb_enabled: true,
     };
     store::save(&rec).map_err(|e| e.to_string())?;
     Ok(rec)
@@ -1588,6 +1758,7 @@ pub fn start_vm(
         .cloned()
         .collect();
     let netdev_opt = netdev_option(&rec, &active_forwards);
+    let nic_opt = nic_device_option(&rec);
 
     // WHPX with kernel-irqchip is fastest. Some Windows builds or CPUID
     // combinations reject it, so try progressively more conservative startup
@@ -1656,13 +1827,9 @@ pub fn start_vm(
             "-netdev",
             &netdev_opt,
             "-device",
-            "virtio-net-pci,netdev=n0",
+            &nic_opt,
             "-device",
             "virtio-rng-pci",
-            "-device",
-            "qemu-xhci",
-            "-device",
-            "usb-tablet",
             // A real preferred mode in the EDID makes the guest boot at a
             // resolution that matches this screen, instead of the 1280x800 fallback
             // (soft upscaling) or 16:9 on a 16:10 display (black bars).
@@ -1675,6 +1842,12 @@ pub fn start_vm(
             "-name",
             &rec.name,
         ]);
+        // The xHCI controller and USB tablet are optional hardware, edited in
+        // Tune while the machine is stopped (item #44). The tablet gives the
+        // VNC display an accurate absolute pointer, so USB defaults to on.
+        if rec.usb_enabled {
+            cmd.args(["-device", "qemu-xhci", "-device", "usb-tablet"]);
+        }
 
         if with_audio {
             cmd.args(QEMU_AUDIO_ARGS);
@@ -2739,6 +2912,7 @@ pub async fn extend_vm_storage(
 /// Change a machine's RAM, vCPU count and (if it is stopped) grow its disk.
 /// RAM and vCPU apply on the next start; a disk resize is done immediately
 /// while stopped and the guest grows its filesystem on the next boot.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub fn update_vm_resources(
     state: State<'_, AppState>,
@@ -2747,6 +2921,8 @@ pub fn update_vm_resources(
     cpus: u32,
     disk_gb: u32,
     perf_mode: Option<String>,
+    network_model: Option<String>,
+    usb_enabled: Option<bool>,
 ) -> Result<VmView, String> {
     let mut rec = store::load(&id).map_err(|e| e.to_string())?;
     let cap = qemu::host_capacity();
@@ -2800,6 +2976,14 @@ pub fn update_vm_resources(
     rec.disk_gb = disk_gb;
     if let Some(mode) = perf_mode {
         rec.perf_mode = store::normalized_perf_mode(&mode).to_string();
+    }
+    // Network and USB hardware (item #44). Adapter model and controller
+    // choices apply on the next start; a running QEMU cannot swap devices.
+    if let Some(model) = network_model {
+        rec.network_model = network_model_mode(&model);
+    }
+    if let Some(usb) = usb_enabled {
+        rec.usb_enabled = usb;
     }
     store::save(&rec).map_err(|e| e.to_string())?;
     Ok(view(rec, &state))
@@ -3019,6 +3203,102 @@ echo "ANYOS_DESKTOP_DONE"
     });
 
     Ok(())
+}
+
+fn read_log_tail(path: &Path, lines: usize) -> String {
+    let Ok(bytes) = std::fs::read(path) else {
+        return String::new();
+    };
+    let text = String::from_utf8_lossy(&bytes);
+    let collected: Vec<&str> = text
+        .lines()
+        .map(str::trim_end)
+        .filter(|l| !l.trim().is_empty())
+        .collect();
+    let start = collected.len().saturating_sub(lines);
+    let mut out = collected[start..].join("\n");
+    if out.len() > 12_000 {
+        let mut cut = out.len() - 12_000;
+        while cut < out.len() && !out.is_char_boundary(cut) {
+            cut += 1;
+        }
+        out = format!("...\n{}", &out[cut..]);
+    }
+    out
+}
+
+/// Details and logs for a machine whose emulator exited unexpectedly
+/// (item #100). The report is read-only; restarting or dismissing the crash
+/// are separate explicit actions.
+#[tauri::command]
+pub fn crash_report(state: State<'_, AppState>, id: String) -> Result<CrashReport, String> {
+    let rec = store::load(&id).map_err(|e| e.to_string())?;
+    let running = child_running(&state, &id) || record_alive(&rec);
+    let crashed = machine_crashed(&rec, running);
+    let dir = store::vm_dir(&id);
+    let start_log_path = dir.join("qemu-start.log");
+    let console_log_path = dir.join("console.log");
+    let start_log_tail = read_log_tail(&start_log_path, 60);
+    let console_log_tail = read_log_tail(&console_log_path, 40);
+    let hint = start_log_tail
+        .lines()
+        .rev()
+        .find(|line| {
+            let lower = line.to_ascii_lowercase();
+            lower.contains("error")
+                || lower.contains("failed")
+                || lower.contains("could not")
+                || lower.contains("panic")
+        })
+        .map(|line| line.trim().to_string());
+    let summary = if crashed {
+        format!(
+            "{} stopped unexpectedly: the emulator process is no longer running, but its disk is still in place. {}",
+            rec.name,
+            hint.map(|h| format!("Last emulator log hint: {h}"))
+                .unwrap_or_else(|| "No error text was written to the emulator log.".into())
+        )
+    } else if running {
+        format!("{} is still running normally.", rec.name)
+    } else {
+        format!("{} was stopped normally and has not crashed.", rec.name)
+    };
+    Ok(CrashReport {
+        vm_id: rec.id,
+        name: rec.name,
+        distro_name: rec.distro_name,
+        crashed,
+        disk_present: dir.join("disk.qcow2").is_file(),
+        emulator_pid: rec.pid,
+        start_log_path: start_log_path.display().to_string(),
+        console_log_path: console_log_path.display().to_string(),
+        start_log_tail,
+        console_log_tail,
+        summary,
+    })
+}
+
+/// Dismiss a crash report without starting the machine. The next Start also
+/// clears the stale pid automatically.
+#[tauri::command]
+pub fn dismiss_crash(state: State<'_, AppState>, id: String) -> Result<VmView, String> {
+    let mut rec = store::load(&id).map_err(|e| e.to_string())?;
+    if child_running(&state, &id) || record_alive(&rec) {
+        return Err("That machine is still running, so there is no crash to dismiss.".into());
+    }
+    let was_crashed = machine_crashed(&rec, false);
+    rec.pid = 0;
+    rec.pid_start = 0;
+    rec.suspended = false;
+    rec.suspend_reason = None;
+    store::save(&rec).map_err(|e| e.to_string())?;
+    if was_crashed {
+        crate::audit::record(
+            "vm.crash_dismiss",
+            &format!("Dismissed the crash report for {}", rec.name),
+        );
+    }
+    Ok(view(rec, &state))
 }
 
 #[tauri::command]

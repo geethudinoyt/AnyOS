@@ -239,10 +239,27 @@ pub struct VmRecord {
     /// "uefi" for UEFI-only installer media (booted with the engine's OVMF).
     #[serde(default)]
     pub firmware: String,
+    /// MAC address for the virtio network adapter (empty = QEMU default).
+    /// New machines get a random 52:54:00:xx:xx:xx address; older records keep
+    /// working with the QEMU default until edited in Tune.
+    #[serde(default)]
+    pub mac_address: String,
+    /// Network adapter model: empty/"virtio" (fast paravirtual NIC) or
+    /// "e1000e" (Intel-compatible NIC for guests without virtio drivers).
+    #[serde(default)]
+    pub network_model: String,
+    /// USB controller (qemu-xhci + usb-tablet). Off removes the controller
+    /// for guests that need to run without USB; defaults to on for old records.
+    #[serde(default = "default_usb_enabled")]
+    pub usb_enabled: bool,
 }
 
 fn default_sync_interval() -> u32 {
     3
+}
+
+fn default_usb_enabled() -> bool {
+    true
 }
 
 /// Canonical performance-mode name for records and settings.

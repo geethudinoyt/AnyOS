@@ -33,6 +33,7 @@ import { SelfCare } from "../components/SelfCare";
 import { MaintenanceCenter } from "../components/MaintenanceCenter";
 import { HelpButton } from "../components/HelpButton";
 import { TermHelp } from "../components/TermHelp";
+import { ImageLibraryModal } from "../components/ImageLibraryModal";
 import { useEscapeKey } from "../lib/useEscape";
 
 export function Settings() {
@@ -55,6 +56,7 @@ export function Settings() {
   const [showPassword, setShowPassword] = useState(false);
   const [recommended, setRecommended] = useState<RecommendedResources | null>(null);
   const [power, setPower] = useState<PowerStatus | null>(null);
+  const [showImages, setShowImages] = useState(false);
   useEscapeKey(() => setConfirmReset(false), confirmReset);
   const catalog = useStore((s) => s.catalog);
   const customCount = catalog.filter((d) => d.id.startsWith("custom-")).length;
@@ -580,6 +582,19 @@ export function Settings() {
           <div className="card settings-card">
             <div className="settings-row">
               <div className="settings-label">
+                <div className="k">Image library</div>
+                <div className="s">
+                  Cached Workbench and distro images: see disk usage and which machines use each
+                  file, verify checksums, rename or delete unused images, and download a catalog
+                  image again.
+                </div>
+              </div>
+              <button className="btn sm" onClick={() => setShowImages(true)}>
+                <HardDrive size={14} /> Manage images
+              </button>
+            </div>
+            <div className="settings-row">
+              <div className="settings-label">
                 <div className="k">Machine data</div>
                 <div className="s">Disks, cloud-init seeds, keys and machine config.</div>
               </div>
@@ -670,7 +685,7 @@ export function Settings() {
             </div>
             <div className="settings-row">
               <div className="settings-label">
-                <div className="k">AnyOS {version || "0.13.0"}</div>
+                <div className="k">AnyOS {version || "0.14.0"}</div>
                 <div className="s" role="status" aria-live="polite">
                   {note}
                   {available?.notes && (
@@ -943,7 +958,7 @@ export function Settings() {
             <button className="btn primary" onClick={save} disabled={!dirty || saving}>
               <Save size={15} /> {saving ? "Saving…" : dirty ? "Save changes" : "Saved"}
             </button>
-            <span className="version">AnyOS {version || "0.13.0"}</span>
+            <span className="version">AnyOS {version || "0.14.0"}</span>
           </div>
 
           <div className="section-label">
@@ -1020,6 +1035,8 @@ export function Settings() {
           </div>
         </div>
       )}
+
+      {showImages && <ImageLibraryModal onClose={() => setShowImages(false)} />}
     </div>
   );
 }

@@ -17,6 +17,7 @@ from tkinter import messagebox
 HOME = os.path.expanduser("~")
 STATE_DIR = os.path.join(HOME, ".config", "anyos")
 STATE_FILE = os.path.join(STATE_DIR, "checklist.json")
+TOUR_STATE_FILE = os.path.join(STATE_DIR, "tour.json")
 SHARE = os.path.join(HOME, "AnyOS")
 RESTORE_MARKER = os.path.join(SHARE, ".anyos-onboarding", "restore-point")
 ONCE = "--once" in sys.argv
@@ -120,7 +121,13 @@ class ChecklistApp:
         self.rows = {}
 
         root.title("AnyOS - Your first steps in Linux")
-        root.geometry("680x660")
+        # Sit just right of the desktop icon column so the guided tour can
+        # still point at the Applications menu and Start Here beside us.
+        sw = root.winfo_screenwidth()
+        sh = root.winfo_screenheight()
+        wx = 120 if sw >= 1180 else 20
+        wy = 56 if sh >= 760 else 10
+        root.geometry(f"680x660+{wx}+{wy}")
         root.minsize(620, 600)
         root.configure(bg=BG)
         try:
@@ -169,9 +176,11 @@ class ChecklistApp:
 
         foot = tk.Frame(shell, bg=BG)
         foot.pack(fill="x", pady=(10, 0))
-        tk.Label(
-            foot, text="Reopen this checklist any time from the Desktop or Applications menu.",
-            bg=BG, fg=MUTED, font=("DejaVu Sans", 8),
+        tk.Button(
+            foot, text="Take the desktop tour", command=self.open_tour,
+            bg="#262630", fg=TEXT, activebackground="#343440", activeforeground=TEXT,
+            relief="flat", padx=12, pady=5, cursor="hand2", highlightthickness=0,
+            font=("DejaVu Sans", 8),
         ).pack(side="left")
         tk.Button(
             foot, text="Close", command=self.close, bg="#2a2a33", fg=TEXT,
@@ -183,6 +192,42 @@ class ChecklistApp:
         self.refresh()
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.after(1500, self.auto_check_loop)
+        if ONCE:
+            # First Xfce login: follow the checklist with the dismissible
+            # four-step desktop tour (item #12). The tour keeps its own state
+            # in tour.json, so it never repeats after it has been finished or
+            # skipped.
+            root.after(650, self.maybe_start_tour)
+
+    def maybe_start_tour(self):
+        try:
+            with open(TOUR_STATE_FILE, "r", encoding="utf-8") as fh:
+                tour = json.load(fh)
+            if tour.get("started") or tour.get("done"):
+                return
+        except Exception:
+            pass
+        self.launch_tour(once=True)
+
+    def open_tour(self):
+        self.launch_tour(once=False)
+
+    def launch_tour(self, once=False):
+        binary = "/usr/local/bin/anyos-tour"
+        if not os.path.exists(binary):
+            return
+        args = [binary, "--once"] if once else [binary, "--reset"]
+        try:
+            subprocess.Popen(
+                args,
+                cwd=HOME,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+        except OSError:
+            pass
 
     def draw_bar(self):
         total = len(ITEMS)

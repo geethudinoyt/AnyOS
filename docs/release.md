@@ -330,9 +330,26 @@ CI run `52360409679` passed and Release workflow run `52360428401` succeeded (Wo
 
 Public bootstrap.json and latest.json report 0.6.0 with matching hashes/notes; all asset URLs return HTTP 200 with matching lengths. Release body updated with the v0.6.0 highlights.
 
+## v0.14.0 All partial items completed, image library and pre-download storage checks
+
+Version 0.14.0 is the current source release on `main`. It completes **every Partial roadmap item** (#12 first-login desktop tour, #36 all 8 verified distros with Zorin OS 18.2 Core replacing elementary OS with the owner's approval, #44 stopped-machine network adapter model + USB controller editor, #97 content update progress dialog + explicit rollback, #100 crash recovery dialog with logs and Restart & reopen display) and ships two Planned items (#41 image library manager, #107 pre-download storage alerts with one-click cleanup). Checklist: **101 done / 0 partial / 49 planned** of 150. See README "What is new in v0.14.0", `docs/PLAN.md`, `docs/HANDOFF.md`, `docs/ROADMAP.md` and `BUILD_LIST.md`.
+
+Local unsigned builds from this checkout (release profile, `createUpdaterArtifacts: false` config override; kept for local verification, not the published assets):
+
+| Artifact | Size | SHA-256 |
+|---|---:|---|
+| `AnyOS_0.14.0_x64-setup.exe` (local unsigned) | 13,741,596 bytes | `1ae35a0ed4cd140acf696cc1115352d635613c66491a021da4f2aa44a2831bd9` |
+| `AnyOS_0.14.0_x64_en-US.msi` (local unsigned) | 15,171,584 bytes | `58e37a85ef66c42edf11143ed5399118ac61e5d6e5a5c75a3e651bf6d6a0f18e` |
+| `anyos-build.exe` | 2,148,352 bytes | `e48966575af7bc9baa5f6c5d14b65f43e719ae2e988369195ae1dbadc024f1a2` |
+| `anyos.exe` | 15,862,272 bytes | `fe5bbb4e75c37ce285f4874b9540e2487337ad188c5d3bf8c2dc6b00577e916f` |
+
+Local helper check: installed `%LOCALAPPDATA%\AnyOS\bin\anyos-build.exe` to 0.14.0 (previous 0.13.0 binary renamed to `anyos-build-0.13.0.old.exe` while the MCP host held it), `doctor` ready (engine 11.2.0, WHPX, Workbench installed, Builder stopped), piped `build --project <temp node project> --json` returned exit 0 in 18.4 s (job `b-20270101-235105-386814`, 1 artifact `dist/out.txt` 30 B, SHA-256 `45987900a28b5ba5fb0185cfef92ac24a9ee8262f0de11d9125f5b217c6ff403`), builder stopped with `env stop --wait 60`.
+
+Release workflow / published assets: **pending** at the time of this record; published details will be added after the tag run.
+
 ## v0.13.0 Six more verified distros, UEFI boot and Gaming/Security filters
 
-Version 0.13.0 is the current source release on `main` and is **published** on GitHub: <https://github.com/geethudinoyt/AnyOS/releases/tag/v0.13.0> (published 2027-01-01T16:34:13Z, tag `v0.13.0` at commit `3f86661`). It advances roadmap item #36 (More verified desktop distros) from Planned to **Partial**: 7 of 8 named distros are now verified (Linux Mint 22, openSUSE Tumbleweed GNOME, Fedora Workstation 45, Pop!_OS 24.04, CachyOS, Bazzite, Kali Linux 2026.4), while elementary OS still lacks a stable direct download URL. It also adds optional UEFI (OVMF pflash) boot for UEFI-only installer media, Gaming/Security distro filters and clearer live/installer/UEFI boot hints. Checklist: 94 done / 5 partial / 51 planned of 150. See README "What is new in v0.13.0", `docs/PLAN.md`, `docs/HANDOFF.md`, `docs/ROADMAP.md` and `BUILD_LIST.md`.
+Version 0.13.0 is **published** on GitHub (previous release; superseded by v0.14.0): <https://github.com/geethudinoyt/AnyOS/releases/tag/v0.13.0> (published 2027-01-01T16:34:13Z, tag `v0.13.0` at commit `3f86661`). It advances roadmap item #36 (More verified desktop distros) from Planned to **Partial**: 7 of 8 named distros are now verified (Linux Mint 22, openSUSE Tumbleweed GNOME, Fedora Workstation 45, Pop!_OS 24.04, CachyOS, Bazzite, Kali Linux 2026.4), while elementary OS still lacks a stable direct download URL. It also adds optional UEFI (OVMF pflash) boot for UEFI-only installer media, Gaming/Security distro filters and clearer live/installer/UEFI boot hints. Checklist: 94 done / 5 partial / 51 planned of 150. See README "What is new in v0.13.0", `docs/PLAN.md`, `docs/HANDOFF.md`, `docs/ROADMAP.md` and `BUILD_LIST.md`.
 
 Local unsigned builds from this checkout (release profile, `createUpdaterArtifacts: false` config override; kept for local verification, not the published assets):
 

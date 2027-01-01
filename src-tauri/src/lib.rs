@@ -13,6 +13,7 @@ mod doctor;
 mod fileshare;
 mod gpu;
 mod health;
+mod imagelib;
 mod insight;
 mod keys;
 mod onboarding;
@@ -138,6 +139,8 @@ pub fn run() {
             bootstrap::save_setup_choice,
             bootstrap::bootstrap_check_updates,
             bootstrap::bootstrap_install_update,
+            bootstrap::bootstrap_rollback_info,
+            bootstrap::bootstrap_rollback_content,
             updates::check_app_update,
             updates::install_app_update,
             updates::update_signing_info,
@@ -212,6 +215,8 @@ pub fn run() {
             vm::create_workbench_vm,
             vm::start_vm,
             vm::stop_vm,
+            vm::crash_report,
+            vm::dismiss_crash,
             vm::delete_vm,
             vm::vm_status,
             vm::provision_desktop,
@@ -237,6 +242,11 @@ pub fn run() {
             tools::compact_vm_disk,
             tools::cleanup_scan,
             tools::cleanup_delete,
+            imagelib::list_image_library,
+            imagelib::verify_cached_image,
+            imagelib::rename_cached_image,
+            imagelib::delete_cached_image,
+            imagelib::download_preflight,
             tools::create_diagnostics,
             tools::export_config,
             tools::import_config,

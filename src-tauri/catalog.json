@@ -314,5 +314,26 @@
     "disk_gb": 25,
     "featured": false,
     "verified": true
+  },
+  {
+    "id": "zorin-18",
+    "name": "Zorin OS",
+    "version": "18.2 Core",
+    "family": "Debian",
+    "category": "Mainstream",
+    "kind": "iso",
+    "desktop": "GNOME",
+    "accent": "#15A6F0",
+    "description": "A polished, familiar desktop that can look and feel like Windows or macOS, ready for everyday work out of the box. Boots as a live desktop; install it to a virtual disk from inside the desktop.",
+    "homepage": "https://zorin.com/os/",
+    "url": "https://mirrors.edge.kernel.org/zorinos-isos/18/Zorin-OS-18.2-Core-64-bit.iso",
+    "filename": "Zorin-OS-18.2-Core-64-bit.iso",
+    "sha256": "af074bb908490b31a9ccb0ae728b77a0928c8b53b35d0a527e772c94b01bbeac",
+    "sha512": "",
+    "size_mb": 4032,
+    "memory_mb": 4096,
+    "disk_gb": 25,
+    "featured": true,
+    "verified": true
   }
 ]

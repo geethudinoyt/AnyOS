@@ -1,19 +1,22 @@
 import { useCallback, useEffect, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import {
   AlertTriangle,
   CheckCircle2,
   Download,
   Loader2,
   RefreshCw,
+  RotateCcw,
   ShieldCheck,
   Sparkles,
   Wrench,
+  X,
   XCircle,
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useStore } from "../lib/store";
 import { SelfTestPanel } from "./SelfTestPanel";
-import type { DoctorCheck, DoctorReport, UpdateCheck } from "../types";
+import type { DoctorCheck, DoctorReport, RollbackInfo, SetupEvent, UpdateCheck } from "../types";
 
 /** Recompute the summary fields after one check row was re-run or fixed. */
 function summarize(checks: DoctorCheck[], ranAt: string): DoctorReport {
@@ -47,7 +50,6 @@ function StatusIcon({ status }: { status: DoctorCheck["status"] }) {
 
 export function SelfCare() {
   const toast = useStore((s) => s.toast);
-  const setupEvent = useStore((s) => s.setupEvent);
   const refreshQemu = useStore((s) => s.refreshQemu);
   const refreshBootstrap = useStore((s) => s.refreshBootstrap);
   const refreshVms = useStore((s) => s.refreshVms);
@@ -64,6 +66,11 @@ export function SelfCare() {
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [rollbackInfo, setRollbackInfo] = useState<RollbackInfo | null>(null);
+  const [showProgress, setShowProgress] = useState(false);
+  const [progressEvent, setProgressEvent] = useState<SetupEvent | null>(null);
+  const [rollingBack, setRollingBack] = useState(false);
+  const [confirmRollback, setConfirmRollback] = useState(false);
 
   const refreshRuntime = useCallback(async () => {
     await Promise.all([refreshQemu(), refreshBootstrap(), refreshVms()]);
@@ -97,10 +104,38 @@ export function SelfCare() {
     [toast],
   );
 
+  const refreshRollbackInfo = useCallback(async () => {
+    try {
+      setRollbackInfo(await api.bootstrapRollbackInfo());
+    } catch {
+      setRollbackInfo(null);
+    }
+  }, []);
+
   useEffect(() => {
     void runCheck();
     void runUpdateCheck(true);
-  }, [runCheck, runUpdateCheck]);
+    void refreshRollbackInfo();
+  }, [runCheck, runUpdateCheck, refreshRollbackInfo]);
+
+  // Setup/content-update events are also kept in the global store, but the
+  // progress dialog needs an event that starts fresh with this dialog so an
+  // old "updated" message from an earlier setup never flashes up.
+  useEffect(() => {
+    if (!showProgress) return;
+    let alive = true;
+    let unlisten: (() => void) | null = null;
+    listen<SetupEvent>("anyos://setup", (e) => {
+      if (alive) setProgressEvent(e.payload);
+    }).then((fn) => {
+      if (alive) unlisten = fn;
+      else fn();
+    });
+    return () => {
+      alive = false;
+      if (unlisten) unlisten();
+    };
+  }, [showProgress]);
 
   // Pick a sensible machine for the self-test once the machine list is known.
   useEffect(() => {
@@ -179,26 +214,70 @@ export function SelfCare() {
   const installUpdate = async () => {
     if (!update?.available) return;
     setInstallingUpdate(true);
+    setProgressEvent(null);
+    setShowProgress(true);
     try {
       const result = await api.bootstrapInstallUpdate();
       setUpdate(result);
       setUpdateError(null);
       await refreshRuntime();
       await runCheck();
+      await refreshRollbackInfo();
       toast("Content update installed and verified", "success");
     } catch (e) {
       toast(String(e), "error");
     } finally {
       setInstallingUpdate(false);
+      setShowProgress(false);
+    }
+  };
+
+  const rollbackContent = async () => {
+    setConfirmRollback(false);
+    setRollingBack(true);
+    setProgressEvent(null);
+    setShowProgress(true);
+    try {
+      const result = await api.bootstrapRollbackContent();
+      setUpdate(null);
+      setUpdateError(null);
+      await refreshRuntime();
+      await runCheck();
+      await refreshRollbackInfo();
+      await runUpdateCheck(true);
+      toast(result.message, "success");
+    } catch (e) {
+      toast(String(e), "error");
+    } finally {
+      setRollingBack(false);
+      setShowProgress(false);
     }
   };
 
   const errors = report?.checks.filter((c) => c.status === "error").length ?? 0;
   const warnings = report?.checks.filter((c) => c.status === "warning").length ?? 0;
-  const liveLine =
-    installingUpdate && setupEvent && setupEvent.phase !== "updated"
-      ? `${setupEvent.title}: ${setupEvent.message}`
-      : null;
+  const setupPhase = progressEvent?.phase;
+  const progressPct = progressEvent
+    ? setupPhase === "installed" || setupPhase === "updated"
+      ? 100
+      : progressEvent.overall_total > 0
+        ? Math.min(100, (progressEvent.overall_downloaded / progressEvent.overall_total) * 100)
+        : setupPhase === "downloading" && progressEvent.total > 0
+          ? Math.min(100, (progressEvent.downloaded / progressEvent.total) * 100)
+          : 0
+    : rollingBack
+      ? 50
+      : 0;
+  const rollbackParts = rollbackInfo
+    ? [
+        rollbackInfo.engine_available
+          ? `Engine${rollbackInfo.engine_version ? ` ${rollbackInfo.engine_version}` : ""}`
+          : null,
+        rollbackInfo.workbench_available
+          ? `Workbench${rollbackInfo.workbench_version ? ` ${rollbackInfo.workbench_version}` : ""}`
+          : null,
+      ].filter(Boolean)
+    : [];
 
   return (
     <>
@@ -301,9 +380,11 @@ export function SelfCare() {
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="care-update-title">Engine &amp; Workbench content updates</div>
               <div className="care-update-sub" aria-live="polite">
-                {installingUpdate && liveLine
-                  ? liveLine
-                  : update?.available
+                {rollingBack
+                  ? "Rolling back to the previous content..."
+                  : installingUpdate
+                    ? "Updating Engine & Workbench..."
+                    : update?.available
                     ? `Content ${update.remote_version} is available (you have ${update.current_version || "an older build"}).`
                     : update
                       ? `You are on the latest content (${update.remote_version}).`
@@ -341,6 +422,25 @@ export function SelfCare() {
                   <span className="care-update-size">{formatBytes(c.size_bytes)}</span>
                 </div>
               ))}
+            </div>
+          )}
+
+          {rollbackInfo?.available && !installingUpdate && !rollingBack && (
+            <div className="care-update-list" aria-label="Previous content available">
+              <div className="care-update-row">
+                <span className="badge">previous</span>
+                <b>Roll back last content update</b>
+                <span>{rollbackParts.join(" + ")}</span>
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() => setConfirmRollback(true)}
+                  disabled={installingUpdate || rollingBack}
+                  aria-label="Roll back last content update"
+                >
+                  <RotateCcw size={12} /> Roll back
+                </button>
+              </div>
             </div>
           )}
 
@@ -397,6 +497,147 @@ export function SelfCare() {
           </div>
         )}
       </div>
+
+      {confirmRollback && rollbackInfo?.available && (
+        <div
+          className="overlay"
+          style={{ zIndex: 880 }}
+          onMouseDown={(e) => e.target === e.currentTarget && setConfirmRollback(false)}
+        >
+          <div
+            className="modal fade-in"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirm content rollback"
+            style={{ maxWidth: 540 }}
+          >
+            <div className="modal-head">
+              <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
+                <div>
+                  <div className="coach-kicker">Content rollback</div>
+                  <div className="modal-title">Roll back the last content update?</div>
+                </div>
+                <button
+                  type="button"
+                  className="btn sm ghost"
+                  onClick={() => setConfirmRollback(false)}
+                  aria-label="Close rollback confirmation"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            </div>
+            <div className="modal-body" style={{ fontSize: 13, color: "var(--text-2)", lineHeight: 1.55 }}>
+              <p style={{ marginTop: 0 }}>
+                AnyOS will put the previous Engine and Workbench files back:
+              </p>
+              <ul style={{ margin: "8px 0 12px 18px", padding: 0 }}>
+                <li>
+                  <b>Engine:</b>{" "}
+                  {rollbackInfo.engine_available
+                    ? rollbackInfo.engine_version || "previous version"
+                    : "not part of the last update"}
+                </li>
+                <li>
+                  <b>Workbench:</b>{" "}
+                  {rollbackInfo.workbench_available
+                    ? rollbackInfo.workbench_version || "previous version"
+                    : "not part of the last update"}
+                </li>
+              </ul>
+              <p>
+                New machines will use the older Workbench base again. Existing machines keep their
+                own disk and backing image. Newer Workbench image files stay on disk so nothing
+                that already references them is deleted.
+              </p>
+              <p style={{ color: "var(--amber)", marginBottom: 0 }}>
+                Stop every Linux machine first. After rolling back, the update can be installed
+                again from this page.
+              </p>
+            </div>
+            <div className="modal-foot">
+              <button type="button" className="btn ghost" onClick={() => setConfirmRollback(false)}>
+                Cancel
+              </button>
+              <button type="button" className="btn danger" onClick={() => void rollbackContent()}>
+                <RotateCcw size={14} /> Roll back now
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showProgress && (
+        <div className="overlay" style={{ zIndex: 900 }}>
+          <div
+            className="modal fade-in"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Content update progress"
+            style={{ maxWidth: 560 }}
+          >
+            <div className="modal-head">
+              <div>
+                <div className="coach-kicker">{rollingBack ? "Content rollback" : "Content update"}</div>
+                <div className="modal-title">
+                  {rollingBack ? "Rolling back previous content" : "Updating Engine & Workbench"}
+                </div>
+              </div>
+            </div>
+            <div className="modal-body">
+              <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 10 }}>
+                <Loader2 size={16} className="spin" />
+                <b>
+                  {progressEvent?.title ||
+                    (rollingBack ? "Restoring the previous content..." : "Starting the content update...")}
+                </b>
+              </div>
+              <div style={{ fontSize: 12.5, color: "var(--text-2)", minHeight: 36, lineHeight: 1.5 }}>
+                {progressEvent?.message ||
+                  (rollingBack
+                    ? "Putting the previous Engine and Workbench files back in place."
+                    : "The update will download, verify and install without touching your disks.")}
+              </div>
+              <div
+                className="progress"
+                role="progressbar"
+                aria-label="Content update progress"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(progressPct)}
+                style={{ marginTop: 14 }}
+              >
+                <div style={{ width: `${progressPct}%` }} />
+              </div>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  fontSize: 11.5,
+                  color: "var(--text-3)",
+                  marginTop: 6,
+                }}
+              >
+                <span>
+                  {progressEvent && progressEvent.overall_total > 0
+                    ? `${formatBytes(progressEvent.overall_downloaded)} of ${formatBytes(progressEvent.overall_total)}`
+                    : rollingBack
+                      ? "Restoring files..."
+                      : "Preparing..."}
+                </span>
+                <span>
+                  {progressEvent?.speed_bps ? `${formatBytes(progressEvent.speed_bps)}/s · ` : ""}
+                  {Math.round(progressPct)}%
+                </span>
+              </div>
+              <div className="care-update-note" style={{ marginTop: 14, paddingBottom: 0 }}>
+                Keep AnyOS open and all Linux machines stopped until this finishes. You can roll
+                back the update afterwards from this page.
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

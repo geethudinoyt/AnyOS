@@ -7,6 +7,21 @@ export interface ReleaseNote {
 
 export const APP_RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.14.0",
+    date: "2027-01-01",
+    title: "All partial features finished, desktop tour, crash recovery, image library and download storage checks",
+    highlights: [
+      "Desktop tour (item #12): the first Xfce login now follows the checklist with a dismissible four-step tour that outlines the Applications menu, Terminal, Files and Start Here - and never repeats after Finish or Skip. The checklist also has a Take the desktop tour button.",
+      "Hardware editor completed (item #44): Tune now edits RAM, vCPU and disk plus the network adapter model (Virtio or Intel e1000e) and the USB 3 controller/tablet for stopped machines. Verified live: e1000e appears as an Intel 82574L with networking intact, and turning USB off removes the xHCI controller.",
+      "Content update progress dialog and rollback (item #97): installing Engine/Workbench content shows a modal progress dialog, remembers the previous content, and adds Roll back last content update with a confirmation dialog. Verified with a real Workbench content update and rollback.",
+      "Crash recovery (item #100): if an emulator exits unexpectedly, AnyOS keeps the disk, shows a crash report with Emulator and Console logs, and offers Restart & reopen display or Dismiss. Verified by terminating QEMU and restarting the same machine.",
+      "Zorin OS 18.2 Core added and boot-tested (item #36): with Linux Mint 22, openSUSE Tumbleweed, Fedora Workstation 45, Pop!_OS 24.04, CachyOS, Bazzite and Kali, all 8 desktop distros are now verified (elementary OS was replaced by Zorin OS with owner approval after its site switched to expiring token links).",
+      "Image library manager (item #41): Settings -> Storage -> Manage images and Distros -> Image library list cached images with total/free space and which machines use each file, verify checksums, rename or delete unused files, lock in-use images, and re-download catalog images.",
+      "Storage alerts before downloads (item #107): Get checks for the image plus 1 GB of headroom before downloading, explains the shortfall, lists safe cleanup candidates, and frees the selected items and continues in one click.",
+      "All v0.13.0 features remain: six verified distros, UEFI boot for Bazzite, Gaming/Security filters, clear boot hints and exact install previews.",
+    ],
+  },
+  {
     version: "0.13.0",
     date: "2027-01-01",
     title: "Six more verified desktops, UEFI boot and Gaming/Security distro filters",

@@ -35,6 +35,7 @@ const MEDIA_ALIASES: Record<string, string> = {
   "fedora-workstation-45": "fedora-42",
   "alpine-323": "alpine-321",
   "opensuse-tumbleweed": "opensuse-leap",
+  "zorin-18": "zorin-17",
 };
 
 export function mediaFor(id: string): DistroMedia {
@@ -45,7 +46,7 @@ export function mediaFor(id: string): DistroMedia {
  * Zorin ships a wide wordmark rather than a square mark, and it turns to mush
  * in a small tile. It falls back to the letter tile like a distro with no logo.
  */
-const WIDE_MARK = new Set(["zorin-17"]);
+const WIDE_MARK = new Set(["zorin-17", "zorin-18"]);
 
 export function squareLogo(id: string): string | null {
   const logo = MEDIA[id]?.logo ?? MEDIA[MEDIA_ALIASES[id] ?? ""]?.logo ?? null;
@@ -78,6 +79,7 @@ const DOCS: Record<string, string> = {
   "linux-mint-22": "https://linuxmint.com/documentation.php",
   "popos-2404": "https://support.system76.com/",
   "zorin-17": "https://help.zorin.com/",
+  "zorin-18": "https://help.zorin.com/",
   arch: "https://wiki.archlinux.org/",
   manjaro: "https://wiki.manjaro.org/",
   kali: "https://www.kali.org/docs/",

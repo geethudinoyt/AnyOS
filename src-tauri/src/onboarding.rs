@@ -13,6 +13,8 @@ use std::path::Path;
 const WELCOME_PY: &str = include_str!("../../image/anyos-welcome.py");
 const CHECKLIST_LAUNCHER: &str = include_str!("../../image/anyos-checklist-launcher.desktop");
 const CHECKLIST_AUTOSTART: &str = include_str!("../../image/anyos-checklist.desktop");
+const TOUR_PY: &str = include_str!("../../image/anyos-tour.py");
+const TOUR_LAUNCHER: &str = include_str!("../../image/anyos-tour-launcher.desktop");
 
 #[derive(Serialize, Clone, Debug)]
 pub struct RoleResult {
@@ -451,9 +453,16 @@ sudo -n tee /usr/local/bin/anyos-welcome >/dev/null <<'ANYOS_WELCOME_EOF'
 {welcome}
 ANYOS_WELCOME_EOF
 sudo -n chmod 0755 /usr/local/bin/anyos-welcome
+sudo -n tee /usr/local/bin/anyos-tour >/dev/null <<'ANYOS_TOUR_EOF'
+{tour}
+ANYOS_TOUR_EOF
+sudo -n chmod 0755 /usr/local/bin/anyos-tour
 sudo -n tee /usr/local/share/applications/anyos-checklist.desktop >/dev/null <<'ANYOS_LAUNCHER_EOF'
 {launcher}
 ANYOS_LAUNCHER_EOF
+sudo -n tee /usr/local/share/applications/anyos-tour.desktop >/dev/null <<'ANYOS_TOUR_LAUNCHER_EOF'
+{tour_launcher}
+ANYOS_TOUR_LAUNCHER_EOF
 sudo -n tee /etc/xdg/autostart/anyos-checklist.desktop >/dev/null <<'ANYOS_AUTOSTART_EOF'
 {autostart}
 ANYOS_AUTOSTART_EOF
@@ -461,16 +470,23 @@ mkdir -p "$HOME/Desktop" "$HOME/.local/share/applications"
 cp /usr/local/share/applications/anyos-checklist.desktop "$HOME/Desktop/AnyOS Checklist.desktop"
 chmod +x "$HOME/Desktop/AnyOS Checklist.desktop"
 cp /usr/local/share/applications/anyos-checklist.desktop "$HOME/.local/share/applications/anyos-checklist.desktop"
-# Mark the Desktop launcher trusted for Xfce (best effort; harmless elsewhere).
+cp /usr/local/share/applications/anyos-tour.desktop "$HOME/Desktop/AnyOS Desktop Tour.desktop"
+chmod +x "$HOME/Desktop/AnyOS Desktop Tour.desktop"
+cp /usr/local/share/applications/anyos-tour.desktop "$HOME/.local/share/applications/anyos-tour.desktop"
+# Mark the Desktop launchers trusted for Xfce (best effort; harmless elsewhere).
 if command -v gio >/dev/null 2>&1; then
-  SUM=$(sha256sum "$HOME/Desktop/AnyOS Checklist.desktop" 2>/dev/null | cut -d' ' -f1 || true)
-  [ -n "$SUM" ] && gio set "$HOME/Desktop/AnyOS Checklist.desktop" metadata::xfce-exe-checksum "$SUM" >/dev/null 2>&1 || true
+  for L in "$HOME/Desktop/AnyOS Checklist.desktop" "$HOME/Desktop/AnyOS Desktop Tour.desktop"; do
+    SUM=$(sha256sum "$L" 2>/dev/null | cut -d' ' -f1 || true)
+    [ -n "$SUM" ] && gio set "$L" metadata::xfce-exe-checksum "$SUM" >/dev/null 2>&1 || true
+  done
 fi
 echo ANYOS_CHECKLIST_OK
 "#,
         welcome = WELCOME_PY,
         launcher = CHECKLIST_LAUNCHER,
         autostart = CHECKLIST_AUTOSTART,
+        tour = TOUR_PY,
+        tour_launcher = TOUR_LAUNCHER,
     );
     for _ in 0..20 {
         let mut done = false;
@@ -502,7 +518,13 @@ mod tests {
         }
         assert!(!valid_role("unknown"));
         assert!(WELCOME_PY.contains("Your first steps in Linux"));
+        assert!(WELCOME_PY.contains("Take the desktop tour"));
+        assert!(WELCOME_PY.contains("anyos-tour"));
         assert!(CHECKLIST_AUTOSTART.contains("anyos-welcome --once"));
+        assert!(TOUR_PY.contains("DESKTOP TOUR"));
+        assert!(TOUR_PY.contains("Skip tour"));
+        assert!(TOUR_PY.contains("Start Here"));
+        assert!(TOUR_LAUNCHER.contains("Exec=/usr/local/bin/anyos-tour"));
     }
 
     #[test]

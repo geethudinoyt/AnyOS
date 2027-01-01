@@ -14,6 +14,7 @@ import type {
   ConfigImportResult,
   GuestFilePreview,
   GuestListing,
+  CrashReport,
   ShareFile,
   ShareHealth,
   SyncEvent,
@@ -40,6 +41,10 @@ import type {
   DoctorReport,
   Distro,
   DistroProfile,
+  DownloadPreflight,
+  ImageCheck,
+  ImageLibrary,
+  ImageOpResult,
   FitResult,
   GpuEvent,
   GpuRunResult,
@@ -56,6 +61,8 @@ import type {
   RestorePoint,
   RestorePointInfo,
   RoleResult,
+  RollbackInfo,
+  RollbackResult,
   StorageExtendResult,
   StorageReport,
   Settings,
@@ -81,6 +88,8 @@ export const api = {
     invoke<SetupChoice>("save_setup_choice", { mode, distroId, distroName }),
   bootstrapCheckUpdates: () => invoke<UpdateCheck>("bootstrap_check_updates"),
   bootstrapInstallUpdate: () => invoke<UpdateCheck>("bootstrap_install_update"),
+  bootstrapRollbackInfo: () => invoke<RollbackInfo>("bootstrap_rollback_info"),
+  bootstrapRollbackContent: () => invoke<RollbackResult>("bootstrap_rollback_content"),
   checkAppUpdate: (channel?: string) =>
     invoke<AppUpdateInfo>("check_app_update", { channel: channel ?? null }),
   installAppUpdate: (channel: string | undefined, onEvent: Channel<AppUpdateEvent>) =>
@@ -207,6 +216,8 @@ export const api = {
   startVm: (id: string, width?: number, height?: number, safeMode?: boolean) =>
     invoke<Vm>("start_vm", { id, width, height, safeMode: safeMode ?? null }),
   stopVm: (id: string) => invoke<void>("stop_vm", { id }),
+  crashReport: (id: string) => invoke<CrashReport>("crash_report", { id }),
+  dismissCrash: (id: string) => invoke<Vm>("dismiss_crash", { id }),
   deleteVm: (id: string, shred?: boolean) =>
     invoke<void>("delete_vm", { id, shred: shred ?? null }),
   vncWsPort: (id: string) => invoke<VncBridge>("vnc_ws_port", { id }),
@@ -224,6 +235,8 @@ export const api = {
     cpus: number,
     diskGb: number,
     perfMode?: string,
+    networkModel?: string | null,
+    usbEnabled?: boolean | null,
   ) =>
     invoke<Vm>("update_vm_resources", {
       id,
@@ -231,6 +244,8 @@ export const api = {
       cpus,
       diskGb,
       perfMode: perfMode ?? null,
+      networkModel: networkModel ?? null,
+      usbEnabled: usbEnabled ?? null,
     }),
   setVmGpuMode: (id: string, mode: string) =>
     invoke<Vm>("set_vm_gpu_mode", { id, mode }),
@@ -262,6 +277,14 @@ export const api = {
   compactVmDisk: (id: string) => invoke<CompactResult>("compact_vm_disk", { id }),
   cleanupScan: () => invoke<CleanupReport>("cleanup_scan"),
   cleanupDelete: (ids: string[]) => invoke<CleanupResult>("cleanup_delete", { ids }),
+  imageLibrary: () => invoke<ImageLibrary>("list_image_library"),
+  verifyCachedImage: (filename: string) => invoke<ImageCheck>("verify_cached_image", { filename }),
+  renameCachedImage: (oldName: string, newName: string) =>
+    invoke<ImageOpResult>("rename_cached_image", { oldName, newName }),
+  deleteCachedImage: (filename: string) =>
+    invoke<ImageOpResult>("delete_cached_image", { filename }),
+  downloadPreflight: (sizeBytes: number) =>
+    invoke<DownloadPreflight>("download_preflight", { sizeBytes }),
   createDiagnostics: () => invoke<DiagnosticsBundle>("create_diagnostics"),
   exportConfig: (path: string) => invoke<string>("export_config", { path }),
   importConfig: (path: string) => invoke<ConfigImportResult>("import_config", { path }),

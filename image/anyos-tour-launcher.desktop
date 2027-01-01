@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=AnyOS Desktop Tour
+Comment=Four quick tips: Applications menu, Terminal, Files and Start Here
+Exec=/usr/local/bin/anyos-tour
+Icon=help-browser
+Terminal=false
+Categories=Utility;

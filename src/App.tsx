@@ -12,6 +12,7 @@ import { HelpCenterModal } from "./components/HelpCenterModal";
 import { GlossaryModal } from "./components/GlossaryModal";
 import { Library } from "./screens/Library";
 import { StorageAlertModal } from "./components/StorageAlertModal";
+import { CrashRecoveryModal } from "./components/CrashRecoveryModal";
 import { DidYouKnow } from "./components/DidYouKnow";
 import { SetupScreen } from "./screens/SetupScreen";
 import { useStore } from "./lib/store";
@@ -51,6 +52,7 @@ export default function App() {
   const toasts = useStore((s) => s.toasts);
   const dismissToast = useStore((s) => s.dismissToast);
   const vms = useStore((s) => s.vms);
+  const crashedVm = vms.find((v) => v.crashed && !v.builder) ?? null;
   const [target, setTarget] = useState<{ distro: Distro; path: string } | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -58,7 +60,7 @@ export default function App() {
   const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
   const [helpCenterOpen, setHelpCenterOpen] = useState(false);
   const [glossaryTerm, setGlossaryTerm] = useState<string | null | undefined>(undefined);
-  const [appVersion, setAppVersion] = useState("0.13.0");
+  const [appVersion, setAppVersion] = useState("0.14.0");
   const settings = useStore((s) => s.settings);
   const updateCheckStarted = useRef(false);
   const preloadStarted = useRef(false);
@@ -396,6 +398,9 @@ export default function App() {
         {terminalVm && <TerminalScreen id={terminalVm} />}
       </Suspense>
       <StorageAlertModal />
+      {crashedVm && (
+        <CrashRecoveryModal key={crashedVm.id} vm={crashedVm} onClose={() => {}} />
+      )}
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <WhatsNewModal open={whatsNewOpen} onClose={closeWhatsNew} version={appVersion} />

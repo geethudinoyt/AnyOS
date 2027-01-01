@@ -20,7 +20,8 @@ import { factsFor } from "../data/distro-facts";
 import { COMPAT_LABELS, compatNote, metaFor } from "../data/distro-meta";
 import { DistroOrb } from "../components/DistroOrb";
 import { HelpButton } from "../components/HelpButton";
-import type { Distro } from "../types";
+import { DownloadSpaceModal } from "../components/DownloadSpaceModal";
+import type { Distro, DownloadPreflight } from "../types";
 
 function formatSize(mb: number): string {
   if (mb >= 1024) return `${(mb / 1024).toFixed(1)} GB`;
@@ -42,6 +43,10 @@ export function DistroScreen({
   const [busy, setBusy] = useState(false);
   const [shot, setShot] = useState<Screenshot | null>(null);
   const [cachedBytes, setCachedBytes] = useState<number | null>(null);
+  const [spaceIssue, setSpaceIssue] = useState<{
+    sizeBytes: number;
+    preflight: DownloadPreflight;
+  } | null>(null);
 
   const media = mediaFor(distro.id);
   const facts = factsFor(distro.id);
@@ -94,12 +99,12 @@ export function DistroScreen({
     };
   }, [distro.filename]);
 
-  const get = async () => {
+  const confirmAndDownload = async (knownCached: number | null) => {
     const yes =
-      cachedBytes != null
+      knownCached != null
         ? await ask(
             `Use the cached copy of ${distro.name} ${distro.version} already on this PC?\n\n` +
-              `It is about ${formatSize(cachedBytes / 1024 / 1024)} and will be verified, then a new virtual machine is created from it. No download is needed.`,
+              `It is about ${formatSize(knownCached / 1024 / 1024)} and will be verified, then a new virtual machine is created from it. No download is needed.`,
             { title: "Reuse cached Linux image", kind: "info" },
           )
         : await ask(
@@ -114,12 +119,32 @@ export function DistroScreen({
     setBusy(true);
     try {
       const path = await prepare(distro);
+      const hit = (await api.cachedImages().catch(() => [])).find(
+        (item) => item.filename === distro.filename,
+      );
+      setCachedBytes(hit ? hit.size_bytes : null);
       onCreate(distro, path);
     } catch (e) {
       toast(String(e), "error");
     } finally {
       setBusy(false);
     }
+  };
+
+  const get = async () => {
+    if (cachedBytes == null) {
+      const sizeBytes = Math.max(0, distro.size_mb) * 1024 * 1024;
+      try {
+        const preflight = await api.downloadPreflight(sizeBytes);
+        if (!preflight.enough) {
+          setSpaceIssue({ sizeBytes, preflight });
+          return;
+        }
+      } catch {
+        /* let the normal download path try if the check itself failed */
+      }
+    }
+    await confirmAndDownload(cachedBytes);
   };
 
   const open = (url: string) => {
@@ -442,6 +467,19 @@ export function DistroScreen({
           </div>
         </div>
       </div>
+
+      {spaceIssue && (
+        <DownloadSpaceModal
+          distroName={`${distro.name} ${distro.version}`}
+          sizeBytes={spaceIssue.sizeBytes}
+          initial={spaceIssue.preflight}
+          onCancel={() => setSpaceIssue(null)}
+          onProceed={() => {
+            setSpaceIssue(null);
+            void confirmAndDownload(null);
+          }}
+        />
+      )}
 
       {shot && (
         <div

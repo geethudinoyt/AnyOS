@@ -169,14 +169,14 @@ export const FACTS: Record<string, DistroFacts> = {
     installer: "Pop!_OS installer",
     init: "systemd",
   },
-  "zorin-17": {
+  "zorin-18": {
     tagline: "Windows switchers feel at home.",
     highlights: [
       "Taskbar layouts that mimic Windows 10 and 11",
       "Zorin Appearance re-themes the whole desktop in one click",
       "Ubuntu LTS underneath, so nothing is exotic",
     ],
-    packageManager: "apt · deb, flatpak",
+    packageManager: "apt - deb, flatpak",
     releaseModel: "LTS-based",
     architecture: "x86_64",
     installer: "Zorin installer",

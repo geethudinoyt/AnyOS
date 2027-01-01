@@ -129,6 +129,12 @@ export const DISTRO_META: Record<string, DistroMeta> = {
     purposes: ["Security", "Learning", "Development"],
     compat: ISO,
   },
+  "zorin-18": {
+    difficulty: "Beginner",
+    beginner: true,
+    purposes: ["Everyday", "Learning", "Development", "Gaming"],
+    compat: ISO,
+  },
 };
 
 const DEFAULT_META: DistroMeta = {

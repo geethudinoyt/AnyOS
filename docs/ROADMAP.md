@@ -1,9 +1,10 @@
 # AnyOS roadmap: the 150 upgrades
 
-Status as of AnyOS **v0.13.0** (94 done, 5 partial, 51 planned of 150; item #36 advanced to Partial with 7 of 8 distros verified). Every item from the 150-upgrade list is tracked here; items without a status in the table below are **Planned** (not implemented yet). A tickable working copy of all 150 items is in [BUILD_LIST.md](../BUILD_LIST.md).
+Status as of AnyOS **v0.14.0** (101 done, 0 partial, 49 planned of 150; every partial item is now complete). Every item from the 150-upgrade list is tracked here; items without a status in the table below are **Planned** (not implemented yet). A tickable working copy of all 150 items is in [BUILD_LIST.md](../BUILD_LIST.md).
 
 ## Legend
 
+- **Shipped v0.14.0** - all five partial items completed (#12 desktop tour, #36 eight verified distros with Zorin OS, #44 hardware editor network/USB, #97 content update progress + rollback, #100 crash recovery) plus #41 image library manager and #107 pre-download storage alerts with one-click cleanup. No partial items remain.
 - **v0.13.0 progress (no new item ticked yet)** - item #36 moved from Planned to **Partial**: six more distros added to the catalog and live boot-tested (openSUSE Tumbleweed GNOME, Fedora Workstation 45, Pop!_OS 24.04, CachyOS, Bazzite, Kali 2026.4), joining Linux Mint 22 verified earlier; automatic UEFI (OVMF) boot added for UEFI-only installer media such as Bazzite; Gaming and Security distro filters plus clearer live/installer/UEFI boot hints. elementary OS remains open pending a stable direct download URL.
 - **Shipped v0.12.0** - install previews, catalog check, glossary, update history and cached image reuse: exact app download/disk sizes and free-space warnings before installs, App catalog package check against current repositories, plain-language "What does this mean?" glossary with "Why this matters", per-PC update history in Release notes, and an explicit cached-image reuse flow. Also fixed a Packs space-warning unit bug.
 - **Shipped v0.11.0** - sharing and pack polish: guided shared-folder demo, Library app shortcuts, Pack Update and Keep/Deep-clean removal, hardware-aware Pack recommendations, Did-you-know loading/empty tips, first-command milestone, personalised What's New and the offline Help Center.
@@ -16,6 +17,18 @@ Status as of AnyOS **v0.13.0** (94 done, 5 partial, 51 planned of 150; item #36 
 - **Shipped earlier** - already delivered in v0.3.x or v0.4.x.
 - **Partial** - a useful part is shipped; the remaining part is still planned.
 - **Planned** - not implemented yet; kept on the backlog.
+
+## v0.14.0 batch (7 shipped: 5 partials completed + 2 planned)
+
+| # | Upgrade | Status | What shipped |
+| --- | --- | --- | --- |
+| 12 | Dismissible desktop tour on first Xfce login pointing out menu, terminal, files and Start Here. | **Shipped v0.14.0** | First-login four-step Tkinter tour (`anyos-tour`) launched by the checklist, highlighting the Applications menu, Terminal, Files and Start Here; Finish/Skip remembered in `tour.json`; checklist button + Desktop launcher reopen it. Verified live on Workbench. |
+| 36 | More verified desktop distros incl. Zorin OS (replaced elementary OS with owner approval). | **Shipped v0.14.0** | Zorin OS 18.2 Core added from the official kernel.org mirror, SHA-256 matched, booted to live desktop + installer welcome. All 8 named distros now verified (Mint, openSUSE, Fedora Workstation, Pop!_OS, CachyOS, Bazzite, Kali, Zorin). |
+| 41 | Image library manager: verify, rename, delete, re-download and see disk usage. | **Shipped v0.14.0** | Settings -> Storage -> Manage images and Distros -> Image library: cached image list with total/free space, catalog and in-use badges, Verify (published checksum or SHA-256), Rename/Delete unused files, in-use lock, and Re-download for catalog images. Verified live: mismatch caught, rename, delete, real Alpine re-download + verified checksum, Zorin verified (SHA-256), Workbench locked. |
+| 44 | VM hardware editor while stopped: RAM, vCPU, disk, network, USB, display. | **Shipped v0.14.0** | Tune adds Network adapter model (Virtio / Intel e1000e) and USB controller toggle to RAM/vCPU/disk/display; stored per machine and applied on next start. Verified live on Workbench (USB off removes xHCI while network works; e1000e shows Intel 82574L with SSH healthy; restored). |
+| 97 | Content-update progress dialog and an explicit "roll back this content update" button. | **Shipped v0.14.0** | Modal progress dialog during content updates; previous content snapshot; Settings "Roll back last content update" with confirmation and one-way restore of engine, Workbench pointer, markers and manifest. Verified with a real local test update + rollback in the debug app and unit tests. |
+| 100 | Crash recovery that keeps the VM alive, reopens the display and offers logs. | **Shipped v0.14.0** | Unexpected emulator exit detected from stale pid; crash dialog with summary, disk status, emulator/console logs, Copy logs, Restart & reopen display and Dismiss. Verified live by killing QEMU of My Linux PC and recovering. |
+| 107 | Storage alerts before downloads with one-click cleanup. | **Shipped v0.14.0** | Before a catalog image download, AnyOS checks the image size + 1 GB headroom; when short it shows a storage alert with exact shortfall, safe cleanup candidates, one-click "Free X & continue", and continues when enough room is available. Verified live with debug simulated free space (500 MB -> alert, cleanup 8 MB, still-needed message; 20 GB -> free 4 MB & continue to native confirmation, no download started). |
 
 ## v0.12.0 batch (5 shipped)
 
@@ -158,18 +171,18 @@ Status as of AnyOS **v0.13.0** (94 done, 5 partial, 51 planned of 150; item #36 
 | 5 | Plain-language “What does this mean?” panel for technical terms and errors, with a “Why this matters” sentence. | **Shipped v0.12.0** | Offline "What does this mean?" glossary with 17 terms, plain-language definitions and "Why this matters"; ? buttons in Tune and Settings plus command palette, and Linux Coach still handles error explanations. |
 | 9 | Automatic safe defaults for new VMs based on host capacity and free disk. | Shipped earlier | Host-aware recommended RAM/vCPU/disk defaults and one-time Workbench auto-tune (v0.4.0) plus host-capacity-aware Tune panel. |
 | 10 | Friendlier progress copy and “what’s happening now” explanations during setup and downloads. | Shipped earlier | Automatic setup streams step-by-step progress and failure explanations; Packs/Apps stream install output lines (v0.3-v0.5). |
-| 12 | Dismissible desktop tour on first Xfce login pointing out menu, terminal, files and Start Here. | Partial | First Workbench login shows the guided First Steps checklist (and it can be reopened from the Desktop); it is a checklist window rather than an animated desktop tour. |
+| 12 | Dismissible desktop tour on first Xfce login pointing out menu, terminal, files and Start Here. | **Shipped v0.14.0** | First Xfce login shows the checklist and, 650 ms later, a dismissible four-step tour (Tkinter `anyos-tour --once`) that outlines the Applications menu (steps 1-3: menu, Terminal, Files) and the Start Here desktop icon (step 4) with always-on-top highlight frames. Finish or Skip writes `tour.json` so `--once` never repeats; the checklist has a "Take the desktop tour" button and a Desktop/Applications launcher opens it any time. Verified live on Workbench (1280x800 fit display): auto-start on first login, steps 1-4 via keyboard, highlight on the Applications menu and Start Here icon, Finish (`finished_as: done`), Escape skip (`finished_as: skipped`), third `--once` run exited immediately, zero lingering processes. |
 | 15 | One-click “Start over safely” dialog that explains exactly what is kept and what is removed. | Shipped earlier | Settings > Start over explains kept vs removed items before resetting. |
 | 17 | Persist installed app state across restarts like Packs now do. | Shipped v0.5.0 | Installed apps are recorded in ~/.local/share/anyos/apps/<id>.list inside the guest and read back by the Apps page after restarts; Uninstall removes only packages recorded at install time. |
 | 29 | Disk-space warning before installs: “This needs X GB inside Linux; Y GB free.” | **Shipped v0.12.0** | Exact apt download/disk preview before app installs (`preview_app_install`), free-space warnings in Apps and Packs confirmations and pack cards, plus live storage alerts/extension. Verified live with Blender (89 MB download / 390 MB disk / 51.9 GB free) and Packs Containers. |
-| 36 | More verified desktop distros: Fedora Workstation, Pop!_OS, Linux Mint, elementary, openSUSE Tumbleweed, CachyOS, Bazzite, Kali. | **Partial (v0.13.0)** | **7 of 8 verified.** Linux Mint 22 Cinnamon live desktop (verified 2027-01-01 on v0.12.0); openSUSE Tumbleweed GNOME Live desktop + welcome tour; Fedora Workstation 45 booted to its Anaconda installer (auto-install progressed through software installation to boot-loader setup); Pop!_OS 24.04 COSMIC live desktop + installer; CachyOS KDE Plasma live desktop + CachyOS Hello; Bazzite KDE Plasma live desktop + Bazzite Portal after adding UEFI (OVMF pflash) boot; Kali Linux 2026.4 installer language screen. Each image matched its official SHA-256 and booted in the real debug app with a deleted test VM afterward; evidence screenshots in `docs/media/v013-*.jpg`. **Remaining gap: elementary OS** - the official site only offers expiring token download links and no stable direct HTTPS ISO URL was found. |
-| 44 | VM hardware editor while stopped: RAM, vCPU, disk, network, USB, display. | Partial | Tune edits RAM, vCPU, disk (stopped) and display/3D mode; network/USB device editing is not in the panel. |
+| 36 | More verified desktop distros: Fedora Workstation, Pop!_OS, Linux Mint, Zorin OS, openSUSE Tumbleweed, CachyOS, Bazzite, Kali. | **Shipped v0.14.0** | **All 8 verified.** Linux Mint 22 Cinnamon, openSUSE Tumbleweed GNOME, Fedora Workstation 45 (installer), Pop!_OS 24.04 COSMIC, CachyOS KDE Plasma, Bazzite KDE Plasma (UEFI OVMF), Kali 2026.4 installer verified in v0.12.0-v0.13.0; **Zorin OS 18.2 Core** (`zorin-18`, 4,227,858,432 B, SHA-256 `af074bb908490b31a9ccb0ae728b77a0928c8b53b35d0a527e772c94b01bbeac`, official kernel.org mirror) booted to the live desktop wallpaper and the "Install / Try Zorin OS" welcome window in v0.14.0 (evidence `docs/media/v014-zorin-18.jpg`). elementary OS was replaced by Zorin OS with the owner's explicit approval after elementary's official site switched to expiring token links and no stable direct HTTPS ISO URL was found. |
+| 44 | VM hardware editor while stopped: RAM, vCPU, disk, network, USB, display. | **Shipped v0.14.0** | Tune now edits RAM, vCPU, disk, display/3D, performance mode plus **Network adapter** (Virtio or Intel e1000e) and **USB controller** (xHCI + tablet on/off) while stopped (applies next start). Stored in the machine record (`network_model`, `usb_enabled`, plus a per-machine MAC generated for new machines); QEMU uses `e1000e` or `virtio-net-pci` and conditionally adds `qemu-xhci`/`usb-tablet`. Verified live on Workbench: USB off removed the xHCI controller while networking stayed up; switching to Intel e1000e showed "Intel Corporation 82574L Gigabit Network Connection" and SSH/agent worked; restored Virtio + USB and the xHCI controller returned. |
 | 45 | Live disk growth for Linux guests, expanding partitions and filesystems through the agent. | Shipped earlier | Live disk growth via QEMU block_resize + online growpart/resize2fs or XFS/btrfs/LVM (v0.4.0) and automatic low-storage alerts with live extension (v0.4.1). |
 | 48 | Audio output from guest to Windows with a volume/mute control. | **Shipped v0.7.0** | Desktop toolbar Machine sound popover: volume 0-100 % and mute over SSH/PulseAudio; verified live. |
 | 51 | Seamless/fullscreen toggle with remembered window size and position. | **Shipped v0.7.0** | Window bounds remembered and restored, clamped on-screen; fullscreen toggle Ctrl+Alt+Shift+F remains. |
 | 55 | Restore-point browser with timestamps, notes, sizes and delete. | Shipped earlier | Named restore points with timestamps, labels and Delete in Backups; full VM backups list size/date and restore as a new machine (v0.4.0). |
-| 97 | Content-update progress dialog and an explicit “roll back this content update” button. | Partial | A failed engine update automatically falls back to the previous engine at start; there is no interactive rollback button for content updates yet. |
-| 100 | Crash recovery that keeps the VM alive, reopens the display and offers logs. | Partial | Display auto-reconnect, machine state reconciliation after crashes and storage safety net exist; there is no dedicated crash report/reopen flow with logs. |
+| 97 | Content-update progress dialog and an explicit "roll back this content update" button. | **Shipped v0.14.0** | Installing Engine/Workbench content now shows a modal **Content update progress** dialog (phase title, message, progress bar, bytes, speed) and snapshots the previous content state before touching files. Settings then shows **Roll back last content update** with a confirmation dialog listing Engine/Workbench versions; rollback swaps the engine directory, Workbench pointer, markers and cached manifest back one-way and records an update-history entry. Verified with a real local Workbench content update + rollback in the debug app (progress dialog observed for both update and rollback, pointer/marker/manifest swapped to 0.14.0-test and restored to 0.8.0, newer image kept for existing machines, rollback row disappears) plus unit tests for Workbench and engine rollback. |
+| 100 | Crash recovery that keeps the VM alive, reopens the display and offers logs. | **Shipped v0.14.0** | A record whose emulator pid is set but no longer alive is reported as `crashed`; the App shows a **Crash recovery** dialog with the machine name, disk-intact status, summary, copyable Emulator and Console log tails, **Restart & reopen display** and **Dismiss** (Escape dismisses through the audited backend path). Restart starts the same disk and reopens the display; the existing display reconnect/suspend handling and reconciliation still cover transient display loss. Verified live: killed QEMU of My Linux PC, dialog appeared with 1.3 KB emulator + 4.2 KB console log, Restart & reopen brought the same VM back running with the display overlay; unit test covers stale-pid crash detection. |
 | 103 | “Run self-test” button covering engine, Workbench, shares, network and agent end to end. | **Shipped v0.6.0** | run_self_test covers engine, Workbench, content, WHPX, disk, display, agent, share round-trip, network and forwards; verified live. |
 | 109 | In-app release-notes viewer for app and content updates. | **Shipped v0.10.0** | In-app Release notes & update history viewer for app versions and Engine/Workbench content notes; verified in Settings with Escape close. |
 | 145 | “Explain this command/error” button on selected terminal text and toast errors. | **Shipped v0.10.0** | Terminal toolbar Explain selection sends text to Linux Coach; every error toast offers an Explain action that prefills Coach; verified live. |
@@ -192,7 +205,7 @@ Status as of AnyOS **v0.13.0** (94 done, 5 partial, 51 planned of 150; item #36 
 | 9 | Automatic safe defaults for new VMs based on host capacity and free disk. | Shipped earlier |
 | 10 | Friendlier progress copy and “what’s happening now” explanations during setup and downloads. | Shipped earlier |
 | 11 | Guided shared-folder demo: drop a file on Windows, see it in Linux, send one back. | Shipped v0.11.0 |
-| 12 | Dismissible desktop tour on first Xfce login pointing out menu, terminal, files and Start Here. | Partial |
+| 12 | Dismissible desktop tour on first Xfce login pointing out menu, terminal, files and Start Here. | Shipped v0.14.0 |
 | 13 | Keyboard shortcut overlay (`Ctrl+?`) for both AnyOS and the guest desktop. | Shipped v0.5.1 |
 | 14 | “Did you know?” tips in loading, empty and success states. | Shipped v0.11.0 |
 | 15 | One-click “Start over safely” dialog that explains exactly what is kept and what is removed. | Shipped earlier |
@@ -226,15 +239,15 @@ Status as of AnyOS **v0.13.0** (94 done, 5 partial, 51 planned of 150; item #36 
 
 | # | Upgrade | Status |
 | --- | --- | --- |
-| 36 | More verified desktop distros: Fedora Workstation, Pop!_OS, Linux Mint, elementary, openSUSE Tumbleweed, CachyOS, Bazzite, Kali. | Partial (7/8 verified; elementary pending stable URL) |
+| 36 | More verified desktop distros: Fedora Workstation, Pop!_OS, Linux Mint, Zorin OS, openSUSE Tumbleweed, CachyOS, Bazzite, Kali. | Shipped v0.14.0 (8/8 verified; elementary replaced by Zorin OS with owner approval) |
 | 37 | Distro filters and sorting by size, difficulty, desktop, family and purpose. | Shipped v0.10.0 |
 | 38 | “Best for beginners” badges based on real AnyOS testing. | Shipped v0.10.0 |
 | 39 | Compatibility badges per distro: agent, shared folders, clipboard, auto-resize, snapshots. | Shipped v0.10.0 |
 | 40 | Custom ISO wizard with automatic distro detection and metadata suggestions. | Shipped v0.10.0 |
-| 41 | Image library manager: verify, rename, delete, re-download and see disk usage. | Planned |
+| 41 | Image library manager: verify, rename, delete, re-download and see disk usage. | Shipped v0.14.0 |
 | 42 | Explicit “reuse this image” flow for creating a second VM from cached images. | Shipped v0.12.0 |
 | 43 | VM clone, rename, duplicate, archive and export/import (`.qcow2`/`.ova`). | Planned |
-| 44 | VM hardware editor while stopped: RAM, vCPU, disk, network, USB, display. | Partial |
+| 44 | VM hardware editor while stopped: RAM, vCPU, disk, network, USB, display. | Shipped v0.14.0 |
 | 45 | Live disk growth for Linux guests, expanding partitions and filesystems through the agent. | Shipped earlier |
 | 46 | Drag-and-drop files onto a VM card to copy them into the machine. | Planned |
 | 47 | USB passthrough with a clear device picker. | Planned |
@@ -302,17 +315,17 @@ Status as of AnyOS **v0.13.0** (94 done, 5 partial, 51 planned of 150; item #36 
 | # | Upgrade | Status |
 | --- | --- | --- |
 | 96 | ⭐ Update channel selector (Stable/Beta) plus notify/download/install preferences. (highlighted) | Shipped v0.5.0 |
-| 97 | Content-update progress dialog and an explicit “roll back this content update” button. | Partial |
+| 97 | Content-update progress dialog and an explicit "roll back this content update" button. | Shipped v0.14.0 |
 | 98 | Doctor detail view with per-check “Fix” and “Re-run this check” buttons. | Shipped v0.6.0 | Settings → Self-check: every row has Re-run (`doctor_check_one`) and repairable rows have Fix (`doctor_fix`); new Shared folders check. Verified live by breaking and fixing the share folder. |
 | 99 | Diagnostics bundle export (logs, versions, disk checks) with a privacy preview. | Shipped v0.5.1 |
-| 100 | Crash recovery that keeps the VM alive, reopens the display and offers logs. | Partial |
+| 100 | Crash recovery that keeps the VM alive, reopens the display and offers logs. | Shipped v0.14.0 |
 | 101 | Update history: installed versions, dates, signatures and changelog. | Shipped v0.12.0 |
 | 102 | Settings and machine-config backup/restore across PCs. | Shipped v0.5.1 |
 | 103 | “Run self-test” button covering engine, Workbench, shares, network and agent end to end. | Shipped v0.6.0 | `run_self_test`: engine, Workbench, content, WHPX, disk, display stream, agent, shared-folder round-trip, Linux network and port forwards. Verified live (running 10 passed/1 skipped, stopped 6/5, Safe mode 9/2). |
 | 104 | Safe-mode launch without packs/shares to isolate problems. | Shipped v0.6.0 | Safe mode start from the machine card: no folder sync, port forwards, audio, agent install or starter extras; always VNC; cleared on stop; pill on card and desktop toolbar. Verified live. |
 | 105 | Per-component repair actions for engine, Workbench, agent and shared folders. | Shipped v0.6.0 | Per-component repair in Settings → Self-check and insights → Self-test: engine, Workbench, guest agent, shared folders. Verified live: share, agent and engine; Workbench shares the engine path (both verified live). |
 | 106 | Full offline Help Center installed with the app. | Shipped v0.11.0 |
-| 107 | Storage alerts before downloads with one-click cleanup. | Planned |
+| 107 | Storage alerts before downloads with one-click cleanup. | Shipped v0.14.0 |
 | 108 | Health badges and “why is this machine slow?” diagnostics for every VM. | Shipped v0.6.0 | Library health badges (Healthy / Needs attention / Problem + reason) from `list_vm_health`, and `why_is_it_slow` findings with action buttons. Verified live: boot warning, healthy, and memory-pressure warning. |
 | 109 | In-app release-notes viewer for app and content updates. | Shipped v0.10.0 |
 | 110 | “Report a problem” that prepares a local report the user can review before sending. | Shipped v0.5.1 |
@@ -374,14 +387,18 @@ Status as of AnyOS **v0.13.0** (94 done, 5 partial, 51 planned of 150; item #36 
 
 ## Summary counts
 
+- Shipped v0.14.0: 7
+- Shipped v0.12.0: 5
+- Shipped v0.11.0: 9
+- Shipped v0.10.0: 15
 - Shipped v0.8.0: 13
 - Shipped v0.7.0: 11
 - Shipped v0.6.0: 10
 - Shipped v0.5.1: 15
 - Shipped v0.5.0: 11
 - Shipped earlier: 5
-- Partial: 13
-- Planned: 72
+- Partial: 0
+- Planned: 49
 - Total: 150
 
 ## Backlog principles

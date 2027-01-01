@@ -865,6 +865,11 @@ pub async fn bootstrap_install_update(app: AppHandle) -> Result<UpdateCheck, Str
                 free as f64 / 1024.0 / 1024.0 / 1024.0
             ));
         }
+        // Remember the state before this update so the person can explicitly
+        // roll the content update back (item #97). This is best-effort in the
+        // sense that the snapshot itself must succeed before we touch files.
+        let current_manifest = parsed_manifest().unwrap_or_else(|_| remote.clone());
+        snapshot_content_state(&store::data_dir(), &pending, &current_manifest)?;
         let overall_total: u64 = pending.iter().map(|c| c.size_bytes).sum();
         let mut done_before = 0u64;
         for c in &pending {
@@ -915,6 +920,292 @@ pub async fn bootstrap_install_update(app: AppHandle) -> Result<UpdateCheck, Str
         components: Vec::new(),
         total_download_bytes: 0,
     })
+}
+
+#[derive(Serialize, Clone, Debug, Default)]
+pub struct RollbackInfo {
+    pub available: bool,
+    pub engine_available: bool,
+    pub engine_version: Option<String>,
+    pub workbench_available: bool,
+    pub workbench_version: Option<String>,
+    pub previous_content_version: Option<String>,
+    pub current_content_version: String,
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct RollbackResult {
+    pub rolled_back: Vec<String>,
+    pub content_version: Option<String>,
+    pub message: String,
+}
+
+fn previous_manifest_file(root: &Path) -> PathBuf {
+    root.join("content-manifest.previous.json")
+}
+
+fn marker_file_at(root: &Path, id: &str) -> PathBuf {
+    root.join("installed").join(format!("{id}.json"))
+}
+
+fn read_marker_file(path: &Path) -> Option<Marker> {
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<Marker>(&raw).ok())
+}
+
+fn safe_pointer_name(root: &Path, file: &str) -> Option<String> {
+    let raw = fs::read_to_string(root.join("images").join(file)).ok()?;
+    let name = raw.trim();
+    let safe = crate::catalog::safe_image_filename(name)?;
+    if root.join("images").join(&safe).is_file() {
+        Some(safe)
+    } else {
+        None
+    }
+}
+
+fn swap_file_contents(a: &Path, b: &Path) -> Result<bool, String> {
+    if !a.is_file() || !b.is_file() {
+        return Ok(false);
+    }
+    let left = fs::read(a).map_err(|e| e.to_string())?;
+    let right = fs::read(b).map_err(|e| e.to_string())?;
+    fs::write(a, right).map_err(|e| e.to_string())?;
+    fs::write(b, left).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+/// Copy the state files touched by a content update into `.previous`
+/// companions before the installer rotates anything. Only components that are
+/// actually pending are snapshotted, so a Workbench-only update never claims
+/// an unrelated engine rollback.
+fn snapshot_content_state(
+    root: &Path,
+    pending: &[Component],
+    current_manifest: &Manifest,
+) -> Result<(), String> {
+    let previous = previous_manifest_file(root);
+    fs::write(
+        &previous,
+        serde_json::to_vec_pretty(current_manifest).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| format!("Could not save a rollback copy of the content manifest: {e}"))?;
+    for c in pending {
+        match c.id.as_str() {
+            "engine" => {
+                let marker = marker_file_at(root, "engine");
+                if marker.is_file() {
+                    fs::copy(&marker, marker_file_at(root, "engine.previous")).map_err(|e| {
+                        format!("Could not save a rollback copy of the engine marker: {e}")
+                    })?;
+                }
+            }
+            "workbench" => {
+                let marker = marker_file_at(root, "workbench");
+                if marker.is_file() {
+                    fs::copy(&marker, marker_file_at(root, "workbench.previous")).map_err(|e| {
+                        format!("Could not save a rollback copy of the Workbench marker: {e}")
+                    })?;
+                }
+                let pointer = root.join("images").join("workbench.current");
+                if pointer.is_file() {
+                    fs::copy(&pointer, root.join("images").join("workbench.previous")).map_err(
+                        |e| format!("Could not save a rollback copy of workbench.current: {e}"),
+                    )?;
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn rollback_info_at(root: &Path) -> RollbackInfo {
+    let prev_manifest = fs::read_to_string(previous_manifest_file(root))
+        .ok()
+        .and_then(|raw| parse_manifest(&raw).ok());
+    let engine_prev_marker = read_marker_file(&marker_file_at(root, "engine.previous"));
+    let engine_prev_dir = root.join("runtime").join("qemu.previous");
+    let engine_available =
+        engine_prev_dir.join("qemu-system-x86_64.exe").is_file() && engine_prev_marker.is_some();
+    let engine_version = engine_prev_marker
+        .as_ref()
+        .map(|m| m.version.clone())
+        .or_else(|| {
+            prev_manifest
+                .as_ref()
+                .and_then(|m| m.components.iter().find(|c| c.id == "engine"))
+                .map(|c| c.version.clone())
+        });
+
+    let wb_prev_marker = read_marker_file(&marker_file_at(root, "workbench.previous"));
+    let wb_prev_pointer = safe_pointer_name(root, "workbench.previous");
+    let wb_current_pointer = safe_pointer_name(root, "workbench.current");
+    let workbench_available = wb_prev_pointer.is_some()
+        && wb_prev_pointer != wb_current_pointer
+        && wb_prev_marker.is_some();
+    let workbench_version = wb_prev_marker
+        .as_ref()
+        .map(|m| m.version.clone())
+        .or_else(|| {
+            prev_manifest
+                .as_ref()
+                .and_then(|m| m.components.iter().find(|c| c.id == "workbench"))
+                .map(|c| c.version.clone())
+        });
+
+    let previous_content_version = prev_manifest.as_ref().map(|m| m.version.clone());
+    let current_content_version = fs::read_to_string(root.join("content-manifest.json"))
+        .ok()
+        .and_then(|raw| serde_json::from_str::<Manifest>(&raw).ok())
+        .map(|m| m.version)
+        .unwrap_or_default();
+    RollbackInfo {
+        available: engine_available || workbench_available,
+        engine_available,
+        engine_version,
+        workbench_available,
+        workbench_version,
+        previous_content_version,
+        current_content_version,
+    }
+}
+
+/// Roll back the files touched by the last content update (item #97). The
+/// operation only runs while every machine is stopped. After the swap the
+/// newer engine directory and the snapshot companions are removed, so the
+/// rollback is one-way and the button disappears until the next update.
+fn rollback_content_at(root: &Path) -> Result<RollbackResult, String> {
+    let info = rollback_info_at(root);
+    if !info.available {
+        return Err(
+            "There is no previous content update to roll back yet. Install a content update first."
+                .into(),
+        );
+    }
+    let mut rolled_back: Vec<String> = Vec::new();
+
+    if info.engine_available {
+        let runtime = root.join("runtime");
+        let current = runtime.join("qemu");
+        let previous = runtime.join("qemu.previous");
+        let temp = runtime.join("qemu.rollback-tmp");
+        if temp.exists() {
+            fs::remove_dir_all(&temp).map_err(|e| e.to_string())?;
+        }
+        fs::rename(&current, &temp).map_err(|e| {
+            format!("Could not move the current engine aside (is a machine still running?): {e}")
+        })?;
+        if let Err(e) = fs::rename(&previous, &current) {
+            let _ = fs::rename(&temp, &current);
+            return Err(format!("Could not restore the previous engine: {e}"));
+        }
+        if let Err(e) = fs::rename(&temp, &previous) {
+            return Err(format!("The previous engine was restored, but the newer copy could not be parked for cleanup: {e}"));
+        }
+        swap_file_contents(
+            &marker_file_at(root, "engine"),
+            &marker_file_at(root, "engine.previous"),
+        )?;
+        rolled_back.push("Engine".into());
+    }
+
+    if info.workbench_available {
+        swap_file_contents(
+            &root.join("images").join("workbench.current"),
+            &root.join("images").join("workbench.previous"),
+        )?;
+        swap_file_contents(
+            &marker_file_at(root, "workbench"),
+            &marker_file_at(root, "workbench.previous"),
+        )?;
+        rolled_back.push("Workbench".into());
+    }
+
+    // Restore the content manifest that was effective before the update. When
+    // no cached manifest existed before (fresh install), the snapshot is the
+    // baked manifest; keep the previous file until cleanup below.
+    let cached = root.join("content-manifest.json");
+    let previous_manifest = previous_manifest_file(root);
+    if previous_manifest.is_file() {
+        if cached.is_file() {
+            swap_file_contents(&cached, &previous_manifest)?;
+        } else {
+            fs::copy(&previous_manifest, &cached).map_err(|e| e.to_string())?;
+        }
+    }
+
+    // One-way rollback cleanup: the newer engine copy lives in qemu.previous
+    // now; remove it with the snapshot companions. Newer Workbench images stay
+    // on disk because existing overlays may still reference them.
+    if info.engine_available {
+        let _ = fs::remove_dir_all(root.join("runtime").join("qemu.previous"));
+    }
+    let _ = fs::remove_file(marker_file_at(root, "engine.previous"));
+    let _ = fs::remove_file(marker_file_at(root, "workbench.previous"));
+    let _ = fs::remove_file(root.join("images").join("workbench.previous"));
+    let _ = fs::remove_file(previous_manifest_file(root));
+
+    let content_version = info.previous_content_version.clone();
+    let message = format!(
+        "Rolled back the last content update ({}).",
+        rolled_back.join(" and ")
+    );
+    Ok(RollbackResult {
+        rolled_back,
+        content_version,
+        message,
+    })
+}
+
+/// Check whether a previous content update is available for rollback.
+#[tauri::command]
+pub fn bootstrap_rollback_info() -> RollbackInfo {
+    let mut info = rollback_info_at(&store::data_dir());
+    if let Ok(manifest) = parsed_manifest() {
+        info.current_content_version = manifest.version;
+    }
+    info
+}
+
+/// Roll back the last Engine/Workbench content update to its previous version.
+#[tauri::command]
+pub async fn bootstrap_rollback_content(app: AppHandle) -> Result<RollbackResult, String> {
+    if SETUP_RUNNING.swap(true, Ordering::SeqCst) {
+        return Err(
+            "Another setup, update or repair is already running. Wait for it to finish.".into(),
+        );
+    }
+    let outcome: Result<RollbackResult, String> = async {
+        if store::list().iter().any(crate::vm::record_alive) {
+            return Err(
+                "Shut down your running Linux machines before rolling back a content update."
+                    .into(),
+            );
+        }
+        let result = rollback_content_at(&store::data_dir())?;
+        crate::updates::append_update_history(crate::updates::UpdateHistoryEntry {
+            version: result
+                .content_version
+                .clone()
+                .unwrap_or_else(|| "previous".into()),
+            date: crate::clock::utc_rfc3339(),
+            kind: "content".into(),
+            channel: "stable".into(),
+            signed: true,
+            notes: format!(
+                "Rolled back the last content update: {}",
+                result.rolled_back.join(", ")
+            ),
+        });
+        crate::audit::record("content.rollback", &result.message);
+        emit_simple(&app, "updated", "Content rolled back", &result.message);
+        Ok(result)
+    }
+    .await;
+    SETUP_RUNNING.store(false, Ordering::SeqCst);
+    outcome
 }
 
 fn emit(app: &AppHandle, event: SetupEvent) {
@@ -2074,6 +2365,173 @@ fn extract_zip(zip_path: &Path, dest: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn test_manifest(version: &str, component_id: &str, component_version: &str) -> Manifest {
+        Manifest {
+            schema: 1,
+            version: version.into(),
+            components: vec![Component {
+                id: component_id.into(),
+                name: component_id.into(),
+                description: String::new(),
+                version: component_version.into(),
+                kind: "file".into(),
+                size_bytes: 10,
+                extract_bytes: 0,
+                sha256: "a".repeat(64),
+                urls: vec!["https://example.org/image".into()],
+                dest: format!("images/workbench-{component_version}.qcow2"),
+                required: true,
+            }],
+        }
+    }
+
+    fn test_marker(root: &Path, name: &str, version: &str) {
+        let path = marker_file_at(root, name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let marker = Marker {
+            id: name.trim_end_matches(".previous").to_string(),
+            version: version.into(),
+            sha256: "a".repeat(64),
+            installed_at: "2026-01-01T00:00:00Z".into(),
+        };
+        fs::write(path, serde_json::to_vec(&marker).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn workbench_content_update_can_be_rolled_back_after_snapshot() {
+        let root = std::env::temp_dir().join(format!(
+            "anyos-rollback-test-{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        fs::create_dir_all(root.join("images")).unwrap();
+        fs::create_dir_all(root.join("installed")).unwrap();
+        fs::write(root.join("images/workbench-0.8.0.qcow2"), b"old image").unwrap();
+        fs::write(root.join("images/workbench-1.0.0.qcow2"), b"new image").unwrap();
+        fs::write(
+            root.join("images/workbench.current"),
+            "workbench-0.8.0.qcow2\n",
+        )
+        .unwrap();
+        test_marker(&root, "workbench", "0.8.0");
+        let old_manifest = test_manifest("0.8.0", "workbench", "0.8.0");
+        let new_manifest = test_manifest("1.0.0", "workbench", "1.0.0");
+        fs::write(
+            root.join("content-manifest.json"),
+            serde_json::to_vec_pretty(&old_manifest).unwrap(),
+        )
+        .unwrap();
+
+        let pending = new_manifest.components.clone();
+        snapshot_content_state(&root, &pending, &old_manifest).unwrap();
+        // Simulate what install_component does: activate the new image, marker
+        // and cached manifest.
+        fs::write(
+            root.join("images/workbench.current"),
+            "workbench-1.0.0.qcow2\n",
+        )
+        .unwrap();
+        test_marker(&root, "workbench", "1.0.0");
+        fs::write(
+            root.join("content-manifest.json"),
+            serde_json::to_vec_pretty(&new_manifest).unwrap(),
+        )
+        .unwrap();
+
+        let info = rollback_info_at(&root);
+        assert!(info.available && info.workbench_available && !info.engine_available);
+        assert_eq!(info.workbench_version.as_deref(), Some("0.8.0"));
+        assert_eq!(info.previous_content_version.as_deref(), Some("0.8.0"));
+        assert_eq!(info.current_content_version, "1.0.0");
+
+        let result = rollback_content_at(&root).unwrap();
+        assert_eq!(result.rolled_back, vec!["Workbench".to_string()]);
+        assert_eq!(result.content_version.as_deref(), Some("0.8.0"));
+        assert_eq!(
+            fs::read_to_string(root.join("images/workbench.current"))
+                .unwrap()
+                .trim(),
+            "workbench-0.8.0.qcow2"
+        );
+        assert_eq!(
+            read_marker_file(&marker_file_at(&root, "workbench"))
+                .unwrap()
+                .version,
+            "0.8.0"
+        );
+        let restored: Manifest =
+            serde_json::from_str(&fs::read_to_string(root.join("content-manifest.json")).unwrap())
+                .unwrap();
+        assert_eq!(restored.version, "0.8.0");
+        assert!(!root.join("images/workbench.previous").exists());
+        assert!(!marker_file_at(&root, "workbench.previous").exists());
+        assert!(!previous_manifest_file(&root).exists());
+        assert!(!rollback_info_at(&root).available);
+        // The newer image stays on disk for machines that might reference it.
+        assert!(root.join("images/workbench-1.0.0.qcow2").is_file());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn engine_content_update_rolls_back_directory_and_marker() {
+        let root = std::env::temp_dir().join(format!(
+            "anyos-engine-rollback-test-{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        fs::create_dir_all(root.join("runtime/qemu")).unwrap();
+        fs::create_dir_all(root.join("installed")).unwrap();
+        fs::write(
+            root.join("runtime/qemu/qemu-system-x86_64.exe"),
+            b"old engine",
+        )
+        .unwrap();
+        test_marker(&root, "engine", "0.13.0");
+        let old_manifest = test_manifest("0.13.0", "engine", "0.13.0");
+        fs::write(
+            root.join("content-manifest.json"),
+            serde_json::to_vec_pretty(&old_manifest).unwrap(),
+        )
+        .unwrap();
+        let new_manifest = test_manifest("0.14.0", "engine", "0.14.0");
+        snapshot_content_state(&root, &new_manifest.components, &old_manifest).unwrap();
+        // Simulate the install staging rotation: current -> qemu.previous, new runtime.
+        fs::rename(
+            root.join("runtime/qemu"),
+            root.join("runtime/qemu.previous"),
+        )
+        .unwrap();
+        fs::create_dir_all(root.join("runtime/qemu")).unwrap();
+        fs::write(
+            root.join("runtime/qemu/qemu-system-x86_64.exe"),
+            b"new engine",
+        )
+        .unwrap();
+        test_marker(&root, "engine", "0.14.0");
+        fs::write(
+            root.join("content-manifest.json"),
+            serde_json::to_vec_pretty(&new_manifest).unwrap(),
+        )
+        .unwrap();
+
+        let info = rollback_info_at(&root);
+        assert!(info.available && info.engine_available && !info.workbench_available);
+        assert_eq!(info.engine_version.as_deref(), Some("0.13.0"));
+        let result = rollback_content_at(&root).unwrap();
+        assert_eq!(result.rolled_back, vec!["Engine".to_string()]);
+        assert_eq!(
+            fs::read(root.join("runtime/qemu/qemu-system-x86_64.exe")).unwrap(),
+            b"old engine"
+        );
+        assert!(!root.join("runtime/qemu.previous").exists());
+        assert_eq!(
+            read_marker_file(&marker_file_at(&root, "engine"))
+                .unwrap()
+                .version,
+            "0.13.0"
+        );
+        assert!(!rollback_info_at(&root).available);
+        let _ = fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn destinations_never_escape_the_data_folder() {

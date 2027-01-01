@@ -8,9 +8,11 @@ import {
   Loader2,
   MemoryStick,
   Monitor,
+  Network,
   RefreshCcw,
   RotateCcw,
   Save,
+  Usb,
   WifiOff,
   X,
 } from "lucide-react";
@@ -56,6 +58,10 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
     | "balanced"
     | "high";
   const [perfMode, setPerfMode] = useState<"low" | "balanced" | "high">(initialPerf);
+  const [networkModel, setNetworkModel] = useState(
+    vm.network_model === "e1000e" ? "e1000e" : "virtio",
+  );
+  const [usbEnabled, setUsbEnabled] = useState(vm.usb_enabled !== false);
   const [offline, setOffline] = useState(Boolean(vm.offline));
   const [ephemeral, setEphemeral] = useState(Boolean(vm.ephemeral));
   const [confirmReset, setConfirmReset] = useState(false);
@@ -84,6 +90,10 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
   const perfChanged = perfMode !== initialPerf;
   const offlineChanged = offline !== Boolean(vm.offline);
   const ephemeralChanged = ephemeral !== Boolean(vm.ephemeral);
+  const initialNetwork = vm.network_model === "e1000e" ? "e1000e" : "virtio";
+  const networkChanged = networkModel !== initialNetwork;
+  const usbChanged = usbEnabled !== (vm.usb_enabled !== false);
+  const hardwareChanged = networkChanged || usbChanged;
 
   const resetNow = async () => {
     setResetting(true);
@@ -122,7 +132,15 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
   const save = async () => {
     setSaving(true);
     try {
-      await api.updateVmResources(vm.id, ramGb * 1024, cpus, diskGb, perfMode);
+      await api.updateVmResources(
+        vm.id,
+        ramGb * 1024,
+        cpus,
+        diskGb,
+        perfMode,
+        networkChanged ? networkModel : null,
+        usbChanged ? usbEnabled : null,
+      );
       if (gpuChanged) await api.setVmGpuMode(vm.id, gpuMode);
       if (offlineChanged) await api.setVmOffline(vm.id, offline);
       if (ephemeralChanged) await api.setVmEphemeral(vm.id, ephemeral);
@@ -146,8 +164,10 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
               : "Machine settings updated",
           "success",
         );
-      } else if (running && (memChanged || cpuChanged || gpuChanged || perfChanged)) {
+      } else if (running && (memChanged || cpuChanged || gpuChanged || perfChanged || hardwareChanged)) {
         toast("Saved — stop and start the machine to apply the new settings", "success");
+      } else if (hardwareChanged && !ephemeralChanged && !offlineChanged) {
+        toast("Network and USB hardware saved - it applies the next time the machine starts", "success");
       } else if (perfChanged) {
         toast(
           `Performance mode set to ${modeName} — display, compositing and resources apply the next time the machine starts`,
@@ -276,6 +296,70 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
                 ? "Stop the machine to grow its disk. Disks grow but never shrink."
                 : "The virtual disk grows on demand; Linux expands its partition and filesystem on the next start."}
             </div>
+          </div>
+
+          <div className="field" style={{ marginTop: 18 }}>
+            <label>
+              <Network size={13} style={{ verticalAlign: -2, marginRight: 5 }} />
+              Network adapter
+              {vm.mac_address ? (
+                <span className="range-value" title="Hardware address (MAC)">
+                  {vm.mac_address}
+                </span>
+              ) : null}
+            </label>
+            <div className="gpu-mode-grid" role="radiogroup" aria-label="Network adapter">
+              {[
+                {
+                  id: "virtio",
+                  name: "Virtio (recommended)",
+                  desc: "Fast paravirtual network card. Best for Linux and other guests with virtio drivers (the default).",
+                },
+                {
+                  id: "e1000e",
+                  name: "Intel e1000e (compatibility)",
+                  desc: "Emulates a common Intel network card for guests that do not have virtio drivers or cannot reach the network with Virtio.",
+                },
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={networkModel === opt.id}
+                  className={`gpu-mode-option ${networkModel === opt.id ? "active" : ""}`}
+                  onClick={() => setNetworkModel(opt.id)}
+                  disabled={saving}
+                >
+                  <b>{opt.name}</b>
+                  <span>{opt.desc}</span>
+                </button>
+              ))}
+            </div>
+            <div style={{ fontSize: 11.5, color: "var(--text-3)", marginTop: 6 }}>
+              The adapter model applies the next time the machine starts. Its hardware address
+              stays the same, so Linux network settings keep working.
+            </div>
+          </div>
+
+          <div className="field" style={{ marginTop: 14 }}>
+            <label>
+              <Usb size={13} style={{ verticalAlign: -2, marginRight: 5 }} />
+              USB controller
+            </label>
+            <label className="check-line">
+              <input
+                type="checkbox"
+                aria-label="USB controller"
+                checked={usbEnabled}
+                onChange={(e) => setUsbEnabled(e.target.checked)}
+                disabled={saving}
+              />
+              <span>
+                <b>USB 3 controller (xHCI) and tablet</b> — the tablet gives the desktop display an
+                accurate pointer. Turn it off for guests that should have no USB hardware. Applies
+                the next time the machine starts.
+              </span>
+            </label>
           </div>
 
           <div className="field" style={{ marginTop: 18 }}>
@@ -423,7 +507,7 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
             )}
           </div>
 
-          {(memChanged || cpuChanged || gpuChanged || perfChanged || (offlineChanged && !running)) && running && (
+          {(memChanged || cpuChanged || gpuChanged || perfChanged || hardwareChanged || (offlineChanged && !running)) && running && (
             <div className="settings-note" style={{ color: "var(--amber)", paddingBottom: 0, marginTop: 12 }}>
               This machine is still using its current resources and display mode. Stop it and start
               it again to apply the changes.
@@ -446,7 +530,8 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
                 !gpuChanged &&
                 !perfChanged &&
                 !offlineChanged &&
-                !ephemeralChanged) ||
+                !ephemeralChanged &&
+                !hardwareChanged) ||
               (running && diskChanged)
             }
           >

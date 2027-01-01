@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
-import { Search, Download, Loader2, Check, ArrowUpRight, Plus, Star } from "lucide-react";
+import { Search, Download, Loader2, Check, ArrowUpRight, Plus, Star, HardDrive } from "lucide-react";
 import { useStore } from "../lib/store";
 import { navigate } from "../lib/router";
 import { mediaFor } from "../lib/media";
@@ -9,6 +9,9 @@ import { DistroOrb } from "../components/DistroOrb";
 import { HelpButton } from "../components/HelpButton";
 import { DidYouKnow } from "../components/DidYouKnow";
 import { AddDistroModal } from "./AddDistro";
+import { ImageLibraryModal } from "../components/ImageLibraryModal";
+import { DownloadSpaceModal } from "../components/DownloadSpaceModal";
+import type { DownloadPreflight } from "../types";
 import {
   COMPAT_LABELS,
   DIFFICULTY_ORDER,
@@ -36,16 +39,26 @@ export function Catalog({
   const [sort, setSort] = useState("featured");
   const [busy, setBusy] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [showImages, setShowImages] = useState(false);
+  const [spaceIssue, setSpaceIssue] = useState<{
+    distro: Distro;
+    sizeBytes: number;
+    preflight: DownloadPreflight;
+  } | null>(null);
   const [cached, setCached] = useState<Record<string, number>>({});
 
-  useEffect(() => {
+  const reloadCached = useCallback(() => {
     api
       .cachedImages()
       .then((list) =>
         setCached(Object.fromEntries(list.map((item) => [item.filename, item.size_bytes]))),
       )
       .catch(() => {});
-  }, [catalog.length]);
+  }, []);
+
+  useEffect(() => {
+    reloadCached();
+  }, [catalog.length, reloadCached]);
 
   const categories = useMemo(
     () => ["All", ...Array.from(new Set(catalog.map((c) => c.category)))],
@@ -102,13 +115,12 @@ export function Catalog({
     return [...filtered].sort(sorters[sort] ?? sorters.featured);
   }, [catalog, q, cat, family, desktop, level, purpose, sort]);
 
-  const get = async (d: Distro) => {
-    const cachedBytes = cached[d.filename];
+  const confirmAndDownload = async (d: Distro, cachedBytes: number | null) => {
     const isCached = cachedBytes != null;
     const yes = isCached
       ? await ask(
           `Use the cached copy of ${d.name} ${d.version} already on this PC?\n\n` +
-            `It is about ${formatSize(cachedBytes / 1024 / 1024)} and will be verified, then a new virtual machine is created from it. No download is needed.`,
+            `It is about ${formatSize((cachedBytes ?? 0) / 1024 / 1024)} and will be verified, then a new virtual machine is created from it. No download is needed.`,
           { title: "Reuse cached Linux image", kind: "info" },
         )
       : await ask(
@@ -123,12 +135,32 @@ export function Catalog({
     setBusy(d.id);
     try {
       const path = await prepare(d);
+      reloadCached();
       onCreate(d, path);
     } catch (e) {
       toast(String(e), "error");
     } finally {
       setBusy(null);
     }
+  };
+
+  const get = async (d: Distro) => {
+    const cachedBytes = cached[d.filename] ?? null;
+    if (cachedBytes == null) {
+      // Storage alert before downloads (item #107): check that the image plus
+      // 1 GB of headroom fits before asking to download anything.
+      const sizeBytes = Math.max(0, d.size_mb) * 1024 * 1024;
+      try {
+        const preflight = await api.downloadPreflight(sizeBytes);
+        if (!preflight.enough) {
+          setSpaceIssue({ distro: d, sizeBytes, preflight });
+          return;
+        }
+      } catch {
+        /* If the check itself fails, let the normal download path try. */
+      }
+    }
+    await confirmAndDownload(d, cachedBytes);
   };
 
   return (
@@ -142,6 +174,9 @@ export function Catalog({
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <HelpButton topic="choose" />
+          <button className="btn" onClick={() => setShowImages(true)}>
+            <HardDrive size={15} /> Image library
+          </button>
           <button className="btn" onClick={() => setAdding(true)}>
             <Plus size={15} /> Add a distro
           </button>
@@ -416,6 +451,23 @@ export function Catalog({
         <AddDistroModal
           onClose={() => setAdding(false)}
           onAdded={(d) => navigate({ name: "distro", id: d.id })}
+        />
+      )}
+      {showImages && (
+        <ImageLibraryModal onClose={() => setShowImages(false)} onChanged={reloadCached} />
+      )}
+      {spaceIssue && (
+        <DownloadSpaceModal
+          distroName={`${spaceIssue.distro.name} ${spaceIssue.distro.version}`}
+          sizeBytes={spaceIssue.sizeBytes}
+          initial={spaceIssue.preflight}
+          onCancel={() => setSpaceIssue(null)}
+          onChanged={reloadCached}
+          onProceed={() => {
+            const issue = spaceIssue;
+            setSpaceIssue(null);
+            void confirmAndDownload(issue.distro, null);
+          }}
         />
       )}
     </div>

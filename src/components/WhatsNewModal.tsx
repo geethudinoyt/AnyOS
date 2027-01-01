@@ -20,59 +20,39 @@ function hasRunning(vms: Vm[]) {
 
 const HIGHLIGHTS: Highlight[] = [
   {
-    title: "Six more desktops ready to boot",
-    body: "openSUSE Tumbleweed GNOME, Fedora Workstation 45, Pop!_OS 24.04, CachyOS, Bazzite and Kali Linux 2026.4 are now in Distros. Every link and SHA-256 was checked and each image was booted in AnyOS; elementary OS is still waiting for a stable direct download.",
+    title: "A desktop tour on first login",
+    body: "The first Xfce login now follows the checklist with a four-step tour that outlines the Applications menu, Terminal, Files and Start Here. Finish or Skip it once and it stays out of the way; reopen it any time from the checklist.",
     relevant: () => true,
   },
   {
-    title: "UEFI boot for newer installer images",
-    body: "Bazzite and other UEFI-only ISOs now boot with the engine's built-in OVMF firmware. A UEFI badge on the catalog card and detail page marks images that use it.",
-    relevant: () => true,
-  },
-  {
-    title: "Find a gaming or security desktop faster",
-    body: "Distros adds Gaming and Security purposes plus Performance, Gaming and Security categories. Filter for Gaming to see Pop!_OS, CachyOS and Bazzite, or Security for Kali Linux.",
-    relevant: () => true,
-  },
-  {
-    title: "Know what an image will do before you start it",
-    body: "The New virtual machine dialog now says whether an ISO boots a live desktop, runs an installer, or needs UEFI mode, so there are no surprises after Create & Start.",
-    relevant: () => true,
-  },
-  {
-    title: "Exact size before installing an app",
-    body: "Apps now checks the package simulation first and shows exactly how much will be downloaded and installed, with a clear “This needs about X inside Linux; Y free.” warning when disk space is tight. Packs confirmations and cards use the same warning.",
-    relevant: () => true,
-  },
-  {
-    title: "Check the app catalog against your machine",
-    body: "On a running apt-based machine, Check catalog refreshes its package lists and verifies every catalog package name, telling you if anything is missing so an install never fails halfway.",
+    title: "Tune network and USB hardware",
+    body: "Tune now edits the network adapter model (Virtio or Intel e1000e) and the USB controller/tablet alongside RAM, vCPU, disk and display. Changes apply on the next start and your network address stays the same.",
     relevant: (vms) => hasMachine(vms),
   },
   {
-    title: "“What does this mean?” in plain words",
-    body: "A new offline glossary explains 17 technical terms with a Why this matters sentence. Look for the small ? buttons beside key labels in Tune and Settings, or open it from the command palette.",
+    title: "Content updates show progress and can be rolled back",
+    body: "Installing an Engine or Workbench update opens a progress dialog. Afterwards, Settings shows Roll back last content update so you can restore the previous Engine and Workbench with one confirmed click.",
     relevant: () => true,
   },
   {
-    title: "Reuse images you already downloaded",
-    body: "Distros and the Library picker now show when an image is already on this PC and offer Reuse cached to create another machine from it without downloading again. A small On this PC badge marks it.",
+    title: "Crash recovery with logs",
+    body: "If a Linux machine stops unexpectedly, AnyOS keeps its disk, shows what happened, lets you read or copy the emulator and console logs, and restarts it with the display reopened in one click.",
     relevant: (vms) => hasMachine(vms),
   },
   {
-    title: "This PC's update history",
-    body: "Settings → Release notes has a new This PC tab: installed app and Engine/Workbench updates are recorded locally with version, date, channel, verified signature and release notes.",
+    title: "Zorin OS completes all 8 verified distros",
+    body: "Zorin OS 18.2 Core joined Linux Mint 22, openSUSE Tumbleweed, Fedora Workstation 45, Pop!_OS 24.04, CachyOS, Bazzite and Kali. Every partial roadmap item is now finished - 101 of 150 upgrades are done.",
+    relevant: () => true,
+  },
+  {
+    title: "Image library and storage checks before downloads",
+    body: "Settings -> Storage -> Manage images shows cached image sizes and owners, verifies checksums, renames or deletes unused files and re-downloads catalog images. Before a download that will not fit, AnyOS now shows the shortfall and frees cleanup items in one click.",
     relevant: () => true,
   },
   {
     title: "New here? Start with the Library",
     body: "Pick AnyOS Workbench or any Linux in the Library, run the four-step PC check first, and use the Help button or Help Center whenever a term is unfamiliar.",
     relevant: (vms) => !hasMachine(vms),
-  },
-  {
-    title: "A tour tailored to this PC",
-    body: "This What's New sheet picks the notes that fit what you actually have installed and running. You can always browse every app and content update in Settings → Release notes.",
-    relevant: () => true,
   },
 ];
 
@@ -93,7 +73,7 @@ export function WhatsNewModal({
   const vms = useStore((s) => s.vms);
   useEscapeKey(onClose, open);
   if (!open) return null;
-  const tailored = HIGHLIGHTS.filter((h) => h.relevant(vms)).slice(0, 5);
+  const tailored = HIGHLIGHTS.filter((h) => h.relevant(vms)).slice(0, 6);
   const personal = tailored.length < HIGHLIGHTS.length;
   return (
     <div
