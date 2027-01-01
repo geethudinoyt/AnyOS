@@ -253,7 +253,7 @@ fn lock_path() -> PathBuf {
 }
 
 fn new_job_id() -> String {
-    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+    let stamp = crate::clock::local_stamp();
     let rnd = uuid::Uuid::new_v4().simple().to_string();
     format!("b-{stamp}-{}", &rnd[..6])
 }
@@ -909,7 +909,7 @@ fn write_component_marker(comp: &crate::bootstrap::Component) -> Result<(), Stri
         "id": comp.id,
         "version": comp.version,
         "sha256": comp.sha256,
-        "installed_at": chrono::Utc::now().to_rfc3339(),
+        "installed_at": crate::clock::utc_rfc3339(),
     });
     fs::write(
         &tmp,

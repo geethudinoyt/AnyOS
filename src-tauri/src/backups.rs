@@ -194,11 +194,10 @@ fn create_inner(id: &str) -> Result<BackupInfo, String> {
         .ok_or("The AnyOS engine is not ready. Finish the Getting AnyOS Ready setup first.")?;
     let root = backups_dir();
     std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
-    let now = chrono::Utc::now();
     let base = format!(
         "{}-{}",
         safe_slug(&rec.name, "machine"),
-        now.format("%Y%m%d-%H%M%S")
+        crate::clock::utc_stamp()
     );
     let mut backup_id = base.clone();
     let mut n = 2;
@@ -224,7 +223,7 @@ fn create_inner(id: &str) -> Result<BackupInfo, String> {
             id: backup_id.clone(),
             source_vm_id: rec.id.clone(),
             name: rec.name.clone(),
-            created_at: now.to_rfc3339(),
+            created_at: crate::clock::utc_rfc3339(),
             distro_id: rec.distro_id.clone(),
             distro_name: rec.distro_name.clone(),
             source_kind: rec.source_kind.clone(),
@@ -337,7 +336,7 @@ fn restore_inner(backup_id: &str) -> Result<String, String> {
             memory_mb,
             cpus,
             disk_gb: meta.disk_gb.max(8),
-            created_at: chrono::Utc::now().to_rfc3339(),
+            created_at: crate::clock::utc_rfc3339(),
             source_kind: meta.source_kind.clone(),
             builder: false,
             iso_path: None,

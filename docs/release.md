@@ -330,6 +330,21 @@ CI run `52360409679` passed and Release workflow run `52360428401` succeeded (Wo
 
 Public bootstrap.json and latest.json report 0.6.0 with matching hashes/notes; all asset URLs return HTTP 200 with matching lengths. Release body updated with the v0.6.0 highlights.
 
+## v0.9.0 Library-first setup, AnyOS Build, security and polish
+
+Version 0.9.0 is the current source release on `main`. It has **not** been tagged or published on GitHub yet; the last published GitHub release is v0.8.0 below. It includes the Library-first setup flow, AnyOS Build CLI/MCP worker and `anyos-build connect/install/doctor`, the security/bug-hunt fixes (zip 9.9.0 and other RustSec updates, Windows builder pipe-inheritance fix, strict YAML recipes, stronger rolling checksums, atomic agent configs) and the polish round (React 19 / Vite 8 / TypeScript 7 with on-demand screens, Escape-to-close dialogs, accessible command palette, crash guard, internal single-instance guard and `time` crate). See README "What is new in v0.9.0" and `docs/AGENT_BUILD.md` for evidence.
+
+Local unsigned builds from this checkout (release profile, `createUpdaterArtifacts: false` config override):
+
+| Artifact | Size | SHA-256 |
+|---|---:|---|
+| `AnyOS_0.9.0_x64-setup.exe` | 15,080,204 bytes | `24e83db47569cdebbd7760f45ac86ec772beae5802d997e175754b2de232dba9` |
+| `AnyOS_0.9.0_x64_en-US.msi` | 17,489,920 bytes | `aaaff105bc90f2ea8b179cfb63bf42a93c06b5072e4f33a1dc3a7e3e86a96976` |
+| `anyos-build.exe` | 2,143,744 bytes | `2b9bd601a9267c91c2bcef38a5f78262c7a65cd9e05d87c4ca0b029743bfa2a0` |
+| `anyos.exe` (after bundle type patching) | 15,648,768 bytes | `1288a7090f0c2a1d12ea0a4313ca4020d863da83c9db7e653f9d1f81ef24d12b` |
+
+No v0.9.0 engine/Workbench content release or updater signatures were produced locally; push a `v0.9.0` tag to let the Release workflow build and publish those with the production signing key. The installed local Dev helper at `%LOCALAPPDATA%\AnyOS\bin\anyos-build.exe` was updated to this build and passes `doctor` and the piped-capture build test.
+
 ## v0.8.0 files, sharing & privacy
 
 Version 0.8.0 ships the next roadmap batch (13 items): a per-machine offline practice network kill switch (nftables inside Linux, live toggle and on every start); a built-in Files browser over SSH (preview, upload, download, new folder, rename, delete); shared-folder sync controls (pause/resume, Sync now, 2-60 s interval, skip names); a sync activity log; a shared-folder health check with repair; sending files to another machine; a "Send to PC (AnyOS)" Thunar right-click action; local clipboard history with an auto-clear timer and a never-remember-secrets rule; ephemeral machines that reset to a clean overlay on every shutdown (shared files kept); a secure-wipe disk option on delete; and clear secret warnings on backups and config export. See `docs/ROADMAP.md` (13 shipped v0.8.0, 11 v0.7.0, 10 v0.6.0, 15 v0.5.1, 11 v0.5.0, 5 earlier, 13 partial, 72 planned) and `docs/PLAN.md` section "v0.8.0" for E2E evidence.

@@ -3,6 +3,7 @@ import { Loader2, Rocket, TerminalSquare, MonitorSmartphone } from "lucide-react
 import { ask } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { useStore } from "../lib/store";
+import { useEscapeKey } from "../lib/useEscape";
 import { DistroOrb } from "../components/DistroOrb";
 import type { Distro, HostCapacity } from "../types";
 
@@ -31,6 +32,7 @@ export function CreateModal({
   const [profile, setProfile] = useState<string | null>(null);
   const [preset, setPreset] = useState<string | null>(null);
   const [cap, setCap] = useState<HostCapacity | null>(null);
+  useEscapeKey(onClose, !creating);
 
   useEffect(() => {
     api.hostCapacity().then(setCap).catch(() => {});

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Loader2, Plus } from "lucide-react";
 import { api } from "../lib/api";
 import { useStore } from "../lib/store";
+import { useEscapeKey } from "../lib/useEscape";
 import type { Distro } from "../types";
 
 /**
@@ -25,6 +26,7 @@ export function AddDistroModal({
   const [sha256, setSha256] = useState("");
   const [size, setSize] = useState("");
   const [busy, setBusy] = useState(false);
+  useEscapeKey(onClose, !busy);
 
   const submit = async () => {
     if (!name.trim() || !url.trim()) {

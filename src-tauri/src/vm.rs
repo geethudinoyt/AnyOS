@@ -1081,7 +1081,7 @@ pub fn create_vm_inner(mut req: CreateVmRequest) -> Result<store::VmRecord, Stri
         memory_mb: req.memory_mb,
         cpus: req.cpus,
         disk_gb: req.disk_gb,
-        created_at: chrono::Utc::now().to_rfc3339(),
+        created_at: crate::clock::utc_rfc3339(),
         source_kind: req.source_kind,
         builder: false,
         iso_path: req.iso_path,

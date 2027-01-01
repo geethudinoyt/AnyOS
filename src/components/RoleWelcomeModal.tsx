@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useStore } from "../lib/store";
+import { useEscapeKey } from "../lib/useEscape";
 
 const ROLES = [
   {
@@ -93,6 +94,7 @@ export function RoleWelcomeModal({ vmId, machineName }: { vmId: string; machineN
       setBusy(null);
     }
   };
+  useEscapeKey(() => void skip(), !busy);
 
   return (
     <div className="overlay" style={{ zIndex: 650 }}>

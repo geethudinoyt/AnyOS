@@ -372,7 +372,7 @@ fn write_marker(c: &Component) -> Result<(), String> {
         id: c.id.clone(),
         version: c.version.clone(),
         sha256: c.sha256.clone(),
-        installed_at: chrono::Utc::now().to_rfc3339(),
+        installed_at: crate::clock::utc_rfc3339(),
     };
     let tmp = path.with_extension("json.tmp");
     fs::write(
@@ -474,7 +474,7 @@ fn save_setup_choice_inner(
         mode,
         distro_id,
         distro_name,
-        created_at: chrono::Utc::now().to_rfc3339(),
+        created_at: crate::clock::utc_rfc3339(),
     };
     write_setup_choice(&choice)?;
     Ok(choice)

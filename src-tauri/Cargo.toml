@@ -1,6 +1,6 @@
 [package]
 name = "anyos"
-version = "0.8.0"
+version = "0.9.0"
 description = "Run any Linux, beautifully."
 authors = ["AnyOS Contributors"]
 edition = "2021"
@@ -31,12 +31,12 @@ futures-util = "0.3"
 uuid = { version = "1", features = ["v4", "serde"] }
 anyhow = "1"
 thiserror = "2"
-chrono = { version = "0.4", features = ["serde"] }
+time = { version = "0.3", features = ["formatting", "local-offset", "macros", "parsing"] }
 tokio-tungstenite = "0.24"
 dirs = "5"
-fatfs = "0.3"
+# `seed.rs` only formats/writes a FAT volume; the default `chrono` feature is unused.
+fatfs = { version = "0.3", default-features = false, features = ["alloc", "std"] }
 iana-time-zone = "0.1"
-tauri-plugin-single-instance = "2.0.0-rc.5"
 base64 = "0.23.1"
 tauri-plugin-updater = "2.0.0-rc.4"
 open = "5"

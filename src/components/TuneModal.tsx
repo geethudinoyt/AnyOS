@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useEscapeKey } from "../lib/useEscape";
 import {
   Cpu,
   Gauge,
@@ -59,6 +60,7 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [saving, setSaving] = useState(false);
+  useEscapeKey(onClose, !saving);
 
   useEffect(() => {
     Promise.all([

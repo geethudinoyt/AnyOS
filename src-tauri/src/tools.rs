@@ -180,7 +180,7 @@ fn backup_home_inner(id: &str) -> Result<HomeBackupInfo, String> {
     }
     let dir = backups::backups_dir();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+    let stamp = crate::clock::local_stamp();
     let filename = format!("home-{}-{stamp}.tar.gz", safe_slug(&rec.name, "machine"));
     let dest = dir.join(&filename);
     let remote = concat!(
@@ -678,7 +678,7 @@ fn build_diagnostics() -> Result<DiagnosticsBundle, String> {
     let data = store::data_dir();
     let dir = data.join("diagnostics");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+    let stamp = crate::clock::local_stamp();
     let zip_path = dir.join(format!("anyos-diagnostics-{stamp}.zip"));
     let version = env!("CARGO_PKG_VERSION");
     let doctor_report = doctor::check_now();
@@ -686,7 +686,7 @@ fn build_diagnostics() -> Result<DiagnosticsBundle, String> {
     let bootstrap_status = crate::bootstrap::status();
     let mut summary_json = serde_json::json!({
         "app_version": version,
-        "generated_at": chrono::Utc::now().to_rfc3339(),
+        "generated_at": crate::clock::utc_rfc3339(),
         "os": std::env::consts::OS,
         "arch": std::env::consts::ARCH,
         "data_dir": data.display().to_string(),
@@ -704,7 +704,7 @@ fn build_diagnostics() -> Result<DiagnosticsBundle, String> {
 
     let mut text = String::new();
     text.push_str(&format!("AnyOS {version} diagnostics\n"));
-    text.push_str(&format!("Generated: {}\n", chrono::Utc::now().to_rfc3339()));
+    text.push_str(&format!("Generated: {}\n", crate::clock::utc_rfc3339()));
     text.push_str(&format!("Data folder: {}\n", data.display()));
     text.push_str(&format!(
         "Engine: found={} version={} WHPX={}\n",
@@ -885,7 +885,7 @@ pub struct ConfigImportResult {
 fn build_config_file() -> ConfigFile {
     ConfigFile {
         schema: 1,
-        exported_at: chrono::Utc::now().to_rfc3339(),
+        exported_at: crate::clock::utc_rfc3339(),
         app_version: env!("CARGO_PKG_VERSION").into(),
         settings: sanitized_settings(false),
         machines: store::list()

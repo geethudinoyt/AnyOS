@@ -475,7 +475,7 @@ fn install_runtime_inner(channel: &Channel<GpuEvent>) -> Result<(), String> {
     }
 
     let marker = serde_json::json!({
-        "installed_at": chrono::Utc::now().to_rfc3339(),
+        "installed_at": crate::clock::utc_rfc3339(),
         "uv_version": UV_VERSION,
         "packages": CUDA_PACKAGES,
     });

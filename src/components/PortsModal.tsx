@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ExternalLink, Loader2, Network, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useStore } from "../lib/store";
+import { useEscapeKey } from "../lib/useEscape";
 import type { GuestPort } from "../types";
 
 /**
@@ -21,6 +22,7 @@ export function PortsModal({ vmId, onClose }: { vmId: string; onClose: () => voi
   const [error, setError] = useState<string | null>(null);
   const [guestPorts, setGuestPorts] = useState<GuestPort[]>([]);
   const [loadingPorts, setLoadingPorts] = useState(false);
+  useEscapeKey(onClose, !busy);
 
   const running = vm?.running ?? false;
   useEffect(() => {

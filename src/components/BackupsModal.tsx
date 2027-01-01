@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ask } from "@tauri-apps/plugin-dialog";
+import { useEscapeKey } from "../lib/useEscape";
 import {
   Archive,
   Clock,
@@ -55,6 +56,7 @@ export function BackupsModal({ vmId, onClose }: { vmId?: string | null; onClose:
   const [error, setError] = useState<string | null>(null);
   const [homeResult, setHomeResult] = useState<string | null>(null);
   const [compactResult, setCompactResult] = useState<string | null>(null);
+  useEscapeKey(onClose, !busy);
 
   const load = useCallback(async () => {
     setLoading(true);

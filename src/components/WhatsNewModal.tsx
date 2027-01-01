@@ -1,12 +1,12 @@
 import { Sparkles, X } from "lucide-react";
+import { useEscapeKey } from "../lib/useEscape";
 
 const HIGHLIGHTS = [
-  ["Offline practice machines", "A per-VM network kill switch blocks internet and LAN access from inside Linux while the terminal, agent and shared-folder sync keep working. Toggle it in Tune; it applies instantly on a running machine and on every start."],
-  ["Files without leaving AnyOS", "Machine insights has a new Files tab: browse the Linux filesystem over SSH, preview text files, upload from Windows, download, create folders, rename and delete (writes stay inside the Linux home folder)."],
-  ["Sharing you can control", "The new Sharing tab can pause or resume folder sync, set the check interval, skip folder names, sync now, show the sync activity log, run a shared-folder health check with one-click repair, and send shared files to another machine."],
-  ["Send to PC and clipboard history", "Right-click files in Xfce's Thunar and choose Send to PC to copy them into the shared folder. Text you copy is remembered in a local clipboard history that forgets itself after 5 minutes and never stores passwords, tokens or keys."],
-  ["Ephemeral machines and secure delete", "Ephemeral machines reset to a clean copy of the base image on every shutdown while the shared folder is kept. Deleting a machine can securely overwrite its disk first."],
-  ["Honest secret warnings", "Backups now spell out that full-disk copies are not encrypted and can contain saved passwords and keys, and config export confirms secrets are removed before the file is written."],
+  ["A faster, lighter window", "AnyOS now starts on the latest interface stack: React 19, Vite 8, TypeScript 7, framer-motion 15 and lucide-react 1.98. Screens, the terminal and the desktop viewer load only when you open them, so the Library appears sooner and the first bundle is much smaller."],
+  ["Dialogs that feel native", "Escape now closes every dialog: Backups, Tune, Ports, Add a distro, New virtual machine and this What's New sheet. The command palette returns focus to wherever you were, and keyboard selection is announced to screen readers."],
+  ["Safer when things go wrong", "A new crash guard replaces a blank window with a clear message, the error details, a Copy button and a Reload button. Your machines and shared folders are never touched by an interface error."],
+  ["Cleaner engine, smaller footprint", "The single-instance guard is built in, so AnyOS no longer pulls a D-Bus stack into the dependency graph. Date handling moved to the maintained time crate, the FAT seed writer no longer carries an unused date feature, and the lockfile was refreshed with no known vulnerabilities."],
+  ["Polish from real use", "Settings collects the account fields in a proper form, native controls follow the dark theme, the password helper no longer triggers browser form warnings, and buttons, checkboxes and dialog focus states are clearer."],
 ];
 
 /**
@@ -22,6 +22,7 @@ export function WhatsNewModal({
   version: string;
   onClose: () => void;
 }) {
+  useEscapeKey(onClose, open);
   if (!open) return null;
   return (
     <div

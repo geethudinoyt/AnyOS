@@ -57,14 +57,25 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
   const vms = useStore((s) => s.vms);
 
   useEffect(() => {
     if (open) {
+      // Remember where the person was so closing the palette returns focus
+      // there instead of dropping it at the top of the page.
+      const focused = document.activeElement;
+      returnFocus.current = focused instanceof HTMLElement ? focused : null;
       setQuery("");
       setActive(0);
       // Focus after the overlay is painted.
-      window.setTimeout(() => inputRef.current?.focus(), 0);
+      const timer = window.setTimeout(() => inputRef.current?.focus(), 0);
+      return () => window.clearTimeout(timer);
+    }
+    const target = returnFocus.current;
+    returnFocus.current = null;
+    if (target && document.contains(target)) {
+      window.setTimeout(() => target.focus(), 0);
     }
   }, [open]);
 
@@ -243,7 +254,12 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
             ref={inputRef}
             className="palette-input"
             type="text"
+            role="combobox"
             aria-label="Search commands"
+            aria-expanded="true"
+            aria-controls="palette-listbox"
+            aria-autocomplete="list"
+            aria-activedescendant={visible[active] ? `palette-item-${active}` : undefined}
             placeholder="Type a command or search machines…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -252,17 +268,23 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
           />
           <kbd className="palette-kbd">Esc</kbd>
         </div>
-        <div className="palette-list" role="listbox" aria-label="Commands">
+        <div id="palette-listbox" className="palette-list" role="listbox" aria-label="Commands">
           {visible.length === 0 && (
-            <div className="palette-empty">No commands match “{query.trim()}”.</div>
+            <div className="palette-empty" role="status">
+              No commands match “{query.trim()}”.
+            </div>
           )}
           {visible.map((item, index) => {
             const Icon = item.icon;
             const showGroup = item.group !== lastGroup;
             lastGroup = item.group;
             return (
-              <div key={item.id}>
-                {showGroup && <div className="palette-group">{item.group}</div>}
+              <div key={item.id} role="presentation">
+                {showGroup && (
+                  <div className="palette-group" role="presentation">
+                    {item.group}
+                  </div>
+                )}
                 <button
                   type="button"
                   id={`palette-item-${index}`}

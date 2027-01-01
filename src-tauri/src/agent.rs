@@ -444,7 +444,7 @@ fn changed_since(e: &Entry, baseline: &Seen) -> bool {
 }
 
 fn conflict_target(host_dir: &Path, rel: &Path) -> PathBuf {
-    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+    let stamp = crate::clock::local_stamp();
     let parent = rel.parent().unwrap_or_else(|| Path::new(""));
     let stem = rel.file_stem().and_then(|s| s.to_str()).unwrap_or("file");
     let ext = rel.extension().and_then(|s| s.to_str());
@@ -924,7 +924,7 @@ pub async fn sync_loop(
             append_activity(
                 &state_path,
                 &SyncEvent {
-                    time: chrono::Utc::now().to_rfc3339(),
+                    time: crate::clock::utc_rfc3339(),
                     sent,
                     received,
                     deleted,

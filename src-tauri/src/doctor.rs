@@ -383,7 +383,7 @@ pub fn check_now() -> DoctorReport {
     let healthy = checks.iter().all(|c| c.status != "error");
     let repairable = checks.iter().any(|c| c.repairable && c.status != "ok");
     DoctorReport {
-        ran_at: chrono::Utc::now().to_rfc3339(),
+        ran_at: crate::clock::utc_rfc3339(),
         score,
         healthy,
         repairable,

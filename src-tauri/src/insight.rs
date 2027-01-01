@@ -75,7 +75,7 @@ pub async fn vm_metrics(id: String) -> Result<VmMetrics, String> {
     Ok(VmMetrics {
         vm_id: rec.id,
         running,
-        sampled_at: chrono::Utc::now().to_rfc3339(),
+        sampled_at: crate::clock::utc_rfc3339(),
         host,
         guest,
     })
@@ -850,7 +850,7 @@ pub fn storage_dashboard() -> StorageDashboard {
         images,
         caches,
         backups_bytes,
-        generated_at: chrono::Utc::now().to_rfc3339(),
+        generated_at: crate::clock::utc_rfc3339(),
     }
 }
 
@@ -965,7 +965,7 @@ fn disk_check_inner(id: &str, repaired: bool) -> Result<DiskCheck, String> {
         vm_id: rec.id.clone(),
         name: rec.name.clone(),
         running,
-        checked_at: chrono::Utc::now().to_rfc3339(),
+        checked_at: crate::clock::utc_rfc3339(),
         status: "ok".into(),
         summary: String::new(),
         virtual_bytes,
@@ -1358,7 +1358,7 @@ echo ANYOS_BENCH_DONE
     Ok(BenchmarkResult {
         vm_id: rec.id.clone(),
         name: rec.name.clone(),
-        ran_at: chrono::Utc::now().to_rfc3339(),
+        ran_at: crate::clock::utc_rfc3339(),
         cpu_single_ops: single,
         cpu_multi_ops: multi,
         cpu_workers: workers,

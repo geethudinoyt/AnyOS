@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import {
   Activity,
   PauseCircle,
@@ -26,12 +26,24 @@ import {
 import { useStore } from "../lib/store";
 import { api } from "../lib/api";
 import { DistroOrb } from "../components/DistroOrb";
-import { TuneModal } from "../components/TuneModal";
-import { PortsModal } from "../components/PortsModal";
-import { BackupsModal } from "../components/BackupsModal";
-import { InsightModal, type InsightTab } from "../components/InsightModal";
 import { ChooseLinux } from "../components/ChooseLinux";
+import type { InsightTab } from "../components/InsightModal";
 import type { Vm, VmHealth } from "../types";
+
+// Dialogs are loaded the first time a card action opens them; they do not
+// weigh down the Library's first paint.
+const TuneModal = lazy(() =>
+  import("../components/TuneModal").then((m) => ({ default: m.TuneModal })),
+);
+const PortsModal = lazy(() =>
+  import("../components/PortsModal").then((m) => ({ default: m.PortsModal })),
+);
+const BackupsModal = lazy(() =>
+  import("../components/BackupsModal").then((m) => ({ default: m.BackupsModal })),
+);
+const InsightModal = lazy(() =>
+  import("../components/InsightModal").then((m) => ({ default: m.InsightModal })),
+);
 
 export function Library({ onBrowse }: { onBrowse: () => void }) {
   const vms = useStore((s) => s.vms);
@@ -534,28 +546,30 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
           );
         })}
       </div>
-      {tuning && <TuneModal vm={tuning} onClose={() => setTuning(null)} />}
-      {insightFor &&
-        (() => {
-          const target = vms.find((v) => v.id === insightFor.vmId);
-          if (!target) return null;
-          return (
-            <InsightModal
-              key={`${target.id}-${insightFor.tab}`}
-              vm={target}
-              initialTab={insightFor.tab}
-              onClose={() => setInsightFor(null)}
-              onTune={() => {
-                setInsightFor(null);
-                setTuning(target);
-              }}
-            />
-          );
-        })()}
-      {portsFor && <PortsModal vmId={portsFor} onClose={() => setPortsFor(null)} />}
-      {backupsOpen && (
-        <BackupsModal vmId={backupsOpen.vmId} onClose={() => setBackupsOpen(null)} />
-      )}
+      <Suspense fallback={null}>
+        {tuning && <TuneModal vm={tuning} onClose={() => setTuning(null)} />}
+        {insightFor &&
+          (() => {
+            const target = vms.find((v) => v.id === insightFor.vmId);
+            if (!target) return null;
+            return (
+              <InsightModal
+                key={`${target.id}-${insightFor.tab}`}
+                vm={target}
+                initialTab={insightFor.tab}
+                onClose={() => setInsightFor(null)}
+                onTune={() => {
+                  setInsightFor(null);
+                  setTuning(target);
+                }}
+              />
+            );
+          })()}
+        {portsFor && <PortsModal vmId={portsFor} onClose={() => setPortsFor(null)} />}
+        {backupsOpen && (
+          <BackupsModal vmId={backupsOpen.vmId} onClose={() => setBackupsOpen(null)} />
+        )}
+      </Suspense>
     </div>
   );
 }

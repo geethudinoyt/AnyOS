@@ -38,9 +38,9 @@ Once setup finishes, the Linux desktop and its tools work offline. There is no t
 6. **Create and start** - AnyOS creates a copy-on-write overlay, cloud-init account, SSH key and shared folder; the new machine appears in the Library with a Start button. The choice is saved in `setup-choice.json`, so restarts keep going straight to the Library.
 7. **Only if you want them later** - Workbench, packs, apps and starter kits are installed on demand from the Library or Settings. Picking a distro never silently downloads the desktop image, and nothing is installed system-wide or requires an administrator prompt.
 
-## Distro-first setup and AnyOS Build (new)
+## Distro-first setup and AnyOS Build
 
-Two additions on top of v0.8.0, both verified end to end in this checkout:
+Shipped in v0.9.0 and verified end to end in this checkout:
 
 ### Engine-only setup, Library distro picker
 
@@ -62,6 +62,21 @@ Two additions on top of v0.8.0, both verified end to end in this checkout:
 - **Verified builds:** Rust first build 12.1 s (incl. one-time rustc/cargo apt install) and warm 0.8 s; ELF ran in the builder. Node build produced `dist/hello.js` that ran in the builder. Go build produced an ELF that printed `hello from Go build on linux/amd64`. Python built a wheel + sdist in 4.6 s (fixing a venv-symlink bug found during this test). Custom YAML `gcc` recipe built in 0.7 s. Exit codes 7/3 propagate; two concurrent jobs queue correctly.
 - **Hardening from the bug hunt:** fixed a Windows pipe-inheritance bug where QEMU started by a short-lived CLI kept the caller's stdout/stderr pipes open (agent harnesses capturing `--json` output could hang); the builder now launches with `bInheritHandles = FALSE`. YAML recipes reject unknown fields and wrong versions, atomic agent-config writes use `MoveFileExW` with unique backup names, rolling-image checksum fallback handles BSD lists, sidecars and versioned checksum files, and `zip` was upgraded to 9.9.0 (all three Dependabot alerts) alongside patched `serde_json`, `serde`, `zbus`, `zvariant` and `field-offset` locks; `cargo audit` reports 0 vulnerabilities.
 - **Docs:** [docs/AGENT_BUILD.md](docs/AGENT_BUILD.md) has CLI, agent connection paths, MCP tools, recipe schema, security model, honest limits and verification notes.
+
+## What is new in v0.9.0
+
+A reliability, security and polish release on top of the Library-first setup and AnyOS Build work above:
+
+- **Dependency security clean-up.** `zip` 2.6.1 -> 9.9.0 closes all three GitHub Dependabot alerts (GHSA-m665-v7pm-7grj critical, GHSA-q7v9-x93c-xqv3 high, GHSA-8hxf-qr8p-62x4 moderate); `serde_json` 1.0.157, `serde` 1.0.230, `zbus` 5.19.3, `zvariant` 5.15.2 and `field-offset` 0.3.8 were refreshed; deprecated `serde_yaml` was replaced with the maintained pure-Rust `serde-saphyr` 3.2.0; and the declared Rust version now matches the dependency MSRV (1.94). `npm audit` reports 0 vulnerabilities and `cargo audit` reports 0 vulnerabilities and 0 unignored warnings (see `.cargo/audit.toml` for the one documented Tauri optional-dependency note).
+- **Builder can no longer hang a capturing caller.** On Windows, QEMU started by `anyos-build` used to inherit the caller's stdout/stderr pipes, so `subprocess.run(..., capture_output=True)` or an agent harness could wait forever after the CLI exited. The builder now starts the engine with `CreateProcessW` and `bInheritHandles = FALSE`; a piped `build --json` from a stopped builder returns exit 0 in about 16 s.
+- **Simpler dependency graph.** The single-instance guard is now built in (`src-tauri/src/single_instance.rs`), removing `tauri-plugin-single-instance` and its Linux D-Bus stack from the dependency graph. Dates use the maintained `time` crate, and `fatfs` no longer enables its unused `chrono` feature. A second launch still exits in under a second and focuses the running window.
+- **Hardening from real failure modes.** YAML build recipes reject unknown fields and wrong versions; rolling distro checksum fallback handles BSD lists, bare-hash sidecars and versioned `*-CHECKSUM` files from mirror listings; agent config writes are atomic with unique backups; `anyos-build doctor` separates blockers from warnings; the Library picker clears stale setup progress and blocks double-clicks; MCP `initialize` only negotiates supported protocol versions.
+- **Latest interface stack, smaller startup.** React 19.3, Vite 8.4 (Rolldown/Oxc), TypeScript 7.1, `@vitejs/plugin-react` 6.4, framer-motion 15.1, lucide-react 1.98 and Tauri CLI 2.13.1. Screens, the terminal (xterm) and the desktop viewer (noVNC) load on demand: the initial JS bundle dropped from 1,164.89 kB (324.53 kB gzip) to 278.86 kB (86.61 kB gzip), with Terminal (90 kB gzip) and Display (62 kB gzip) fetched only when opened.
+- **Native-feeling dialogs and keyboard accessibility.** Escape closes Backups, Tune, Ports, Add a distro, New virtual machine, What's New, the role picker and the reset confirmation; the command palette is a proper combobox/listbox with `aria-activedescendant` and returns focus to where you were; Settings wraps account fields in a real form (no more browser password warning); native controls follow the dark `color-scheme`.
+- **Crash guard.** A renderer error now shows a calm panel with the error, a Copy button and a Reload button instead of a blank window. Verified live while developing this release.
+- **Version 0.9.0 everywhere:** `package.json`, `package-lock.json`, `Cargo.toml`, `Cargo.lock`, `tauri.conf.json`, in-app fallbacks and release workflow defaults.
+
+The v0.9.0 release is on `main`; the last published GitHub release is still v0.8.0 (see [Published release](#published-release)).
 
 ## Beyond the old VM limits (v0.4.0)
 
@@ -267,7 +282,7 @@ Installed pack state is read back from the machine and survives restarts; **Remo
 
 ## Build from source
 
-Tools: Node.js 20+, Rust (1.94+; current stable recommended), WebView2.
+Tools: Node.js 22+ (Vite 8 also supports 20.19+), Rust (1.94+; current stable recommended), WebView2.
 
 ```powershell
 git clone https://github.com/geethudinoyt/AnyOS
@@ -418,6 +433,8 @@ anyos/
 | Auto-update round-trip | ⏳ needs the next release to exist; v0.3.0/v0.3.1 installs can update to v0.4.0 in Settings (same production key) |
 
 ## Published release
+
+AnyOS 0.9.0 is the current source release on `main`. It has not been tagged on GitHub yet; build it locally with `npm ci`, `npm run build`, `npm run tauri build` or push a `v0.9.0` tag to run the Release workflow. The notes below cover the last published release.
 
 [AnyOS 0.8.0](https://github.com/geethudinoyt/AnyOS/releases/tag/v0.8.0) was published on
 2026-12-29T04:41:25Z (previous releases

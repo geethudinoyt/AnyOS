@@ -421,7 +421,7 @@ pub fn skip_welcome(id: String) -> Result<(), String> {
 pub fn mark_restore_point_saved(rec: &store::VmRecord) {
     let dir = rec.share_dir().join(".anyos-onboarding");
     if std::fs::create_dir_all(&dir).is_ok() {
-        let _ = std::fs::write(dir.join("restore-point"), chrono::Utc::now().to_rfc3339());
+        let _ = std::fs::write(dir.join("restore-point"), crate::clock::utc_rfc3339());
     }
 }
 

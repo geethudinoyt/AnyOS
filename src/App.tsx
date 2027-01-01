@@ -1,24 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Channel } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
-import { AlertTriangle, ArrowLeft, CheckCircle2, Info, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, Info, Loader2, X } from "lucide-react";
 import { TitleBar } from "./components/TitleBar";
 import { Sidebar } from "./components/Sidebar";
 import { CommandPalette } from "./components/CommandPalette";
 import { ShortcutsModal } from "./components/ShortcutsModal";
 import { WhatsNewModal } from "./components/WhatsNewModal";
 import { Library } from "./screens/Library";
-import { Catalog } from "./screens/Catalog";
-import { DistroScreen } from "./screens/Distro";
-import { Learn } from "./screens/Learn";
-import { Coach } from "./screens/Coach";
-import { Apps } from "./screens/Apps";
-import { Packs } from "./screens/Packs";
-import { Gpu } from "./screens/Gpu";
-import { Settings } from "./screens/Settings";
-import { CreateModal } from "./screens/CreateModal";
-import { Display } from "./screens/Display";
-import { TerminalScreen } from "./screens/Terminal";
 import { StorageAlertModal } from "./components/StorageAlertModal";
 import { SetupScreen } from "./screens/SetupScreen";
 import { useStore } from "./lib/store";
@@ -26,6 +15,25 @@ import { api } from "./lib/api";
 import { useWindowBounds } from "./lib/windowBounds";
 import { navigate, useRoute } from "./lib/router";
 import type { AppUpdateEvent, Distro } from "./types";
+
+// Screens and overlays load on demand so startup only pays for the Library.
+// Each module is bundled separately by Vite; the terminal (xterm) and desktop
+// viewer (noVNC) only arrive when a machine is actually opened.
+const Catalog = lazy(() => import("./screens/Catalog").then((m) => ({ default: m.Catalog })));
+const DistroScreen = lazy(() => import("./screens/Distro").then((m) => ({ default: m.DistroScreen })));
+const Learn = lazy(() => import("./screens/Learn").then((m) => ({ default: m.Learn })));
+const Coach = lazy(() => import("./screens/Coach").then((m) => ({ default: m.Coach })));
+const Apps = lazy(() => import("./screens/Apps").then((m) => ({ default: m.Apps })));
+const Packs = lazy(() => import("./screens/Packs").then((m) => ({ default: m.Packs })));
+const Gpu = lazy(() => import("./screens/Gpu").then((m) => ({ default: m.Gpu })));
+const Settings = lazy(() => import("./screens/Settings").then((m) => ({ default: m.Settings })));
+const CreateModal = lazy(() =>
+  import("./screens/CreateModal").then((m) => ({ default: m.CreateModal })),
+);
+const Display = lazy(() => import("./screens/Display").then((m) => ({ default: m.Display })));
+const TerminalScreen = lazy(() =>
+  import("./screens/Terminal").then((m) => ({ default: m.TerminalScreen })),
+);
 
 export default function App() {
   const ready = useStore((s) => s.ready);
@@ -41,7 +49,7 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
-  const [appVersion, setAppVersion] = useState("0.8.0");
+  const [appVersion, setAppVersion] = useState("0.9.0");
   const settings = useStore((s) => s.settings);
   const updateCheckStarted = useRef(false);
   const preloadStarted = useRef(false);
@@ -244,41 +252,45 @@ export default function App() {
             </div>
           )}
 
-          {route.name === "library" && (
-            <Library onBrowse={() => navigate({ name: "distros" })} />
-          )}
-          {route.name === "distros" && (
-            <Catalog onCreate={(d, p) => setTarget({ distro: d, path: p })} />
-          )}
-          {route.name === "distro" &&
-            (distro ? (
-              <DistroScreen
-                key={distro.id}
-                distro={distro}
-                onCreate={(d, p) => setTarget({ distro: d, path: p })}
-              />
-            ) : (
-              <NotFound />
-            ))}
-          {route.name === "settings" && <Settings />}
-          {route.name === "learn" && <Learn />}
-          {route.name === "coach" && <Coach />}
-          {route.name === "apps" && <Apps />}
-          {route.name === "packs" && <Packs />}
-          {route.name === "gpu" && <Gpu />}
+          <Suspense fallback={<PageLoading />}>
+            {route.name === "library" && (
+              <Library onBrowse={() => navigate({ name: "distros" })} />
+            )}
+            {route.name === "distros" && (
+              <Catalog onCreate={(d, p) => setTarget({ distro: d, path: p })} />
+            )}
+            {route.name === "distro" &&
+              (distro ? (
+                <DistroScreen
+                  key={distro.id}
+                  distro={distro}
+                  onCreate={(d, p) => setTarget({ distro: d, path: p })}
+                />
+              ) : (
+                <NotFound />
+              ))}
+            {route.name === "settings" && <Settings />}
+            {route.name === "learn" && <Learn />}
+            {route.name === "coach" && <Coach />}
+            {route.name === "apps" && <Apps />}
+            {route.name === "packs" && <Packs />}
+            {route.name === "gpu" && <Gpu />}
+          </Suspense>
         </main>
       </div>
 
-      {target && (
-        <CreateModal
-          distro={target.distro}
-          imagePath={target.path}
-          onClose={() => setTarget(null)}
-        />
-      )}
+      <Suspense fallback={null}>
+        {target && (
+          <CreateModal
+            distro={target.distro}
+            imagePath={target.path}
+            onClose={() => setTarget(null)}
+          />
+        )}
 
-      {displayVm && <Display id={displayVm} />}
-      {terminalVm && <TerminalScreen id={terminalVm} />}
+        {displayVm && <Display id={displayVm} />}
+        {terminalVm && <TerminalScreen id={terminalVm} />}
+      </Suspense>
       <StorageAlertModal />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
@@ -315,6 +327,21 @@ function NotFound() {
         <button className="btn primary" onClick={() => navigate({ name: "distros" })}>
           <ArrowLeft size={14} /> Back to distros
         </button>
+      </div>
+    </div>
+  );
+}
+
+function PageLoading() {
+  return (
+    <div
+      className="page fade-in"
+      style={{ display: "grid", placeItems: "center", minHeight: 260 }}
+      aria-busy="true"
+      aria-live="polite"
+    >
+      <div style={{ display: "flex", alignItems: "center", gap: 10, color: "var(--text-2)", fontSize: 13 }}>
+        <Loader2 size={16} className="spin" /> Loading…
       </div>
     </div>
   );

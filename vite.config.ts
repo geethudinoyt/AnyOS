@@ -5,12 +5,8 @@ import path from "node:path";
 export default defineConfig({
   plugins: [react()],
   clearScreen: false,
-  esbuild: { target: "chrome110" },
-  optimizeDeps: {
-    esbuildOptions: { target: "chrome110" },
-  },
   resolve: {
-    alias: { "@": path.resolve(__dirname, "src") },
+    alias: { "@": path.resolve(import.meta.dirname, "src") },
   },
   server: {
     port: 1420,
@@ -20,7 +16,7 @@ export default defineConfig({
   envPrefix: ["VITE_", "TAURI_"],
   build: {
     target: "chrome110",
-    minify: "esbuild",
+    minify: "oxc",
     sourcemap: false,
   },
 });

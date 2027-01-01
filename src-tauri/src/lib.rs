@@ -7,6 +7,7 @@ mod bootstrap;
 pub mod builder;
 mod catalog;
 mod clipboard;
+mod clock;
 mod display;
 mod doctor;
 mod fileshare;
@@ -23,6 +24,7 @@ mod safety;
 mod seed;
 mod selftest;
 mod settings;
+mod single_instance;
 mod storage;
 mod store;
 mod terminal;
@@ -65,19 +67,12 @@ fn fit_window_to_screen(window: &tauri::WebviewWindow) {
 }
 
 pub fn run() {
-    let builder = tauri::Builder::default();
-
     // One app, one window: a second launch focuses the first instead of
-    // fighting over the same WebView2 profile (which crashes).
-    #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-        if let Some(window) = app.get_webview_window("main") {
-            let _ = window.unminimize();
-            let _ = window.set_focus();
-        }
-    }));
+    // fighting over the same WebView2 profile (which crashes). Held for the
+    // whole lifetime of `run`, so the OS lock is released when AnyOS exits.
+    let _instance = single_instance::acquire();
 
-    builder
+    tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState {

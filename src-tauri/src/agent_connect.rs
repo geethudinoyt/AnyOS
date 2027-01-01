@@ -97,7 +97,7 @@ pub fn install_helper() -> Result<PathBuf, String> {
             .map_err(|e| format!("Could not copy the helper into {}: {e}", dest.display()))?;
         let mut old: Option<PathBuf> = None;
         if dest.exists() {
-            let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+            let stamp = crate::clock::local_stamp();
             let old_path = dest.with_file_name(format!("anyos-build.old-{stamp}.exe"));
             match fs::rename(&dest, &old_path) {
                 Ok(()) => old = Some(old_path),
@@ -437,7 +437,7 @@ fn backup_file(path: &Path) -> Result<Option<String>, String> {
     if !path.exists() {
         return Ok(None);
     }
-    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+    let stamp = crate::clock::local_stamp();
     let stem = path
         .file_name()
         .and_then(|n| n.to_str())

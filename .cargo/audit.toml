@@ -1,0 +1,10 @@
+# cargo-audit configuration for AnyOS.
+#
+# The chrono advisory below is intentionally ignored: AnyOS no longer uses
+# chrono anywhere (dates moved to `time`), and the package stays in Cargo.lock
+# only because Tauri's `serde_with` lists it as an *optional* dependency that
+# is never enabled in the resolved build graph
+# (`cargo tree -e features -i chrono` prints nothing). Remove this entry once
+# `serde_with` drops its chrono feature.
+[advisories]
+ignore = ["RUSTSEC-2026-0543"]

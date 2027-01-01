@@ -399,17 +399,47 @@ auto-detection when present.
   let it inherit the caller's stdout/stderr pipes on Windows, so a capturing
   harness never saw EOF; the builder now launches the engine with
   `bInheritHandles = FALSE` through a hidden wrapper.
-- **Dependency and build audit:** `zip` upgraded 2.6.1 -> 9.9.0 (fixes
-  GHSA-m665-v7pm-7grj, GHSA-q7v9-x93c-xqv3 and GHSA-8hxf-qr8p-62x4);
+- **Dependency and build audit (v0.9.0):** `zip` upgraded 2.6.1 -> 9.9.0
+  (fixes GHSA-m665-v7pm-7grj, GHSA-q7v9-x93c-xqv3 and GHSA-8hxf-qr8p-62x4);
   `serde_json` 1.0.157, `serde` 1.0.230, `zbus` 5.19.3, `zvariant` 5.15.2 and
   `field-offset` 0.3.8 lock updates; deprecated `serde_yaml` replaced with the
-  maintained pure-Rust `serde-saphyr` 3.2.0. `cargo audit` reports 0
-  vulnerabilities and only 4 unmaintained-crate warnings (`chrono`; the
-  Linux-only `zbus_names`, `zvariant`, `zvariant_derive` chain from
-  `tauri-plugin-single-instance`). Declared `rust-version` corrected to 1.94 to
-  match the dependency MSRV.
-- **Gates:** 113 Rust tests (plus one network test under `--ignored`),
+  maintained pure-Rust `serde-saphyr` 3.2.0. In the polish round the remaining
+  `tauri-plugin-single-instance` dependency was replaced by an internal
+  single-instance guard (`src-tauri/src/single_instance.rs`: named mutex plus
+  window focus on Windows, lock file elsewhere), removing `zbus`,
+  `zbus_names`, `zvariant` and `zvariant_derive` from `Cargo.lock`. Direct date
+  handling moved from `chrono` to the maintained `time` 0.3 crate and `fatfs`
+  now disables its unused default `chrono` feature. `cargo audit` reports 0
+  vulnerabilities and 0 unignored warnings; `.cargo/audit.toml` documents the
+  single ignored advisory (`RUSTSEC-2026-0543`) because `chrono` remains in
+  `Cargo.lock` only as an unactivated optional dependency of Tauri's
+  `serde_with` (`cargo tree -e features -i chrono` is empty). Declared
+  `rust-version` corrected to 1.94 to match the dependency MSRV.
+- **Frontend stack and startup (v0.9.0):** React 19.3.1, Vite 8.4.6
+  (Rolldown/Oxc), TypeScript 7.1.2, `@vitejs/plugin-react` 6.4.0,
+  framer-motion 15.1.0, lucide-react 1.98.0, Tauri CLI 2.13.1, zustand 5.1.1.
+  The TS 7 config uses relative `paths` (removed `baseUrl`) and the Vite 8
+  config uses `import.meta.dirname` and Oxc minification. `npm audit` reports
+  0 vulnerabilities. Screens, `CreateModal`, the Library dialogs, Terminal
+  (xterm) and Display (noVNC) are lazy-loaded: the initial JS bundle dropped
+  from 1,164.89 kB (324.53 kB gzip) to 278.86 kB (86.61 kB gzip), with Terminal
+  at 353.48 kB (90.09 kB gzip) and Display at 202.66 kB (61.88 kB gzip) fetched
+  on demand; the >500 kB chunk warning is gone.
+- **UI polish and live checks (v0.9.0):** Settings account fields are a real
+  form, clearing the Chromium "Password field is not contained in a form"
+  warning; native controls use `color-scheme: dark`. Escape now closes Backups,
+  Tune, Ports, Add a distro, New virtual machine, What's New, the role picker
+  and reset confirmation; the command palette uses combobox/listbox ARIA with
+  `aria-activedescendant` and restores focus on close. A renderer error boundary
+  shows error details, Copy and Reload instead of a blank window (exercised live
+  while developing). Playwright over WebView2 CDP verified every main screen at
+  1708x1068 and 900x560 (no horizontal overflow), all dialogs opening and
+  closing with Escape, and a full VM run: Start -> desktop (noVNC) -> role
+  picker skipped with Escape -> Terminal (xterm) -> Stop, with zero console
+  errors. A second AnyOS launch exited with code 0 in 0.6 s, focused the first
+  window and left exactly one process.
+- **Gates:** 116 Rust tests (plus one network test under `--ignored`),
   `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`,
-  `npm run build`, catalog validation, guest helper compile, secret scan and
-  `cargo audit` all pass; release `anyos.exe`, `anyos-build.exe` and unsigned
-  NSIS/MSI bundles were built locally.
+  `npm run build`, catalog validation, guest helper compile, secret scan,
+  `npm audit` and `cargo audit` all pass; release `anyos.exe`,
+  `anyos-build.exe` and unsigned NSIS/MSI bundles were built locally.

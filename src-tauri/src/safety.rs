@@ -59,9 +59,7 @@ fn info_for_tag(tag: &str) -> RestorePointInfo {
     } else {
         (rest, "")
     };
-    let when = chrono::NaiveDateTime::parse_from_str(stamp, "%Y%m%d-%H%M%S")
-        .ok()
-        .map(|dt| dt.format("%Y-%m-%d %H:%M:%S UTC").to_string());
+    let when = crate::clock::pretty_utc_stamp(stamp);
     let label = if slug.is_empty() {
         "Restore point".to_string()
     } else {
@@ -130,12 +128,12 @@ pub fn create_restore_point(
     }
     let disk = store::vm_dir(&id).join("disk.qcow2");
     let existing = snapshot_tags(&rec)?;
-    let now = chrono::Utc::now();
+    let stamp = crate::clock::utc_stamp();
     let slug = slugify_label(label.as_deref());
     let base = if slug.is_empty() {
-        format!("anyos-{}", now.format("%Y%m%d-%H%M%S"))
+        format!("anyos-{stamp}")
     } else {
-        format!("anyos-{}-{}", now.format("%Y%m%d-%H%M%S"), slug)
+        format!("anyos-{stamp}-{slug}")
     };
     let mut tag = base.clone();
     let mut n = 2;

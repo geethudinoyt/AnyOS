@@ -309,7 +309,7 @@ pub async fn why_is_it_slow(id: String) -> Result<SlowReport, String> {
             verdict: "Stopped".into(),
             summary: "Start the machine to measure CPU, memory and disk inside Linux.".into(),
             findings,
-            sampled_at: chrono::Utc::now().to_rfc3339(),
+            sampled_at: crate::clock::utc_rfc3339(),
         });
     }
 
@@ -488,7 +488,7 @@ pub async fn why_is_it_slow(id: String) -> Result<SlowReport, String> {
         verdict,
         summary,
         findings,
-        sampled_at: chrono::Utc::now().to_rfc3339(),
+        sampled_at: crate::clock::utc_rfc3339(),
     })
 }
 

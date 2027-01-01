@@ -30,6 +30,7 @@ import type {
 import { ClipboardHistoryCard } from "../components/ClipboardHistoryCard";
 import { SelfCare } from "../components/SelfCare";
 import { MaintenanceCenter } from "../components/MaintenanceCenter";
+import { useEscapeKey } from "../lib/useEscape";
 
 export function Settings() {
   const qemu = useStore((s) => s.qemu);
@@ -51,6 +52,7 @@ export function Settings() {
   const [showPassword, setShowPassword] = useState(false);
   const [recommended, setRecommended] = useState<RecommendedResources | null>(null);
   const [power, setPower] = useState<PowerStatus | null>(null);
+  useEscapeKey(() => setConfirmReset(false), confirmReset);
   const catalog = useStore((s) => s.catalog);
   const customCount = catalog.filter((d) => d.id.startsWith("custom-")).length;
 
@@ -214,7 +216,7 @@ export function Settings() {
           <div className="section-label">
             <ShieldCheck size={13} /> Account inside new machines
           </div>
-          <div className="card settings-card">
+          <form className="card settings-card" onSubmit={(e) => e.preventDefault()}>
             <div className="settings-row">
               <div className="settings-label">
                 <div className="k">Username</div>
@@ -262,7 +264,7 @@ export function Settings() {
               Applies to machines created from now on. Existing machines keep the account
               they were built with.
             </div>
-          </div>
+          </form>
 
           <div className="section-label">
             <SlidersHorizontal size={13} /> Defaults for new machines
@@ -660,7 +662,7 @@ export function Settings() {
             </div>
             <div className="settings-row">
               <div className="settings-label">
-                <div className="k">AnyOS {version || "0.8.0"}</div>
+                <div className="k">AnyOS {version || "0.9.0"}</div>
                 <div className="s" role="status" aria-live="polite">
                   {note}
                   {available?.notes && (
@@ -886,7 +888,7 @@ export function Settings() {
             <button className="btn primary" onClick={save} disabled={!dirty || saving}>
               <Save size={15} /> {saving ? "Saving…" : dirty ? "Save changes" : "Saved"}
             </button>
-            <span className="version">AnyOS {version || "0.8.0"}</span>
+            <span className="version">AnyOS {version || "0.9.0"}</span>
           </div>
 
           <div className="section-label">

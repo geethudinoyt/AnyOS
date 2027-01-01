@@ -661,7 +661,7 @@ pub async fn run_self_test(id: Option<String>) -> Result<SelfTestReport, String>
     };
 
     let report = SelfTestReport {
-        ran_at: chrono::Utc::now().to_rfc3339(),
+        ran_at: crate::clock::utc_rfc3339(),
         vm_id: Some(rec.id.clone()),
         vm_name: Some(rec.name.clone()),
         overall: overall.into(),

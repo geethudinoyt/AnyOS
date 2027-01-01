@@ -2,6 +2,9 @@
 
 /* ─────────────────────────────  Tokens  ───────────────────────────── */
 :root {
+  /* Native controls (checkboxes, selects, scrollbars) follow the dark theme
+     instead of flashing light surfaces inside dialogs. */
+  color-scheme: dark;
   /* Neutral, "official" chrome: the interface is greys and light greys, and
      colour is reserved for things that carry meaning — a running machine,
      a verified image, a distro's own brand colour. */

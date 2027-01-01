@@ -22,7 +22,7 @@ pub fn audit_path() -> PathBuf {
 /// Append one event. Best effort: history must never break the action itself.
 pub fn record(event: &str, detail: &str) {
     let entry = AuditEntry {
-        time: chrono::Utc::now().to_rfc3339(),
+        time: crate::clock::utc_rfc3339(),
         event: event.to_string(),
         detail: detail.to_string(),
     };
