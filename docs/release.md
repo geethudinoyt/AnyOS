@@ -345,7 +345,22 @@ Local unsigned builds from this checkout (release profile, `createUpdaterArtifac
 
 Local helper check: installed `%LOCALAPPDATA%\AnyOS\bin\anyos-build.exe` to 0.14.0 (previous 0.13.0 binary renamed to `anyos-build-0.13.0.old.exe` while the MCP host held it), `doctor` ready (engine 11.2.0, WHPX, Workbench installed, Builder stopped), piped `build --project <temp node project> --json` returned exit 0 in 18.4 s (job `b-20270101-235105-386814`, 1 artifact `dist/out.txt` 30 B, SHA-256 `45987900a28b5ba5fb0185cfef92ac24a9ee8262f0de11d9125f5b217c6ff403`), builder stopped with `env stop --wait 60`.
 
-Release workflow / published assets: **pending** at the time of this record; published details will be added after the tag run.
+### v0.14.0 published assets
+
+Release workflow run `53180677380` succeeded for tag `v0.14.0` (Workbench image job 8m55s, installer/content job 9m17s). The draft release had all 8 assets; `bootstrap.json` (1,190 B, SHA-256 `6efaaf2c27712683c7f7694be31f96562a61d17ca31eea055b10d0bc2b5933c6`) reports version 0.14.0 with engine/workbench hashes matching the asset digests, and `latest.json` (1,842 B, SHA-256 `b6289b65589cace7104fa2222064a4fa50d76655f33695513243de3b0bd52ba4`) reports 0.14.0 with both signed updater platforms and the v0.14.0 notes. The body was replaced with the v0.14.0 highlights and the release was published with `gh release edit v0.14.0 --draft=false` on **2027-01-01T18:50:34Z** at <https://github.com/geethudinoyt/AnyOS/releases/tag/v0.14.0>.
+
+| Asset | Size | SHA-256 |
+|---|---:|---|
+| `AnyOS_0.14.0_x64-setup.exe` | 15,180,665 bytes | `a19bebf668a8e0901bf3b05c5f1da04a70a94ec8450e45325c2b459e7911079d` |
+| `AnyOS_0.14.0_x64-setup.exe.sig` | 436 bytes | `e93c1c361a68b6b49e8ffbe3f8a35a040b80ccba7300a95b3f610f6a71873144` |
+| `AnyOS_0.14.0_x64_en-US.msi` | 17,604,608 bytes | `1d170bcf49167be7d10c3bf918ccf9f5b5dbe0dba7bcc5eb9d91b2fc312a46bf` |
+| `AnyOS_0.14.0_x64_en-US.msi.sig` | 436 bytes | `d989b44f264d5d00fd8904c486820a46e376a4da41ad5df9665665fc3d8781d5` |
+| `anyos-engine-0.14.0.zip` | 88,318,756 bytes | `6eaa483dbf1b2b330512e04b636af858cba931f059572176a486bf5843298d3c` |
+| `anyos-workbench-0.14.0.qcow2` | 1,971,234,816 bytes (1.84 GiB) | `a675aa1f727486aa86af7cb339730dabc506e3861e0c731db9053dd067a35f13` |
+| `bootstrap.json` | 1,190 bytes | `6efaaf2c27712683c7f7694be31f96562a61d17ca31eea055b10d0bc2b5933c6` |
+| `latest.json` | 1,842 bytes | `b6289b65589cace7104fa2222064a4fa50d76655f33695513243de3b0bd52ba4` |
+
+Post-publish checks: `/releases/latest/download/latest.json` and `/releases/latest/download/bootstrap.json` return HTTP 200 and report version 0.14.0; HEAD requests for all eight assets under `/releases/download/v0.14.0/` return HTTP 200 with matching `Content-Length`; the installers are signed by the production updater key used by the Release workflow. CI run `53179871553` passed on `main` at commit `762629c` (Rust tests/lints, Web build, Catalog/agent/secret checks) before the tag was pushed. The Workbench 0.14.0 image was built and published by CI (including the new desktop tour scripts) and verified through its manifest hash and public asset size; it was not booted locally in this session - the tour was verified live on the existing Workbench 0.8.0 overlay via the helper install path that updates existing machines.
 
 ## v0.13.0 Six more verified distros, UEFI boot and Gaming/Security filters
 

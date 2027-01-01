@@ -8,10 +8,16 @@ Last updated: 2027-01-01 (v0.14.0: all partial items completed + image library +
 
 ## Current state
 
-- **Current release:** v0.14.0 — code on `main` (commit and CI recorded below),
-  tag and GitHub Release in progress. It completes **every Partial roadmap item**
-  (#12, #36, #44, #97, #100), ships two Planned storage items (#41, #107), and
-  leaves **no Partial items**.
+- **Current release:** v0.14.0 - code at commit `762629c` on `main`; annotated
+  tag `v0.14.0` points at that commit and the GitHub Release is **published**
+  at <https://github.com/geethudinoyt/AnyOS/releases/tag/v0.14.0> (published
+  2027-01-01T18:50:34Z, Release workflow `53180677380`). It completes **every
+  Partial roadmap item** (#12, #36, #44, #97, #100), ships two Planned storage
+  items (#41, #107), and leaves **no Partial items**.
+- **CI:** code run `53179871553` passed all three jobs on `main` at `762629c`
+  (Rust tests/lints, Web build, Catalog/agent/secret checks). The docs-only
+  release-record commit's CI run is recorded at the bottom of this file once
+  pushed.
 - **Roadmap:** **101 done / 0 partial / 49 planned** of 150 (`BUILD_LIST.md`,
   `docs/ROADMAP.md`).
 - **Previous release:** v0.13.0 is published at
@@ -80,7 +86,31 @@ Last updated: 2027-01-01 (v0.14.0: all partial items completed + image library +
 
 ## Release publishing status (v0.14.0)
 
-V014_RELEASE_PENDING
+- **v0.14.0 is published.** Release workflow run `53180677380` passed for tag
+  `v0.14.0` (Workbench image job 8m55s, installer/content job 9m17s).
+- The draft release had all 8 assets. `bootstrap.json` (1,190 B, SHA-256
+  `6efaaf2c27712683c7f7694be31f96562a61d17ca31eea055b10d0bc2b5933c6`) reported
+  version 0.14.0 with engine SHA-256 `6eaa483dbf1b2b330512e04b636af858cba931f059572176a486bf5843298d3c`
+  (88,318,756 B) and workbench SHA-256 `a675aa1f727486aa86af7cb339730dabc506e3861e0c731db9053dd067a35f13`
+  (1,971,234,816 B), matching the GitHub asset digests. `latest.json` (1,842 B,
+  SHA-256 `b6289b65589cace7104fa2222064a4fa50d76655f33695513243de3b0bd52ba4`)
+  reported 0.14.0 with both signed updater platforms and the v0.14.0 notes.
+- The release body was replaced with the v0.14.0 highlights and published with
+  `gh release edit v0.14.0 --draft=false` on 2027-01-01T18:50:34Z. Published
+  assets: signed NSIS setup `AnyOS_0.14.0_x64-setup.exe` (15,180,665 B) + `.sig`
+  (436 B), MSI `AnyOS_0.14.0_x64_en-US.msi` (17,604,608 B) + `.sig` (436 B),
+  engine zip, Workbench qcow2, `bootstrap.json` and `latest.json`; hashes are
+  in `docs/release.md`.
+- Post-publish checks passed: `/releases/latest/download/latest.json` and
+  `bootstrap.json` return HTTP 200 and report 0.14.0; HEAD requests for all
+  eight assets under `/releases/download/v0.14.0/` return HTTP 200 with
+  matching `Content-Length`.
+- Honest note: the 0.14.0 Workbench image was built and published by CI
+  (including the new tour scripts) and verified by manifest hash + asset size;
+  it was not booted locally. The tour was verified live on the existing 0.8.0
+  Workbench overlay via the helper install path that updates existing machines.
+- **Next version rule:** per `AGENTS.md`, the next milestone bumps to v0.15.0
+  and must be tagged and published the same way.
 
 ## Previous release (v0.13.0)
 
@@ -166,6 +196,7 @@ V014_RELEASE_PENDING
   removed; `content-manifest.json` is back to 0.8.0 with no previous files.
   No `fake-disk-free-mb.txt`, no `downloads/cleanup-test-*`, no temp
   `anyos-content-test` directory remain.
-- `%LOCALAPPDATA%\AnyOS\bin\anyos-build.exe` is still 0.13.0 from the previous
-  milestone; rebuild/reinstall it for 0.14.0 (the 0.13.0 helper binary works
-  with the same protocol) and stop the builder after testing.
+- `%LOCALAPPDATA%\AnyOS\bin\anyos-build.exe` is 0.14.0 (old 0.13.0 binary
+  renamed to `anyos-build-0.13.0.old.exe` while the MCP host held it; an older
+  `anyos-build-0.12.0.old.exe` may also remain). `doctor` is ready and the
+  builder VM is stopped.
