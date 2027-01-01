@@ -463,6 +463,219 @@ fn wait_for_ssh(rec: &store::VmRecord, _log: &mut RunLog) -> Result<(), String> 
     }
 }
 
+/// The builder's engine process, wrapped so Windows can spawn it with
+/// `bInheritHandles = FALSE` (see `spawn_builder_engine`).
+struct BuilderChild {
+    #[cfg(target_os = "windows")]
+    handle: *mut core::ffi::c_void,
+    #[cfg(not(target_os = "windows"))]
+    child: std::process::Child,
+    pid: u32,
+}
+
+#[cfg(target_os = "windows")]
+impl Drop for BuilderChild {
+    fn drop(&mut self) {
+        if !self.handle.is_null() {
+            unsafe {
+                CloseHandle(self.handle);
+            }
+        }
+    }
+}
+
+impl BuilderChild {
+    fn id(&self) -> u32 {
+        self.pid
+    }
+
+    /// `Ok(Some(code))` when the wrapper/engine has exited, `Ok(None)` while
+    /// it is still running.
+    fn try_wait(&mut self) -> std::io::Result<Option<i32>> {
+        #[cfg(target_os = "windows")]
+        {
+            const WAIT_OBJECT_0: u32 = 0;
+            const WAIT_TIMEOUT: u32 = 258;
+            let waited = unsafe { WaitForSingleObject(self.handle, 0) };
+            if waited == WAIT_TIMEOUT {
+                return Ok(None);
+            }
+            if waited != WAIT_OBJECT_0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            let mut code = 0u32;
+            if unsafe { GetExitCodeProcess(self.handle, &mut code) } == 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(Some(code as i32))
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            Ok(self
+                .child
+                .try_wait()?
+                .map(|status| status.code().unwrap_or(-1)))
+        }
+    }
+}
+
+fn engine_start_time(child: &BuilderChild) -> u64 {
+    #[cfg(target_os = "windows")]
+    {
+        crate::vm::process_start_time_for_pid(child.id())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = child;
+        0
+    }
+}
+
+#[cfg(target_os = "windows")]
+#[repr(C)]
+struct StartupInfoW {
+    cb: u32,
+    lp_reserved: *mut u16,
+    lp_desktop: *mut u16,
+    lp_title: *mut u16,
+    dw_x: u32,
+    dw_y: u32,
+    dw_x_size: u32,
+    dw_y_size: u32,
+    dw_x_count_chars: u32,
+    dw_y_count_chars: u32,
+    dw_fill_attribute: u32,
+    dw_flags: u32,
+    w_show_window: u16,
+    cb_reserved2: u16,
+    lp_reserved2: *mut u8,
+    h_std_input: *mut core::ffi::c_void,
+    h_std_output: *mut core::ffi::c_void,
+    h_std_error: *mut core::ffi::c_void,
+}
+
+#[cfg(target_os = "windows")]
+#[repr(C)]
+struct ProcessInformation {
+    h_process: *mut core::ffi::c_void,
+    h_thread: *mut core::ffi::c_void,
+    process_id: u32,
+    thread_id: u32,
+}
+
+#[cfg(target_os = "windows")]
+#[link(name = "kernel32")]
+extern "system" {
+    fn CreateProcessW(
+        application_name: *const u16,
+        command_line: *mut u16,
+        process_attributes: *mut core::ffi::c_void,
+        thread_attributes: *mut core::ffi::c_void,
+        inherit_handles: i32,
+        creation_flags: u32,
+        environment: *mut core::ffi::c_void,
+        current_directory: *const u16,
+        startup_info: *mut StartupInfoW,
+        process_information: *mut ProcessInformation,
+    ) -> i32;
+    fn WaitForSingleObject(handle: *mut core::ffi::c_void, milliseconds: u32) -> u32;
+    fn GetExitCodeProcess(handle: *mut core::ffi::c_void, code: *mut u32) -> i32;
+    fn CloseHandle(handle: *mut core::ffi::c_void) -> i32;
+}
+
+/// Spawn QEMU for the builder with its diagnostic output in `start_log`.
+///
+/// On Windows, redirecting QEMU's stderr straight to a file makes the standard
+/// library create the child with handle inheritance enabled. QEMU then also
+/// inherits the caller's stdout/stderr pipes, so an agent capturing
+/// `anyos-build build --json` through a pipe would wait forever for EOF even
+/// after the CLI exits (QEMU keeps the pipe open). We therefore call
+/// CreateProcessW ourselves with `bInheritHandles = FALSE` and launch a hidden
+/// cmd.exe (no inherited handles at all) that only redirects QEMU's stderr to
+/// the log file. Nothing from the caller's pipe reaches cmd.exe or QEMU.
+#[cfg(target_os = "windows")]
+fn spawn_builder_engine(
+    engine: &Path,
+    args: &[String],
+    start_log: &Path,
+) -> Result<BuilderChild, String> {
+    use std::os::windows::ffi::OsStrExt;
+    let comspec = std::env::var("COMSPEC")
+        .ok()
+        .filter(|p| Path::new(p).is_file())
+        .unwrap_or_else(|| r"C:\Windows\System32\cmd.exe".into());
+    let mut line = format!("\"{}\"", engine.display());
+    for arg in args {
+        line.push(' ');
+        line.push('"');
+        line.push_str(arg);
+        line.push('"');
+    }
+    line.push_str(&format!(" 2>\"{}\"", start_log.display()));
+    let command_line = format!("\"{comspec}\" /D /S /C \"{line}\"");
+    let mut app_w: Vec<u16> = std::ffi::OsStr::new(&comspec)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let mut cmd_w: Vec<u16> = std::ffi::OsStr::new(&command_line)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let mut si: StartupInfoW = unsafe { std::mem::zeroed() };
+    si.cb = std::mem::size_of::<StartupInfoW>() as u32;
+    let mut pi: ProcessInformation = unsafe { std::mem::zeroed() };
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    const CREATE_UNICODE_ENVIRONMENT: u32 = 0x0000_0400;
+    let ok = unsafe {
+        CreateProcessW(
+            app_w.as_mut_ptr(),
+            cmd_w.as_mut_ptr(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            0, // bInheritHandles = FALSE: never leak the caller's pipes
+            CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            &mut si,
+            &mut pi,
+        )
+    };
+    if ok == 0 {
+        return Err(format!(
+            "Could not start the engine: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    unsafe {
+        CloseHandle(pi.h_thread);
+    }
+    Ok(BuilderChild {
+        handle: pi.h_process,
+        pid: pi.process_id,
+    })
+}
+
+#[cfg(not(target_os = "windows"))]
+fn spawn_builder_engine(
+    engine: &Path,
+    args: &[String],
+    start_log: &Path,
+) -> Result<BuilderChild, String> {
+    let err_file = File::create(start_log).map_err(|e| e.to_string())?;
+    let mut cmd = qemu::hidden_command(&engine.to_path_buf());
+    cmd.args(args.iter().map(String::as_str));
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::from(err_file));
+    let child = cmd
+        .spawn()
+        .map_err(|e| format!("Could not start the engine: {e}"))?;
+    Ok(BuilderChild {
+        pid: child.id(),
+        child,
+    })
+}
+
 fn start_builder(rec: &mut store::VmRecord, log: &mut RunLog) -> Result<(), String> {
     let engine = qemu::find_qemu()
         .ok_or("The AnyOS engine is not installed. Open AnyOS to finish first-run setup.")?;
@@ -502,60 +715,53 @@ fn start_builder(rec: &mut store::VmRecord, log: &mut RunLog) -> Result<(), Stri
     };
     let mut last_error = String::new();
     for (accel, cpu, label) in attempts {
-        let mut cmd = qemu::hidden_command(&engine);
-        cmd.args([
-            "-accel",
-            accel,
-            "-cpu",
-            cpu,
-            "-smp",
-            &smp,
-            "-m",
-            &mem,
-            "-machine",
-            "q35",
-            "-rtc",
-            "base=utc",
-            "-drive",
-            &drive,
-            "-device",
-            crate::vm::QEMU_DISK_DEVICE,
-            "-netdev",
-            &netdev,
-            "-device",
-            "virtio-net-pci,netdev=n0",
-            "-device",
-            "virtio-rng-pci",
-            "-device",
-            "qemu-xhci",
-            "-device",
-            "usb-tablet",
-            "-device",
-            "virtio-vga",
-            "-serial",
-            &serial,
-            "-monitor",
-            &monitor,
-            "-name",
-            BUILDER_NAME,
-            "-display",
-            "none",
-        ]);
+        let mut args: Vec<String> = vec![
+            "-accel".into(),
+            accel.into(),
+            "-cpu".into(),
+            cpu.into(),
+            "-smp".into(),
+            smp.clone(),
+            "-m".into(),
+            mem.clone(),
+            "-machine".into(),
+            "q35".into(),
+            "-rtc".into(),
+            "base=utc".into(),
+            "-drive".into(),
+            drive.clone(),
+            "-device".into(),
+            crate::vm::QEMU_DISK_DEVICE.into(),
+            "-netdev".into(),
+            netdev.clone(),
+            "-device".into(),
+            "virtio-net-pci,netdev=n0".into(),
+            "-device".into(),
+            "virtio-rng-pci".into(),
+            "-device".into(),
+            "qemu-xhci".into(),
+            "-device".into(),
+            "usb-tablet".into(),
+            "-device".into(),
+            "virtio-vga".into(),
+            "-serial".into(),
+            serial.clone(),
+            "-monitor".into(),
+            monitor.clone(),
+            "-name".into(),
+            BUILDER_NAME.into(),
+            "-display".into(),
+            "none".into(),
+        ];
         if let Some(seed) = rec.seed_path.as_ref().filter(|p| Path::new(p).is_file()) {
             let seed_opt = crate::vm::escape_drive_path(seed);
-            cmd.args([
-                "-drive",
-                &format!("file={seed_opt},format=raw,if=virtio,readonly=on"),
-            ]);
+            args.push("-drive".into());
+            args.push(format!("file={seed_opt},format=raw,if=virtio,readonly=on"));
         }
-        let err_file = File::create(&start_log).map_err(|e| e.to_string())?;
-        cmd.stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::from(err_file));
-        let mut child = match cmd.spawn() {
+        let mut child = match spawn_builder_engine(&engine, &args, &start_log) {
             Ok(child) => child,
             Err(e) => {
-                last_error = format!("Could not start the engine: {e}");
+                last_error = e;
                 continue;
             }
         };
@@ -571,16 +777,16 @@ fn start_builder(rec: &mut store::VmRecord, log: &mut RunLog) -> Result<(), Stri
                 Err(_) => break,
             }
         }
-        if let Some(status) = early_exit {
+        if let Some(code) = early_exit {
             let details = fs::read_to_string(&start_log).unwrap_or_default();
             last_error = format!(
-                "{label} could not start ({status}). {}",
+                "{label} could not start (exit code {code}). {}",
                 tail_lines(&details, 5)
             );
             continue;
         }
         rec.pid = child.id();
-        rec.pid_start = crate::vm::process_start_time(&child);
+        rec.pid_start = engine_start_time(&child);
         store::save(rec).map_err(|e| format!("Could not save the builder state: {e}"))?;
         crate::audit::record(
             "builder.start",
@@ -1060,7 +1266,11 @@ fn echo_quote(value: &str) -> String {
 // ---------------------------------------------------------------------------
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
 struct Recipe {
+    /// Optional recipe schema version. Only version 1 is understood.
+    #[serde(default)]
+    version: Option<u32>,
     #[serde(default)]
     name: Option<String>,
     #[serde(default)]
@@ -1115,6 +1325,13 @@ fn valid_env_name(name: &str) -> bool {
 }
 
 fn validate_recipe(recipe: &mut Recipe) -> Result<(), String> {
+    if let Some(version) = recipe.version {
+        if version != 1 {
+            return Err(format!(
+                "Unsupported recipe version {version}; only version 1 is supported."
+            ));
+        }
+    }
     if recipe.steps.is_empty() {
         return Err("The build recipe has no steps.".into());
     }
@@ -1177,7 +1394,7 @@ fn load_recipe(project: &Path, requested: Option<&str>, release: bool) -> Result
 fn load_yaml_recipe(path: &Path) -> Result<Recipe, String> {
     let raw =
         fs::read_to_string(path).map_err(|e| format!("Could not read {}: {e}", path.display()))?;
-    let mut recipe: Recipe = serde_yaml::from_str(&raw)
+    let mut recipe: Recipe = serde_saphyr::from_str(&raw)
         .map_err(|e| format!("{} is not a valid recipe: {e}", path.display()))?;
     if recipe.name.as_deref().unwrap_or("").trim().is_empty() {
         recipe.name = Some("custom".into());
@@ -1240,6 +1457,7 @@ fn rust_recipe(project: &Path, release: bool) -> Result<Recipe, String> {
         ("debug", "")
     };
     let mut recipe = Recipe {
+        version: Some(1),
         name: Some("rust".into()),
         description: Some(format!("Cargo build of {pkg} ({profile})")),
         target: Some("linux-x86_64".into()),
@@ -1284,6 +1502,7 @@ fn node_recipe(project: &Path) -> Result<Recipe, String> {
         steps.push("npm run build".into());
     }
     let mut recipe = Recipe {
+        version: Some(1),
         name: Some("node".into()),
         description: Some(if has_build {
             "npm install + npm run build".into()
@@ -1317,6 +1536,7 @@ fn go_recipe(project: &Path) -> Result<Recipe, String> {
     }
     let bin = folder_slug(project);
     let mut recipe = Recipe {
+        version: Some(1),
         name: Some("go".into()),
         description: Some(format!("Go build -> build/{bin}")),
         target: Some("linux-x86_64".into()),
@@ -1335,6 +1555,7 @@ fn python_recipe(project: &Path) -> Result<Recipe, String> {
         return Err("No pyproject.toml or setup.py found, so this is not a Python package.".into());
     }
     let mut recipe = Recipe {
+        version: Some(1),
         name: Some("python".into()),
         description: Some("Build Python sdist and wheel with `python -m build`".into()),
         target: Some("linux-x86_64".into()),
@@ -2853,10 +3074,16 @@ fn mcp_serve() -> i32 {
         };
         let outcome: Result<Value, (i32, String)> = match method {
             "initialize" => {
-                let version = request
+                let requested = request
                     .pointer("/params/protocolVersion")
                     .and_then(|v| v.as_str())
                     .unwrap_or("2025-06-18");
+                // Negotiate to a version this server implements; never echo an
+                // unknown future version back as if it were supported.
+                let version = match requested {
+                    "2025-06-18" | "2025-03-26" | "2024-11-05" => requested,
+                    _ => "2025-06-18",
+                };
                 Ok(json!({
                     "protocolVersion": version,
                     "capabilities": {"tools": {"listChanged": false}},
@@ -2907,6 +3134,7 @@ mod tests {
 
     fn sample_recipe() -> Recipe {
         Recipe {
+            version: Some(1),
             name: Some("sample".into()),
             description: None,
             target: Some("linux-x86_64".into()),
@@ -2994,5 +3222,21 @@ mod tests {
         assert_eq!(format_mb(512), "512 B");
         assert_eq!(format_mb(1536), "1.5 KB");
         assert_eq!(format_mb(2 * 1024 * 1024), "2.0 MB");
+    }
+
+    #[test]
+    fn yaml_recipe_accepts_version_1_and_rejects_typos_or_newer_versions() {
+        let mut ok: Recipe =
+            serde_saphyr::from_str("version: 1\nsteps:\n  - echo hi\nartifacts:\n  - out\n")
+                .unwrap();
+        assert!(validate_recipe(&mut ok).is_ok());
+
+        // A misspelled field must fail loudly instead of silently producing
+        // a build with no artifacts.
+        assert!(serde_saphyr::from_str::<Recipe>("steps: [echo hi]\nartifact: [out]\n").is_err());
+
+        let mut wrong = sample_recipe();
+        wrong.version = Some(2);
+        assert!(validate_recipe(&mut wrong).is_err());
     }
 }

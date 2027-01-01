@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Check,
@@ -69,6 +69,8 @@ export function ChooseLinux({ onBrowse }: { onBrowse: () => void }) {
   const [busy, setBusy] = useState<"workbench" | "distro" | null>(null);
   const [stage, setStage] = useState<Stage | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
+  // Guards against a second click landing before React re-renders `busy`.
+  const startingRef = useRef(false);
 
   useEffect(() => {
     api.hostCapacity().then(setCap).catch(() => {});
@@ -135,9 +137,12 @@ export function ChooseLinux({ onBrowse }: { onBrowse: () => void }) {
   };
 
   const start = async () => {
-    if (!picked || busy) return;
+    if (!picked || busy || startingRef.current) return;
+    startingRef.current = true;
     setLocalError(null);
-    useStore.setState({ setupError: null });
+    // Clear any previous setup event so the Workbench progress panel never
+    // shows the stale "Engine is ready" event from first-run setup.
+    useStore.setState({ setupError: null, setupEvent: null });
 
     if (picked.kind === "workbench") {
       setBusy("workbench");
@@ -149,6 +154,7 @@ export function ChooseLinux({ onBrowse }: { onBrowse: () => void }) {
       } catch (e) {
         setLocalError(String(e));
       } finally {
+        startingRef.current = false;
         setBusy(null);
       }
       return;
@@ -187,6 +193,7 @@ export function ChooseLinux({ onBrowse }: { onBrowse: () => void }) {
     } catch (e) {
       setLocalError(String(e));
     } finally {
+      startingRef.current = false;
       setBusy(null);
       setStage(null);
     }

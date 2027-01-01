@@ -269,6 +269,10 @@ timeout_secs: 1800
 
 Fields:
 
+- `version` - optional schema version; when present it must be `1`. Unknown
+  fields are rejected with a clear error (a typo such as `artifact:` instead of
+  `artifacts:` fails loudly instead of silently producing no artifacts).
+- `name`, `description`, `target` - optional labels for the result and docs.
 - `packages` - Debian package names installed once with `apt-get` when missing.
   Only letters, digits, `+`, `.`, `-` and `_` are accepted.
 - `steps` - one shell line per step; they run in order in the project workspace.
@@ -355,6 +359,10 @@ auto-detection when present.
 - **Library Workbench flow:** with Workbench already installed and no VMs,
   selecting AnyOS Workbench offered "Create Workbench machine", created
   "My Linux PC" (8 GB / 8 vCPU / 64 GB) and saved `mode: workbench`.
+- **Library Workbench download flow:** with only the engine installed, selecting
+  AnyOS Workbench showed inline progress, downloaded the 1.8 GB image, verified
+  it, created "My Linux PC" and saved `mode: workbench`; the card appeared in
+  the Library with Start.
 - **On-demand Workbench install** from a Workbench-less data dir: 1.84 GB
   downloaded, SHA-256 verified, builder created and SSH-ready, then stopped.
 - **Rust auto recipe:** first build (including one-time apt install of rustc,
@@ -380,8 +388,28 @@ auto-detection when present.
 - **Catalog checksum audit:** all pinned SHA-256/SHA-512 values that have a
   vendor sums file (Ubuntu 24.04, Ubuntu 26.04, Debian 13, AlmaLinux 9, Ubuntu
   Desktop 24.04, Linux Mint 22, plus direct vendor checks for Alpine 3.23,
-  Rocky 9 and Fedora 45) match the vendor's current published checksums.
-- **Gates:** 108 Rust tests, `cargo clippy --all-targets -- -D warnings`,
-  `cargo fmt --check`, `npm run build`, catalog validation, guest helper
-  compile and secret scan all pass; release `anyos.exe`, `anyos-build.exe` and
-  unsigned NSIS/MSI bundles were built locally.
+  Rocky 9 and Fedora 45) match the vendor's current published checksums. The
+  rolling-image fallback now also parses BSD `SHA256 (file) = hash` files
+  (Rocky/Fedora), reads bare-hash sidecars such as `<image>.sha512` (Alpine),
+  and discovers versioned `*-CHECKSUM` files from a mirror's directory listing;
+  a network-gated test (`--ignored`) verifies all three live.
+- **Piped capture (agent harnesses):** from a stopped builder, Python
+  `subprocess.run([..., "build", "--json"], capture_output=True)` returned exit
+  code 0 in 16.6 s with valid JSON instead of hanging. Starting QEMU previously
+  let it inherit the caller's stdout/stderr pipes on Windows, so a capturing
+  harness never saw EOF; the builder now launches the engine with
+  `bInheritHandles = FALSE` through a hidden wrapper.
+- **Dependency and build audit:** `zip` upgraded 2.6.1 -> 9.9.0 (fixes
+  GHSA-m665-v7pm-7grj, GHSA-q7v9-x93c-xqv3 and GHSA-8hxf-qr8p-62x4);
+  `serde_json` 1.0.157, `serde` 1.0.230, `zbus` 5.19.3, `zvariant` 5.15.2 and
+  `field-offset` 0.3.8 lock updates; deprecated `serde_yaml` replaced with the
+  maintained pure-Rust `serde-saphyr` 3.2.0. `cargo audit` reports 0
+  vulnerabilities and only 4 unmaintained-crate warnings (`chrono`; the
+  Linux-only `zbus_names`, `zvariant`, `zvariant_derive` chain from
+  `tauri-plugin-single-instance`). Declared `rust-version` corrected to 1.94 to
+  match the dependency MSRV.
+- **Gates:** 113 Rust tests (plus one network test under `--ignored`),
+  `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`,
+  `npm run build`, catalog validation, guest helper compile, secret scan and
+  `cargo audit` all pass; release `anyos.exe`, `anyos-build.exe` and unsigned
+  NSIS/MSI bundles were built locally.

@@ -275,6 +275,19 @@ fn process_created(_pid: u32) -> Option<u64> {
     None
 }
 
+/// Creation time for an already-running process id (0 when unavailable).
+pub(crate) fn process_start_time_for_pid(pid: u32) -> u64 {
+    #[cfg(target_os = "windows")]
+    {
+        process_created(pid).unwrap_or(0)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = pid;
+        0
+    }
+}
+
 /// True when this machine's emulator is running, by pid when we know it and by
 /// monitor port for records written before pids were stored.
 pub(crate) fn record_alive(rec: &store::VmRecord) -> bool {
@@ -3125,7 +3138,7 @@ fn shred_file(path: &Path) -> std::io::Result<u64> {
     use std::io::{Seek, SeekFrom, Write};
     file.seek(SeekFrom::Start(0))?;
     while written < len {
-        for chunk in buf.chunks_exact_mut(8) {
+        for chunk in buf.as_chunks_mut::<8>().0 {
             state ^= state << 13;
             state ^= state >> 7;
             state ^= state << 17;

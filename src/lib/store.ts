@@ -301,7 +301,7 @@ export const useStore = create<Store>((set, get) => ({
   // downloaded from the setup screen: when this finishes the Library opens
   // and the person picks a Linux there.
   runEngineSetup: async () => {
-    if (get().setupRunning) return;
+    if (get().setupRunning) throw new Error("Another AnyOS setup is already running. Wait for it to finish.");
     set({ setupRunning: true, setupError: null });
     try {
       await api.bootstrapPrepareEngine();
@@ -320,7 +320,7 @@ export const useStore = create<Store>((set, get) => ({
   // Explicitly choose AnyOS Workbench from the Library. Unlike runBootstrap,
   // this does not stop early just because first-run engine setup is complete.
   installWorkbench: async () => {
-    if (get().setupRunning) return;
+    if (get().setupRunning) throw new Error("Another AnyOS setup is already running. Wait for it to finish.");
     const before = await api.bootstrapStatus().catch(() => get().bootstrap);
     if (!before) {
       const msg = "Could not read the setup state. Try again.";

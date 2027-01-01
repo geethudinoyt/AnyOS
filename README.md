@@ -47,7 +47,7 @@ Two additions on top of v0.8.0, both verified end to end in this checkout:
 - **Setup is tiny.** `bootstrap_prepare_engine` installs only the 84 MB QEMU runtime; `SetupScreen` shows its progress and automatically dismisses itself into the Library. It never asks for a distro and never downloads Workbench.
 - **The Library is the chooser.** When there are no personal machines, the Library renders **Choose the Linux you want**: a 10-option card grid with sizes and badges, Light / Balanced / Performance machine sizes, a download estimate, inline progress and a Download & create button. Workbench and each distro show their real download size; Workbench shows "Already installed" when it is on disk.
 - **Distro downloads finish into a machine.** Only the selected image is fetched (via `prepare_image`, hash verified); a machine is created with the chosen resources, `setup-choice.json` records `mode: distro`, and the card appears in the Library with Start.
-- **Choosing Workbench is explicit.** Selecting AnyOS Workbench in the Library either creates "My Linux PC" from the installed image or downloads Workbench once with progress (`mode: workbench`). There is no longer any hidden Workbench download in first-run setup.
+- **Choosing Workbench is explicit.** Selecting AnyOS Workbench in the Library either creates "My Linux PC" from the installed image or downloads Workbench once with progress (`mode: workbench`). Both paths were verified: an installed image created the machine instantly, and a Workbench-less data dir downloaded and verified the 1.8 GB image, then created "My Linux PC". There is no longer any hidden Workbench download in first-run setup.
 - **The AI build worker stays out of the person's way.** AnyOS Builder is hidden from the Library's machine list and counts; the header only notes "AI build worker running" while it is active. Doctor and self-test treat Workbench as optional unless it is the chosen desktop.
 - **Rolling cloud image hashes fixed.** Debian 13's pinned SHA-512 was updated to the vendor's current value and `prepare_image` checks the vendor's `SHA512SUMS` next to the URL when a pinned SHA-512 moves on. All 9 catalog entries were audited against vendor checksum files and match.
 - **Fresh-dir E2E:** empty `ANYOS_DATA_DIR` -> engine-only setup (84.2 MB) -> Library picker -> Debian 13 (326 MB only) -> "Debian 13 Trixie" machine (4 GB / 4 vCPU / 40 GB) in the Library. A second run with Workbench already installed verified the Workbench card creates "My Linux PC" without downloading anything.
@@ -60,6 +60,7 @@ Two additions on top of v0.8.0, both verified end to end in this checkout:
 - **Real builds.** Source streams over SSH (`tar`) into `~/anyos-builds/<project>/work`; Cargo `target/` and the Python venv persist in a per-project in-VM cache; auto recipes cover **Rust, Node, Go and Python**; custom recipes live in `anyos.build.yaml`; outputs are copied to `<project>/dist/linux` with SHA-256 hashes and `anyos-artifacts.json`.
 - **MCP tools:** `anyos_env_status`, `anyos_env_ensure`, `anyos_env_stop`, `anyos_env_reset`, `anyos_build`, `anyos_exec`, with tool annotations, structuredContent and output tails on errors. Verified live through OpenCode after `connect --write`: status and exec calls succeeded from this session.
 - **Verified builds:** Rust first build 12.1 s (incl. one-time rustc/cargo apt install) and warm 0.8 s; ELF ran in the builder. Node build produced `dist/hello.js` that ran in the builder. Go build produced an ELF that printed `hello from Go build on linux/amd64`. Python built a wheel + sdist in 4.6 s (fixing a venv-symlink bug found during this test). Custom YAML `gcc` recipe built in 0.7 s. Exit codes 7/3 propagate; two concurrent jobs queue correctly.
+- **Hardening from the bug hunt:** fixed a Windows pipe-inheritance bug where QEMU started by a short-lived CLI kept the caller's stdout/stderr pipes open (agent harnesses capturing `--json` output could hang); the builder now launches with `bInheritHandles = FALSE`. YAML recipes reject unknown fields and wrong versions, atomic agent-config writes use `MoveFileExW` with unique backup names, rolling-image checksum fallback handles BSD lists, sidecars and versioned checksum files, and `zip` was upgraded to 9.9.0 (all three Dependabot alerts) alongside patched `serde_json`, `serde`, `zbus`, `zvariant` and `field-offset` locks; `cargo audit` reports 0 vulnerabilities.
 - **Docs:** [docs/AGENT_BUILD.md](docs/AGENT_BUILD.md) has CLI, agent connection paths, MCP tools, recipe schema, security model, honest limits and verification notes.
 
 ## Beyond the old VM limits (v0.4.0)
@@ -266,7 +267,7 @@ Installed pack state is read back from the machine and survives restarts; **Remo
 
 ## Build from source
 
-Tools: Node.js 20+, Rust (stable; 1.77+ declared, current stable recommended), WebView2.
+Tools: Node.js 20+, Rust (1.94+; current stable recommended), WebView2.
 
 ```powershell
 git clone https://github.com/geethudinoyt/AnyOS

@@ -372,7 +372,10 @@ fn ensure_uv(channel: &Channel<GpuEvent>) -> Result<PathBuf, String> {
         let mut entry = archive
             .by_index(i)
             .map_err(|e| format!("Could not open the uv archive: {e}"))?;
-        let name = entry.name().to_ascii_lowercase();
+        let name = entry
+            .name()
+            .map_err(|e| format!("Could not read an entry name in the uv archive: {e}"))?
+            .to_ascii_lowercase();
         if name == "uv.exe" || name.ends_with("/uv.exe") || name.ends_with("\\uv.exe") {
             let mut buf = Vec::new();
             entry

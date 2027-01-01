@@ -437,6 +437,93 @@ fn sha512_file(path: &std::path::Path) -> anyhow::Result<String> {
 /// The vendor's published SHA-256 for `filename`, if one can be found next to
 /// the download URL. Handles the common `SHA256SUMS`-style files (Ubuntu,
 /// Debian, Rocky, Alma, …) without a per-distro table.
+fn is_hex_hash(text: &str, len: usize) -> bool {
+    text.len() == len && text.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+async fn fetch_checksum_text(client: &reqwest::Client, url: &str) -> Option<String> {
+    let resp = client.get(url).send().await.ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let text = resp.text().await.ok()?;
+    // Checksum sidecars are tiny; refuse an HTML error/listing page that some
+    // mirrors return with HTTP 200 instead of treating it as a hash.
+    (text.len() <= 512 * 1024).then_some(text)
+}
+
+/// First standalone hash of the requested length in a checksum sidecar.
+fn bare_checksum(text: &str, hash_len: usize) -> Option<String> {
+    text.split_whitespace()
+        .map(|token| token.trim_start_matches('*').trim_matches('"'))
+        .find(|token| is_hex_hash(token, hash_len))
+        .map(str::to_ascii_lowercase)
+}
+
+/// Checksum file names advertised in a mirror's directory listing. Rolling
+/// vendors such as Fedora put their hash in a versioned `*-CHECKSUM` file, so
+/// the generic names above are not enough once a pinned hash goes stale.
+fn checksum_links_from_listing(html: &str, remote: &str) -> Vec<String> {
+    let lower = html.to_ascii_lowercase();
+    let bytes = html.as_bytes();
+    let mut out: Vec<String> = Vec::new();
+    let mut idx = 0usize;
+    while let Some(rel) = lower[idx..].find("href=") {
+        let mut p = idx + rel + 5;
+        while p < bytes.len() && matches!(bytes[p], b' ' | b'\t' | b'\r' | b'\n') {
+            p += 1;
+        }
+        if p >= bytes.len() {
+            break;
+        }
+        let quote = bytes[p] as char;
+        if quote != '"' && quote != '\'' {
+            idx = p + 1;
+            continue;
+        }
+        let start = p + 1;
+        let Some(end_rel) = html[start..].find(quote) else {
+            break;
+        };
+        let end = start + end_rel;
+        let raw = html[start..end].replace("&amp;", "&");
+        idx = end + 1;
+        let name = raw.split(['?', '#']).next().unwrap_or("").trim();
+        if name.is_empty() || name.contains('/') || name.contains('\\') || name.starts_with("..") {
+            continue;
+        }
+        let lname = name.to_ascii_lowercase();
+        if lname == remote.to_ascii_lowercase()
+            || lname.ends_with(".asc")
+            || lname.ends_with(".sig")
+            || lname.ends_with(".gpg")
+            || lname.ends_with(".minisig")
+        {
+            continue;
+        }
+        let checksum_like = lname.contains("checksum")
+            || lname.contains("sha256")
+            || lname.contains("sha512")
+            || lname.contains("sums");
+        if checksum_like
+            && !out
+                .iter()
+                .any(|existing| existing.eq_ignore_ascii_case(name))
+        {
+            out.push(name.to_string());
+        }
+    }
+    out.sort_by_key(|name| {
+        let l = name.to_ascii_lowercase();
+        if l == "checksum" || l.starts_with("sha256sums") || l.starts_with("sha512sums") {
+            0
+        } else {
+            1
+        }
+    });
+    out
+}
+
 async fn vendor_checksum(url: &str, filename: &str, hash_len: usize) -> Option<String> {
     let base = url.rsplit_once('/')?.0;
     // The vendor's checksum file lists the name from the URL, which is often
@@ -467,19 +554,53 @@ async fn vendor_checksum(url: &str, filename: &str, hash_len: usize) -> Option<S
         ]
     };
     for name in names {
-        let Ok(resp) = client.get(format!("{base}/{name}")).send().await else {
-            continue;
-        };
-        if !resp.status().is_success() {
-            continue;
+        if let Some(text) = fetch_checksum_text(&client, &format!("{base}/{name}")).await {
+            if let Some(hash) = checksum_from_sums_len(&text, remote, hash_len)
+                .or_else(|| checksum_from_sums_len(&text, filename, hash_len))
+            {
+                return Some(hash);
+            }
         }
-        let Ok(text) = resp.text().await else {
-            continue;
-        };
-        if let Some(hash) = checksum_from_sums_len(&text, remote, hash_len)
-            .or_else(|| checksum_from_sums_len(&text, filename, hash_len))
-        {
-            return Some(hash);
+    }
+
+    // Sidecar checksum files: Alpine publishes <image>.qcow2.sha512 with a
+    // bare hash; other mirrors use .sha256 or .CHECKSUM next to the image.
+    let ext = if hash_len == 128 { "sha512" } else { "sha256" };
+    for suffix in [
+        format!(".{ext}"),
+        ".CHECKSUM".to_string(),
+        ".checksum".to_string(),
+    ] {
+        if let Some(text) = fetch_checksum_text(&client, &format!("{url}{suffix}")).await {
+            if let Some(hash) = checksum_from_sums_len(&text, remote, hash_len)
+                .or_else(|| checksum_from_sums_len(&text, filename, hash_len))
+                .or_else(|| bare_checksum(&text, hash_len))
+            {
+                return Some(hash);
+            }
+        }
+    }
+
+    // Versioned checksum files discovered from the mirror's directory listing
+    // (for example Fedora's Fedora-Cloud-45-1.4-x86_64-CHECKSUM).
+    if let Some(listing) = fetch_checksum_text(&client, &format!("{base}/")).await {
+        let links = checksum_links_from_listing(&listing, remote);
+        for name in links.into_iter().take(12) {
+            if names.iter().any(|n| *n == name) {
+                continue;
+            }
+            if let Some(text) = fetch_checksum_text(&client, &format!("{base}/{name}")).await {
+                if let Some(hash) = checksum_from_sums_len(&text, remote, hash_len)
+                    .or_else(|| checksum_from_sums_len(&text, filename, hash_len))
+                {
+                    return Some(hash);
+                }
+                if name.to_ascii_lowercase().ends_with(ext) {
+                    if let Some(hash) = bare_checksum(&text, hash_len) {
+                        return Some(hash);
+                    }
+                }
+            }
         }
     }
     None
@@ -502,17 +623,37 @@ fn checksum_from_sums(text: &str, filename: &str) -> Option<String> {
 }
 
 /// Pull `filename`'s hash of `hash_len` hex characters out of a checksum list.
+/// Supports GNU coreutils lines (`<hash>  <file>`, `<hash> *<file>`) and BSD
+/// lines (`SHA256 (<file>) = <hash>`, as used by Rocky Linux and Fedora).
 fn checksum_from_sums_len(text: &str, filename: &str, hash_len: usize) -> Option<String> {
     for line in text.lines() {
-        // "<hex>  <file>" or "<hex> *<file>", sometimes prefixed with a path.
+        let line = line.trim().trim_start_matches('\u{feff}');
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some(eq) = line.rfind('=') {
+            let hash = line[eq + 1..].trim();
+            if is_hex_hash(hash, hash_len) {
+                let left = line[..eq].trim();
+                if let (Some(open), Some(close)) = (left.find('('), left.rfind(')')) {
+                    if close > open {
+                        let file = left[open + 1..close].trim().trim_start_matches('*');
+                        if file == filename || file.ends_with(&format!("/{filename}")) {
+                            return Some(hash.to_ascii_lowercase());
+                        }
+                    }
+                }
+            }
+        }
+        // "<hash>  <file>" or "<hash> *<file>", sometimes prefixed with a path.
         let mut parts = line.split_whitespace();
         let (Some(hash), Some(file)) = (parts.next(), parts.next()) else {
             continue;
         };
         let file = file.trim_start_matches('*');
         let matches = file == filename || file.ends_with(&format!("/{filename}"));
-        if matches && hash.len() == hash_len && hash.chars().all(|c| c.is_ascii_hexdigit()) {
-            return Some(hash.to_string());
+        if matches && is_hex_hash(hash, hash_len) {
+            return Some(hash.to_ascii_lowercase());
         }
     }
     None
@@ -535,7 +676,9 @@ fn sha256_file(path: &std::path::Path) -> anyhow::Result<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{checksum_from_sums, checksum_from_sums_len};
+    use super::{
+        bare_checksum, checksum_from_sums, checksum_from_sums_len, checksum_links_from_listing,
+    };
 
     const SUM: &str = "8b30889c4dd7210ebb9a875fb57ea0a678064afcbeea2c73fc921352dacf8757 *noble-server-cloudimg-amd64.img\n\
                        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  other.iso";
@@ -611,6 +754,87 @@ mod tests {
         assert_eq!(
             super::url_file_name("https://example.org/a/b/image.img?token=1"),
             "image.img"
+        );
+    }
+
+    #[test]
+    fn parses_bsd_style_checksum_lists_used_by_rocky_and_fedora() {
+        let text = "# comment\n\
+                    SHA256 (Rocky-9-GenericCloud-Base.latest.x86_64.qcow2) = 4f88f4209de50813d8054ab97309e7169a580206a0c4ea04f375d36c4846d50e\n\
+                    SHA256 (other.qcow2) = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n";
+        assert_eq!(
+            checksum_from_sums_len(text, "Rocky-9-GenericCloud-Base.latest.x86_64.qcow2", 64)
+                .as_deref(),
+            Some("4f88f4209de50813d8054ab97309e7169a580206a0c4ea04f375d36c4846d50e")
+        );
+        assert!(checksum_from_sums_len(text, "missing.qcow2", 64).is_none());
+    }
+
+    #[test]
+    fn parses_bare_sidecar_hashes_like_alpine_sha512() {
+        let hash = "f85d04d25be39260b6ef734d918d7e5f696975feeebae32e42d9012fa7669d6057f20119d1bab67e2856248b6d9c96824dc6843294f9228486ad9e08bc17d5a6";
+        assert_eq!(
+            bare_checksum(&format!("{hash}\n"), 128).as_deref(),
+            Some(hash)
+        );
+        assert_eq!(
+            bare_checksum(&format!("{hash}  file.qcow2\n"), 128).as_deref(),
+            Some(hash)
+        );
+        assert!(bare_checksum("<html>not a checksum</html>", 128).is_none());
+        assert!(bare_checksum(hash, 64).is_none());
+    }
+
+    #[tokio::test]
+    #[ignore = "network: checks live vendor checksum lookup for rolling images"]
+    async fn live_vendor_checksum_lookup_handles_bsd_listing_and_sidecars() {
+        // Rocky: generic CHECKSUM in BSD `SHA256 (file) = hash` format.
+        let rocky = super::vendor_checksum(
+            "https://download.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud-Base.latest.x86_64.qcow2",
+            "rocky-9-cloud.qcow2",
+            64,
+        )
+        .await;
+        assert_eq!(
+            rocky.as_deref(),
+            Some("4f88f4209de50813d8054ab97309e7169a580206a0c4ea04f375d36c4846d50e")
+        );
+        // Fedora: checksum lives in a versioned *-CHECKSUM discovered from the
+        // directory listing, not in a generic sums file.
+        let fedora = super::vendor_checksum(
+            "https://mirrors.kernel.org/fedora/releases/45/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2",
+            "fedora-45-cloud.qcow2",
+            64,
+        )
+        .await;
+        assert_eq!(
+            fedora.as_deref(),
+            Some("50bdc5e70f6a24f540932d15411c1c6ae9fcfa40fb990d876d83c5cc823b2ad0")
+        );
+        // Alpine: bare-hash sidecar <image>.qcow2.sha512.
+        let alpine = super::vendor_checksum(
+            "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/alpine-3.23.6-x86_64-bios-cloudinit-r0.qcow2",
+            "alpine-3.23-cloud.qcow2",
+            128,
+        )
+        .await;
+        assert_eq!(
+            alpine.as_deref(),
+            Some("f85d04d25be39260b6ef734d918d7e5f696975feeebae32e42d9012fa7669d6057f20119d1bab67e2856248b6d9c96824dc6843294f9228486ad9e08bc17d5a6")
+        );
+    }
+
+    #[test]
+    fn discovers_versioned_checksum_files_but_skips_signatures_and_images() {
+        let listing = "<a href=\"Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2\">image</a>\
+             <a href=\"Fedora-Cloud-45-1.4-x86_64-CHECKSUM?token=1\">sums</a>\
+             <a href='Fedora-Cloud-45-1.4-x86_64-CHECKSUM.asc'>sig</a>\
+             <a href=\"subdir/CHECKSUM\">nested</a>";
+        let links =
+            checksum_links_from_listing(listing, "Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2");
+        assert_eq!(
+            links,
+            vec!["Fedora-Cloud-45-1.4-x86_64-CHECKSUM".to_string()]
         );
     }
 }

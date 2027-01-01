@@ -438,12 +438,18 @@ fn backup_file(path: &Path) -> Result<Option<String>, String> {
         return Ok(None);
     }
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
-    let backup = path.with_file_name(format!(
-        "{}.bak-anyos-{stamp}",
-        path.file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("config")
-    ));
+    let stem = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("config");
+    // Two writes within the same second must never overwrite the first
+    // backup; suffix until the name is free.
+    let mut backup = path.with_file_name(format!("{stem}.bak-anyos-{stamp}"));
+    let mut suffix = 1u32;
+    while backup.exists() {
+        backup = path.with_file_name(format!("{stem}.bak-anyos-{stamp}-{suffix}"));
+        suffix += 1;
+    }
     fs::copy(path, &backup).map_err(|e| format!("Could not back up {}: {e}", path.display()))?;
     Ok(Some(backup.display().to_string()))
 }
@@ -471,18 +477,61 @@ fn read_json_object(path: &Path) -> Result<Map<String, Value>, String> {
         .ok_or_else(|| format!("{} does not contain a JSON object.", path.display()))
 }
 
-fn write_json_atomic(path: &Path, value: &Value) -> Result<(), String> {
+/// Replace `to` with `from` in one step. On Windows a plain remove+rename can
+/// leave the config missing if anything fails between the two calls, so use
+/// MoveFileEx with replace + write-through. On Unix rename is already atomic.
+#[cfg(target_os = "windows")]
+fn replace_file(from: &Path, to: &Path) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn MoveFileExW(existing: *const u16, new: *const u16, flags: u32) -> i32;
+    }
+    const MOVEFILE_REPLACE_EXISTING: u32 = 0x1;
+    const MOVEFILE_WRITE_THROUGH: u32 = 0x8;
+    let wide = |p: &Path| -> Vec<u16> {
+        p.as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
+    };
+    let a = wide(from);
+    let b = wide(to);
+    let ok = unsafe {
+        MoveFileExW(
+            a.as_ptr(),
+            b.as_ptr(),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+        )
+    };
+    if ok == 0 {
+        Err(std::io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn replace_file(from: &Path, to: &Path) -> std::io::Result<()> {
+    fs::rename(from, to)
+}
+
+fn write_text_atomic(path: &Path, text: &str, tmp_extension: &str) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)
             .map_err(|e| format!("Could not create {}: {e}", parent.display()))?;
     }
+    let tmp = path.with_extension(tmp_extension);
+    fs::write(&tmp, text).map_err(|e| format!("Could not write {}: {e}", path.display()))?;
+    replace_file(&tmp, path).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("Could not save {}: {e}", path.display())
+    })
+}
+
+fn write_json_atomic(path: &Path, value: &Value) -> Result<(), String> {
     let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
-    let tmp = path.with_extension("json.anyos-tmp");
-    fs::write(&tmp, text + "\n").map_err(|e| format!("Could not write {}: {e}", path.display()))?;
-    if path.exists() {
-        fs::remove_file(path).map_err(|e| format!("Could not replace {}: {e}", path.display()))?;
-    }
-    fs::rename(&tmp, path).map_err(|e| format!("Could not save {}: {e}", path.display()))
+    write_text_atomic(path, &(text + "\n"), "json.anyos-tmp")
 }
 
 fn write_json_client(info: &ClientInfo, exe: &str, write: bool) -> ConnectResult {
@@ -739,13 +788,8 @@ fn write_codex_client(info: &ClientInfo, exe: &str, write: bool) -> ConnectResul
         Ok(b) => b,
         Err(e) => return fail(e),
     };
-    if let Some(parent) = path.parent() {
-        if let Err(e) = fs::create_dir_all(parent) {
-            return fail(format!("Could not create {}: {e}", parent.display()));
-        }
-    }
-    if let Err(e) = fs::write(&path, next) {
-        return fail(format!("Could not write {}: {e}", path.display()));
+    if let Err(e) = write_text_atomic(&path, &next, "toml.anyos-tmp") {
+        return fail(e);
     }
     ConnectResult {
         id: info.id.into(),
@@ -1026,25 +1070,28 @@ pub fn cli_doctor(args: &[String]) -> i32 {
     )
     .ok()
     .and_then(|raw| serde_json::from_str::<Value>(&raw).ok());
-    let mut issues: Vec<String> = Vec::new();
+    let mut blockers: Vec<String> = Vec::new();
+    let mut warnings: Vec<String> = Vec::new();
     if !qemu.found || qemu.qemu_img.is_none() {
-        issues.push(
+        blockers.push(
             "The AnyOS engine is not installed. Open AnyOS once to finish first-run setup.".into(),
         );
     }
+    if !helper_installed {
+        blockers.push("The helper is not installed in %LOCALAPPDATA%\\AnyOS\\bin yet. Run `anyos-build install` or `anyos-build connect --write`.".into());
+    }
     if !qemu.whpx {
-        issues.push(
+        warnings.push(
             "WHPX is not available; builds will be much slower in software emulation.".into(),
         );
     }
     if !status.workbench_installed {
-        issues.push("AnyOS Workbench is not installed yet; the first build downloads it once (about 1.8 GB).".into());
-    }
-    if !helper_installed {
-        issues.push("The helper is not installed in %LOCALAPPDATA%\\AnyOS\\bin yet. Run `anyos-build connect --install-only`.".into());
+        warnings.push("AnyOS Workbench is not installed yet; the first build downloads it once (about 1.8 GB).".into());
     }
     let report = json!({
-        "ok": issues.is_empty() || issues.iter().all(|i| i.contains("not installed yet") || i.contains("not installed in")),
+        "ok": blockers.is_empty(),
+        "blockers": blockers,
+        "warnings": warnings,
         "helper_path": helper.display().to_string(),
         "helper_installed": helper_installed,
         "engine_found": qemu.found,
@@ -1059,7 +1106,6 @@ pub fn cli_doctor(args: &[String]) -> i32 {
             "recipe": v.get("recipe"),
             "error": v.get("error"),
         })),
-        "issues": issues,
     });
     if json_mode {
         println!(
@@ -1124,12 +1170,20 @@ pub fn cli_doctor(args: &[String]) -> i32 {
                 b.get("recipe").and_then(|v| v.as_str()).unwrap_or("-")
             );
         }
-        if issues.is_empty() {
+        if blockers.is_empty() && warnings.is_empty() {
             println!("  Status      : ready");
+        } else if blockers.is_empty() {
+            println!("  Status      : ready (with notes)");
+            for warning in &warnings {
+                println!("    - {warning}");
+            }
         } else {
-            println!("  Notes       :");
-            for issue in &issues {
-                println!("    - {issue}");
+            println!("  Status      : not ready");
+            for blocker in &blockers {
+                println!("    ! {blocker}");
+            }
+            for warning in &warnings {
+                println!("    - {warning}");
             }
         }
     }
@@ -1327,5 +1381,30 @@ mod tests {
         let codex = snippet_for(ClientKind::Codex, EXE);
         assert!(codex.contains("[mcp_servers.anyos-build]"));
         assert!(codex.contains("args = [\"mcp\"]"));
+    }
+
+    #[test]
+    fn rapid_updates_keep_distinct_backups_and_replace_the_entry_atomically() {
+        let dir = temp_dir("backups");
+        let path = dir.join("mcp.json");
+        fs::write(&path, r#"{"mcpServers":{"other":{"command":"other"}}}"#).unwrap();
+        let c = info(ClientKind::Cursor, "cursor", &path);
+        let first = write_json_client(&c, EXE, true);
+        assert_eq!(first.status, "written");
+        let second = write_json_client(&c, r"C:\Other\anyos-build.exe", true);
+        assert_eq!(second.status, "written");
+        let b1 = first.backup.expect("first backup");
+        let b2 = second.backup.expect("second backup");
+        assert_ne!(b1, b2, "two backups must not collide");
+        assert!(Path::new(&b1).is_file() && Path::new(&b2).is_file());
+        let parsed: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(parsed["mcpServers"]["other"]["command"], "other");
+        assert_eq!(
+            parsed["mcpServers"]["anyos-build"]["command"],
+            r"C:\Other\anyos-build.exe"
+        );
+        // No temp file should be left beside the config.
+        assert!(!dir.join("mcp.json.anyos-tmp").exists());
+        let _ = fs::remove_dir_all(dir);
     }
 }
