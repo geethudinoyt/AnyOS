@@ -12,8 +12,14 @@ import type {
   ClipboardItem,
   CompactResult,
   ConfigImportResult,
+  ActionPlan,
   AutomationCall,
   AutomationInfo,
+  BackupOutcome,
+  EditorInfo,
+  MaintenanceStatus,
+  PlanResult,
+  RemoteSshInfo,
   ConflictEntry,
   ConflictPair,
   GuestFilePreview,
@@ -321,6 +327,24 @@ export const api = {
   applyRolePreset: (id: string, role: string) =>
     invoke<RoleResult>("apply_role_preset", { id, role }),
   listRolePresets: () => invoke<RolePresetInfo[]>("list_role_presets"),
+  createTutorialVm: () => invoke<Vm>("create_tutorial_vm"),
+  setSharePermissions: (id: string, mode: string) =>
+    invoke<Vm>("set_share_permissions", { id, mode }),
+  maintenanceStatus: () => invoke<MaintenanceStatus>("maintenance_status"),
+  runScheduledSnapshotNow: () => invoke<string>("run_scheduled_snapshot_now"),
+  runScheduledBackupNow: () => invoke<BackupOutcome>("run_scheduled_backup_now"),
+  exportScreenshotsNow: (vmId: string) =>
+    invoke<string>("export_screenshots_now", { vmId }),
+  screenshotsFolder: () => invoke<string>("screenshots_folder"),
+  editorStatus: () => invoke<EditorInfo[]>("editor_status"),
+  remoteSshInfo: () => invoke<RemoteSshInfo>("remote_ssh_info"),
+  writeRemoteSshConfig: () => invoke<RemoteSshInfo>("write_remote_ssh_config"),
+  installEditorRemoteExtension: (editorId: string) =>
+    invoke<string>("install_editor_remote_extension", { editorId }),
+  openInEditor: (vmId: string, editorId: string, target?: string | null) =>
+    invoke<string>("open_in_editor", { vmId, editorId, target: target ?? null }),
+  planRequest: (text: string) => invoke<ActionPlan>("plan_request", { text }),
+  executeActionPlan: (plan: ActionPlan) => invoke<PlanResult>("execute_action_plan", { plan }),
   skipWelcome: (id: string) => invoke<void>("skip_welcome", { id }),
   profiles: () => invoke<DistroProfile[]>("get_profiles"),
   addCustomDistro: (distro: Distro) =>

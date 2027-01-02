@@ -1,10 +1,10 @@
 # AnyOS build list: all 150 upgrades
 
-Status as of **AnyOS v0.15.0**. This is the working checklist of every upgrade in the original 150-item list, grouped by theme and in the original order.
+Status as of **AnyOS v0.16.0**. This is the working checklist of every upgrade in the original 150-item list, grouped by theme and in the original order.
 
-- **Done and verified:** 110 of 150 -- checked boxes (`Shipped v0.15.0`, `Shipped v0.14.0`, `Shipped v0.12.0`, `Shipped v0.11.0`, `Shipped v0.10.0`, `Shipped v0.8.0`, `Shipped v0.7.0`, `Shipped v0.6.0`, `Shipped v0.5.1`, `Shipped v0.5.0`, `Shipped earlier`)
+- **Done and verified:** 117 of 150 -- checked boxes (`Shipped v0.16.0`, `Shipped v0.15.0`, `Shipped v0.14.0`, `Shipped v0.12.0`, `Shipped v0.11.0`, `Shipped v0.10.0`, `Shipped v0.8.0`, `Shipped v0.7.0`, `Shipped v0.6.0`, `Shipped v0.5.1`, `Shipped v0.5.0`, `Shipped earlier`)
 - **Started / partial:** 0 -- no item is left Partial
-- **Not started yet:** 40 -- unchecked, labelled `Planned`
+- **Not started yet:** 33 -- unchecked, labelled `Planned`
 - **Details, notes and what shipped for each item:** [docs/ROADMAP.md](docs/ROADMAP.md)
 
 How to use this list:
@@ -16,7 +16,7 @@ How to use this list:
 
 ## Build checklist
 
-### Beginner onboarding & UX (1–15) -- 14/15 done
+### Beginner onboarding & UX (1–15) -- 15/15 done
 
 - [x] **1.** ⭐ Guided first-launch checklist inside Workbench: open browser, terminal, files, save a restore point, share a file — with remembered progress. *(Shipped v0.5.0)*
 - [x] **2.** ⭐ “What do you want to do?” launcher on first desktop open: Learn Linux, Code, Write, Study, Build, Tinker. *(Shipped v0.5.0)*
@@ -24,7 +24,7 @@ How to use this list:
 - [x] **4.** Starter-project folders in `~/AnyOS` per preset (HTML page, Python script, Arduino sketch, spreadsheet, etc.). *(Shipped v0.5.0)*
 - [x] **5.** Plain-language “What does this mean?” panel for technical terms and errors, with a “Why this matters” sentence. *(Shipped v0.12.0)*
 - [x] **6.** Contextual `?` help buttons on every screen that open the matching Learn section. *(Shipped v0.10.0)*
-- [ ] **7.** Built-in interactive first-hour tutorial VM that can be reset on demand. *(Planned)*
+- [x] **7.** Built-in interactive first-hour tutorial VM that can be reset on demand. *(Shipped v0.16.0)*
 - [x] **8.** First-run hardware check wizard explaining RAM, CPU and disk, and recommending safe VM defaults. *(Shipped v0.10.0)*
 - [x] **9.** Automatic safe defaults for new VMs based on host capacity and free disk. *(Shipped earlier)*
 - [x] **10.** Friendlier progress copy and “what’s happening now” explanations during setup and downloads. *(Shipped earlier)*
@@ -57,7 +57,7 @@ How to use this list:
 - [x] **34.** App catalog refresh check so package names stay current with distro repos. *(Shipped v0.12.0)*
 - [x] **35.** Post-install “Where is it?” toast with a button to open the new app. *(Shipped v0.10.0)*
 
-### Distros, VMs & devices (36–55) -- 15/20 done
+### Distros, VMs & devices (36–55) -- 16/20 done
 
 - [x] **36.** More verified desktop distros: Fedora Workstation, Pop!_OS, Linux Mint, Zorin OS, openSUSE Tumbleweed, CachyOS, Bazzite, Kali. *(Shipped v0.14.0 - all 8 verified; elementary OS was replaced by Zorin OS 18.2 Core with the owner's approval after its official site switched to expiring token links.)*
 - [x] **37.** Distro filters and sorting by size, difficulty, desktop, family and purpose. *(Shipped v0.10.0)*
@@ -77,10 +77,10 @@ How to use this list:
 - [x] **51.** Seamless/fullscreen toggle with remembered window size and position. *(Shipped v0.7.0)*
 - [ ] **52.** Network mode picker: NAT, host-only, bridged, with plain-language warnings. *(Planned)*
 - [x] **53.** Per-VM network kill switch for offline practice machines. *(Shipped v0.8.0)*
-- [ ] **54.** Scheduled snapshots and “save a restore point before this?” prompts. *(Planned)*
+- [x] **54.** Scheduled snapshots and “save a restore point before this?” prompts. *(Shipped v0.16.0)*
 - [x] **55.** Restore-point browser with timestamps, notes, sizes and delete. *(Shipped earlier)*
 
-### Terminal, files & sharing (56–75) -- 16/20 done
+### Terminal, files & sharing (56–75) -- 17/20 done
 
 - [x] **56.** ⭐ Terminal tabs and split panes. *(Shipped v0.5.0)*
 - [x] **57.** Scrollback search, copy-all, paste and font-zoom shortcuts. *(Shipped v0.5.1)*
@@ -94,7 +94,7 @@ How to use this list:
 - [x] **65.** Conflict resolver UI with side-by-side compare and “keep both”. *(Shipped v0.15.0)*
 - [x] **66.** Shared-folder trash/version history for accidental deletes and edits. *(Shipped v0.15.0)*
 - [x] **67.** “Send to PC” right-click action inside Xfce. *(Shipped v0.8.0)*
-- [ ] **68.** Auto-export guest screenshots into Windows `Pictures/AnyOS`. *(Planned)*
+- [x] **68.** Auto-export guest screenshots into Windows `Pictures/AnyOS`. *(Shipped v0.16.0)*
 - [ ] **69.** Global clipboard sync toggle, including image support. *(Planned)*
 - [x] **70.** Clipboard history with auto-clear for secrets. *(Shipped v0.8.0)*
 - [ ] **71.** Drag-and-drop from Windows Explorer into a running VM window. *(Planned)*
@@ -144,7 +144,7 @@ How to use this list:
 - [x] **109.** In-app release-notes viewer for app and content updates. *(Shipped v0.10.0)*
 - [x] **110.** “Report a problem” that prepares a local report the user can review before sending. *(Shipped v0.5.1)*
 
-### Security & privacy (111–125) -- 9/15 done
+### Security & privacy (111–125) -- 10/15 done
 
 - [x] **111.** Per-VM internet kill switch for safe offline practice. *(Shipped v0.8.0)*
 - [x] **112.** Ephemeral VM preset that resets cleanly on every shutdown. *(Shipped v0.8.0)*
@@ -156,18 +156,18 @@ How to use this list:
 - [x] **118.** Clipboard auto-clear timer and a “never sync passwords” rule. *(Shipped v0.8.0)*
 - [x] **119.** Update-signing details panel showing the verified key fingerprint. *(Shipped v0.10.0)*
 - [x] **120.** Secure wipe/delete VM with irreversible shred option. *(Shipped v0.8.0)*
-- [ ] **121.** Read-only vs read-write permission review for each shared folder. *(Planned)*
+- [x] **121.** Read-only vs read-write permission review for each shared folder. *(Shipped v0.16.0)*
 - [ ] **122.** Allowlisted-destination network mode for beginners. *(Planned)*
 - [x] **123.** Local privacy report proving no telemetry and showing what logs exist. *(Shipped v0.5.1)*
 - [x] **124.** One-click guest-agent token rotation. *(Shipped v0.5.1)*
 - [x] **125.** Clear warning when exporting snapshots/configs that may contain secrets. *(Shipped v0.8.0)*
 
-### Developer & power tools (126–140) -- 5/15 done
+### Developer & power tools (126–140) -- 7/15 done
 
 - [x] **126.** ⭐ Global command palette (`Ctrl+K`) for every action and screen. *(Shipped v0.5.0)*
 - [ ] **127.** CLI companion: `anyos vm start`, `anyos pack install`, `anyos doctor`. *(Planned)*
 - [ ] **128.** Windows Explorer right-click: “Open this folder in Linux terminal”. *(Planned)*
-- [ ] **129.** VS Code / Cursor / Zed install shortcut with Remote-SSH config generator. *(Planned)*
+- [x] **129.** VS Code / Cursor / Zed install shortcut with Remote-SSH config generator. *(Shipped v0.16.0)*
 - [ ] **130.** Dev-container stack pack (Podman/Docker, Compose, common runtimes). *(Planned)*
 - [x] **131.** Project templates: React/Vite, Python/FastAPI, Rust, Go, Embedded, Data notebook. *(Shipped v0.15.0)*
 - [x] **132.** Guest port auto-preview: detect a dev server and offer to open it in the Windows browser. *(Shipped v0.10.0)*
@@ -176,15 +176,15 @@ How to use this list:
 - [ ] **135.** Scoped Git credential sharing and SSH agent forwarding with explicit permission prompts. *(Planned)*
 - [ ] **136.** “Open in AnyOS” context-menu action for files/folders on Windows. *(Planned)*
 - [ ] **137.** Workspace folders that map a Windows project directory into a chosen VM path. *(Planned)*
-- [ ] **138.** Scheduled backups of projects and VM configs. *(Planned)*
+- [x] **138.** Scheduled backups of projects and VM configs. *(Shipped v0.16.0)*
 - [x] **139.** Localhost-only, token-protected automation API for scripts. *(Shipped v0.15.0)*
 - [ ] **140.** Plugin SDK / extension API for custom screens, actions and integrations. *(Planned)*
 
-### Learning, AI & community (141–150) -- 6/10 done
+### Learning, AI & community (141–150) -- 7/10 done
 
 - [x] **141.** ⭐ Offline “Linux coach” assistant that explains errors using local docs and suggests next steps. *(Shipped v0.5.0)*
 - [ ] **142.** Optional user-consented AI helper (bring-your-own key or local model) with a clear privacy badge. *(Planned)*
-- [ ] **143.** Natural-language action planner: “Set up a Python web-server machine” → proposed steps, user confirms. *(Planned)*
+- [x] **143.** Natural-language action planner: “Set up a Python web-server machine” → proposed steps, user confirms. *(Shipped v0.16.0)*
 - [x] **144.** Interactive lessons with checkable tasks and progress badges. *(Shipped v0.10.0)*
 - [x] **145.** “Explain this command/error” button on selected terminal text and toast errors. *(Shipped v0.10.0)*
 - [ ] **146.** Curated project gallery with one-click template VMs and screenshots. *(Planned)*

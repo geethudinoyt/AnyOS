@@ -63,6 +63,34 @@ export function SharingTab({ vm }: { vm: Vm }) {
   const [excludesText, setExcludesText] = useState((vm.sync_excludes ?? []).join(", "));
   const [events, setEvents] = useState<SyncEvent[] | null>(null);
   const [logBusy, setLogBusy] = useState(false);
+  const [shareMode, setShareMode] = useState(vm.share_mode || "sync");
+
+  useEffect(() => {
+    setShareMode(vm.share_mode || "sync");
+  }, [vm.id, vm.share_mode]);
+
+  const savePermissions = async () => {
+    if (busy) return;
+    setBusy("permissions");
+    try {
+      const saved = await api.setSharePermissions(vm.id, shareMode);
+      await refreshVms();
+      toast(
+        saved.share_mode === "readonly-linux"
+          ? "Linux is now read-only: Windows changes sync to Linux, Linux edits are reverted"
+          : saved.share_mode === "readonly-windows"
+            ? "Windows is now read-only: Linux changes sync to Windows, Windows edits are reverted"
+            : "Shared folder is back to two-way sync",
+        "success",
+      );
+      await loadLog();
+      void checkHealth();
+    } catch (e) {
+      toast(String(e), "error");
+    } finally {
+      setBusy(null);
+    }
+  };
 
   useEffect(() => {
     setIntervalSecs(vm.sync_interval_secs ?? 3);
@@ -524,6 +552,73 @@ export function SharingTab({ vm }: { vm: Vm }) {
               </button>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Shared-folder permissions (item 121) */}
+      <div className="insight-section" data-share-permissions>
+        <div className="insight-section-head">
+          <div>
+            <b>Permissions review</b>
+            <span>
+              Decide whether this shared folder is two-way or read-only for one side. Read-only
+              modes re-sync the writer's copy over edits and deletes made on the read-only side.
+            </span>
+          </div>
+          <button
+            className="btn sm primary"
+            onClick={() => void savePermissions()}
+            disabled={busy !== null || shareMode === (vm.share_mode || "sync")}
+          >
+            {busy === "permissions" ? (
+              <Loader2 size={13} className="spin" />
+            ) : (
+              <ShieldAlert size={13} />
+            )}
+            Save permissions
+          </button>
+        </div>
+        <div className="gpu-mode-grid" role="radiogroup" aria-label="Shared folder permissions">
+          {(
+            [
+              {
+                id: "sync",
+                name: "Two-way sync (default)",
+                desc: "Windows read/write and Linux read/write. Both sides can add, edit and delete files.",
+              },
+              {
+                id: "readonly-windows",
+                name: "Windows read-only (Linux to Windows)",
+                desc: "Linux read/write, Windows read-only. Linux changes sync to Windows; Windows edits and deletes are reverted from Linux, with older Windows copies kept in Trash & versions.",
+              },
+              {
+                id: "readonly-linux",
+                name: "Linux read-only (Windows to Linux)",
+                desc: "Windows read/write, Linux read-only. Windows changes sync to Linux; Linux edits and deletes are reverted from the Windows copy, with older Linux copies kept in Trash & versions.",
+              },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              role="radio"
+              aria-checked={shareMode === opt.id}
+              className={`gpu-mode-option ${shareMode === opt.id ? "active" : ""}`}
+              onClick={() => setShareMode(opt.id)}
+              disabled={busy !== null}
+              data-share-mode={opt.id}
+            >
+              <span className="gpu-mode-name">{opt.name}</span>
+              <span className="gpu-mode-desc">{opt.desc}</span>
+            </button>
+          ))}
+        </div>
+        <div className="settings-note" style={{ paddingBottom: 0, marginTop: 10 }}>
+          Current access: <b>Windows {shareMode === "readonly-windows" ? "read-only" : "read/write"}</b>{" "}
+          &middot; <b>Linux {shareMode === "readonly-linux" ? "read-only" : "read/write"}</b>
+          {shareMode !== (vm.share_mode || "sync") && (
+            <span style={{ color: "var(--amber)" }}> - not saved yet</span>
+          )}
         </div>
       </div>
 

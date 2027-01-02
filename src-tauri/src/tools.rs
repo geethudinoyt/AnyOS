@@ -882,7 +882,7 @@ pub struct ConfigImportResult {
     pub message: String,
 }
 
-fn build_config_file() -> ConfigFile {
+pub(crate) fn build_config_file() -> ConfigFile {
     ConfigFile {
         schema: 1,
         exported_at: crate::clock::utc_rfc3339(),

@@ -16,6 +16,7 @@ import {
   Eye,
   EyeOff,
   Terminal,
+  History,
 } from "lucide-react";
 import { useStore } from "../lib/store";
 import { navigate } from "../lib/router";
@@ -36,6 +37,7 @@ import { HelpButton } from "../components/HelpButton";
 import { TermHelp } from "../components/TermHelp";
 import { ImageLibraryModal } from "../components/ImageLibraryModal";
 import { AutomationCard } from "../components/AutomationCard";
+import { ScheduleCard } from "../components/ScheduleCard";
 import { useEscapeKey } from "../lib/useEscape";
 
 export function Settings() {
@@ -610,6 +612,11 @@ export function Settings() {
           </div>
 
           <div className="section-label">
+            <History size={13} /> Care &amp; schedules
+          </div>
+          <ScheduleCard form={form} set={set} />
+
+          <div className="section-label">
             <Terminal size={13} /> Automation
           </div>
           <AutomationCard />
@@ -692,7 +699,7 @@ export function Settings() {
             </div>
             <div className="settings-row">
               <div className="settings-label">
-                <div className="k">AnyOS {version || "0.15.0"}</div>
+                <div className="k">AnyOS {version || "0.16.0"}</div>
                 <div className="s" role="status" aria-live="polite">
                   {note}
                   {available?.notes && (
@@ -965,7 +972,7 @@ export function Settings() {
             <button className="btn primary" onClick={save} disabled={!dirty || saving}>
               <Save size={15} /> {saving ? "Saving…" : dirty ? "Save changes" : "Saved"}
             </button>
-            <span className="version">AnyOS {version || "0.15.0"}</span>
+            <span className="version">AnyOS {version || "0.16.0"}</span>
           </div>
 
           <div className="section-label">

@@ -20,34 +20,34 @@ function hasRunning(vms: Vm[]) {
 
 const HIGHLIGHTS: Highlight[] = [
   {
-    title: "Role presets that set up your desktop",
-    body: "Choose Student, Developer, Creator, Tinkerer or Office: AnyOS adds matching starter files and an SVG wallpaper to ~/AnyOS/Starter, applies the wallpaper on the Xfce desktop, and highlights recommended Packs. Change it any time from Machine tools.",
+    title: "Scheduled care and restore-point prompts",
+    body: "Settings -> Care & schedules saves scheduled restore points and project/config backup zips on a timer, with status and Run now buttons. Changing a stopped machine in Tune asks Save a restore point first? and can snapshot it before applying.",
     relevant: () => true,
   },
   {
-    title: "Machine tools: rename, clone, export and import",
-    body: "A new Machine tools dialog on every card renames a machine, clones a stopped machine with its disk and shared files, exports a portable archive (.anyosvm), an OVA package or a shareable preset JSON, and saves a setup recipe. Library -> Import creates new machines from archives, AnyOS OVAs or presets.",
+    title: "Guest screenshots land in Pictures\\AnyOS",
+    body: "New screenshots saved in Linux ~/Pictures are copied into ~/AnyOS/Screenshots, synced to Windows and auto-exported into Pictures\\AnyOS. A small guest watcher starts with the desktop.",
     relevant: (vms) => hasMachine(vms),
   },
   {
-    title: "Setup recipes and a local automation API",
-    body: "Save installed packs, apps and role from one machine as a safe JSON recipe, preview a recipe from a file or URL, then apply it to another running machine with a live log. Settings -> Automation adds an off-by-default localhost-only token-protected API for scripts.",
+    title: "Read-only or two-way shared folders",
+    body: "Sharing -> Permissions review switches a machine between two-way sync, Windows read-only (Linux writer) and Linux read-only (Windows writer), so edits and deletes on the read-only side are reverted safely.",
+    relevant: (vms) => hasMachine(vms),
+  },
+  {
+    title: "Built-in resettable tutorial VM",
+    body: "Library -> Tutorial creates a 4 GB Workbench machine with Student starter files for a first hour in Linux. It resets to a clean disk on every shutdown and from the Reset button on its card.",
     relevant: () => true,
   },
   {
-    title: "Shared-folder conflict resolver",
-    body: "When Windows and Linux edit the same file, the Sharing panel now lists the conflict, compares both copies side by side and lets you Keep both, Keep Windows or Keep Linux.",
+    title: "Open AnyOS in VS Code, Cursor or Zed",
+    body: "Machine tools -> Editors detects installed editors, writes a managed Remote-SSH block in ~/.ssh/config, installs the Remote-SSH extension and opens ~/AnyOS or ~/AnyOS/Projects on the machine.",
     relevant: (vms) => hasMachine(vms),
   },
   {
-    title: "Trash and version history for shared folders",
-    body: "Deleted files and older versions from either side are saved in Trash & versions with origin and time. One click restores a file and syncs it back into Linux, so accidental edits and deletes can be undone.",
-    relevant: (vms) => hasMachine(vms),
-  },
-  {
-    title: "Starter project templates",
-    body: "Machine tools -> Starter project writes React + Vite, Python + FastAPI, Rust, Go, Embedded (PlatformIO) or Data notebook projects into ~/AnyOS/Projects inside Linux, ready to run.",
-    relevant: (vms) => hasMachine(vms),
+    title: "Plan it in words",
+    body: "Library -> Plan turns plain-English requests such as Set up a Python web-server machine or Install Git and Meld on My Linux PC into visible steps and runs only after you confirm. It works offline with no AI service.",
+    relevant: () => true,
   },
   {
     title: "New here? Start with the Library",

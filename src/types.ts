@@ -71,6 +71,8 @@ export interface Vm {
   sync_paused?: boolean;
   sync_interval_secs?: number;
   sync_excludes?: string[];
+  share_mode?: string;
+  tutorial?: boolean;
 }
 
 export interface GuestEntry {
@@ -670,6 +672,80 @@ export interface Settings {
   restore_points_keep: number;
   clipboard_clear_minutes: number;
   automation_enabled: boolean;
+  snapshot_schedule_minutes: number;
+  backup_schedule_minutes: number;
+  backup_keep: number;
+  screenshots_auto_export: boolean;
+}
+
+export interface MaintenanceStatus {
+  snapshot_every_minutes: number;
+  backup_every_minutes: number;
+  backup_keep: number;
+  last_snapshot_at: string | null;
+  last_snapshot_note: string;
+  last_backup_at: string | null;
+  last_backup_note: string;
+  last_backup_path: string;
+  backup_dir: string;
+  scheduled_backup_count: number;
+  scheduled_backup_bytes: number;
+}
+
+export interface BackupOutcome {
+  path: string;
+  bytes: number;
+  files: number;
+  machines: number;
+  message: string;
+}
+
+export interface EditorInfo {
+  id: string;
+  name: string;
+  installed: boolean;
+  cli_path: string | null;
+  app_path: string | null;
+  supports_extension: boolean;
+}
+
+export interface RemoteSshHost {
+  vm_id: string;
+  name: string;
+  alias: string;
+  port: number;
+  user: string;
+}
+
+export interface RemoteSshInfo {
+  config_path: string;
+  exists: boolean;
+  hosts: RemoteSshHost[];
+  block: string;
+}
+
+export interface PlanStep {
+  kind: string;
+  label: string;
+  detail: string;
+  target?: string | null;
+  params: Record<string, unknown>;
+}
+
+export interface ActionPlan {
+  request: string;
+  summary: string;
+  steps: PlanStep[];
+  executable: boolean;
+  warnings: string[];
+  privacy_note: string;
+}
+
+export interface PlanResult {
+  ok: boolean;
+  messages: string[];
+  machine_id: string | null;
+  machine_name: string | null;
 }
 
 export interface PowerStatus {

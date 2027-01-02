@@ -2,10 +2,13 @@ import { useEffect, useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import {
   Archive,
+  Code2,
   Copy,
+  ExternalLink,
   FileJson,
   FolderPlus,
   HardDriveDownload,
+  KeyRound,
   Loader2,
   Pencil,
   RefreshCw,
@@ -15,7 +18,13 @@ import { api } from "../lib/api";
 import { useStore } from "../lib/store";
 import { useEscapeKey } from "../lib/useEscape";
 import { RolePresetGrid } from "./RolePresets";
-import type { ProjectCreateResult, ProjectTemplateInfo, Vm } from "../types";
+import type {
+  EditorInfo,
+  ProjectCreateResult,
+  ProjectTemplateInfo,
+  RemoteSshInfo,
+  Vm,
+} from "../types";
 
 function slug(text: string): string {
   const s = text
@@ -26,7 +35,7 @@ function slug(text: string): string {
   return s || "machine";
 }
 
-type Tab = "machine" | "role" | "project";
+type Tab = "machine" | "role" | "project" | "editors";
 
 /**
  * Per-machine tools (items 43, 131, 134, 33, 3): rename, clone, export as
@@ -45,6 +54,9 @@ export function MachineToolsModal({ vm, onClose }: { vm: Vm; onClose: () => void
   const [templateId, setTemplateId] = useState("");
   const [folderName, setFolderName] = useState("my-project");
   const [projectResult, setProjectResult] = useState<ProjectCreateResult | null>(null);
+  const [editors, setEditors] = useState<EditorInfo[]>([]);
+  const [sshInfo, setSshInfo] = useState<RemoteSshInfo | null>(null);
+  const [editorTarget, setEditorTarget] = useState<"anyos" | "home" | "projects">("anyos");
   const running = Boolean(vm.running);
   useEscapeKey(() => !busy && onClose(), !busy);
 
@@ -63,6 +75,53 @@ export function MachineToolsModal({ vm, onClose }: { vm: Vm; onClose: () => void
   useEffect(() => {
     if (templateId) setFolderName(`my-${templateId}`);
   }, [templateId]);
+
+  useEffect(() => {
+    if (tab !== "editors") return;
+    api.editorStatus().then(setEditors).catch(() => {});
+    api.remoteSshInfo().then(setSshInfo).catch(() => {});
+  }, [tab]);
+
+  const writeSshConfig = async () => {
+    if (busy) return;
+    setBusy("ssh");
+    try {
+      const info = await api.writeRemoteSshConfig();
+      setSshInfo(info);
+      toast(`SSH config updated for ${info.hosts.length} machine(s): ${info.config_path}`, "success");
+    } catch (e) {
+      toast(String(e), "error");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const installRemoteExtension = async (editorId: string) => {
+    if (busy) return;
+    setBusy(`ext-${editorId}`);
+    try {
+      const msg = await api.installEditorRemoteExtension(editorId);
+      toast(msg, "success");
+    } catch (e) {
+      toast(String(e), "error");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const openEditor = async (editorId: string) => {
+    if (busy) return;
+    setBusy(`open-${editorId}`);
+    try {
+      const msg = await api.openInEditor(vm.id, editorId, editorTarget);
+      toast(msg, "success");
+      api.remoteSshInfo().then(setSshInfo).catch(() => {});
+    } catch (e) {
+      toast(String(e), "error");
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const doRename = async () => {
     if (busy) return;
@@ -212,6 +271,7 @@ export function MachineToolsModal({ vm, onClose }: { vm: Vm; onClose: () => void
                 ["machine", "Machine"],
                 ["role", "Role & starter kit"],
                 ["project", "Starter project"],
+                ["editors", "Editors"],
               ] as const
             ).map(([id, label]) => (
               <button
@@ -463,6 +523,163 @@ export function MachineToolsModal({ vm, onClose }: { vm: Vm; onClose: () => void
               <div className="settings-note" style={{ marginTop: 12, paddingBottom: 0 }}>
                 Want a whole machine set up like another? Save a <b>setup recipe</b> from the Machine
                 tab and apply it from <b>Recipes</b> in the Library.
+              </div>
+            </div>
+          )}
+
+          {tab === "editors" && (
+            <div>
+              <div className="settings-note" style={{ paddingTop: 0, marginTop: 0 }}>
+                Open this machine's Linux files in an editor on Windows with Remote-SSH. AnyOS
+                writes a managed block to <code>~/.ssh/config</code> (other hosts are kept, with a
+                one-time <code>config.anyos.bak</code> backup) and uses the AnyOS SSH key.
+              </div>
+              <div className="field">
+                <label htmlFor="editor-target">Folder to open</label>
+                <select
+                  id="editor-target"
+                  className="input"
+                  value={editorTarget}
+                  onChange={(e) =>
+                    setEditorTarget(e.target.value as "anyos" | "home" | "projects")
+                  }
+                  disabled={!!busy}
+                >
+                  <option value="anyos">~/AnyOS (shared folder)</option>
+                  <option value="projects">~/AnyOS/Projects</option>
+                  <option value="home">Linux home (~)</option>
+                </select>
+              </div>
+
+              <div className="field" style={{ marginTop: 14 }}>
+                <label>
+                  <Code2 size={13} style={{ verticalAlign: -2, marginRight: 5 }} />
+                  Editors on this PC
+                </label>
+                <div style={{ display: "grid", gap: 8 }}>
+                  {editors.map((ed) => (
+                    <div
+                      key={ed.id}
+                      className="role-card"
+                      data-editor={ed.id}
+                      style={{ cursor: "default", alignItems: "center" }}
+                    >
+                      <span className="role-copy" style={{ textAlign: "left", flex: 1 }}>
+                        <b>
+                          {ed.name}{" "}
+                          <span
+                            className="status-pill"
+                            style={{ marginLeft: 6, fontSize: 10.5 }}
+                          >
+                            {ed.installed ? "Installed" : "Not found"}
+                          </span>
+                        </b>
+                        <span style={{ wordBreak: "break-all" }}>
+                          {ed.installed
+                            ? ed.cli_path || ed.app_path || "Installed"
+                            : "Install it on Windows to use this shortcut."}
+                        </span>
+                        <em>
+                          {ed.supports_extension
+                            ? "Remote-SSH extension + managed SSH config"
+                            : "Built-in SSH remotes; managed SSH config can be used"}
+                        </em>
+                      </span>
+                      {ed.installed && (
+                        <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                          {ed.supports_extension && (
+                            <button
+                              className="btn sm"
+                              onClick={() => void installRemoteExtension(ed.id)}
+                              disabled={!!busy}
+                              title="Install ms-vscode-remote.remote-ssh using the editor's own command"
+                            >
+                              {busy === `ext-${ed.id}` ? (
+                                <Loader2 size={12} className="spin" />
+                              ) : (
+                                <KeyRound size={12} />
+                              )}
+                              Remote-SSH extension
+                            </button>
+                          )}
+                          <button
+                            className="btn sm primary"
+                            onClick={() => void openEditor(ed.id)}
+                            disabled={!!busy}
+                          >
+                            {busy === `open-${ed.id}` ? (
+                              <Loader2 size={12} className="spin" />
+                            ) : (
+                              <ExternalLink size={12} />
+                            )}
+                            Open in {ed.name}
+                          </button>
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="field" style={{ marginTop: 16 }}>
+                <label>
+                  <KeyRound size={13} style={{ verticalAlign: -2, marginRight: 5 }} />
+                  SSH config
+                </label>
+                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  <button
+                    className="btn"
+                    onClick={() => void writeSshConfig()}
+                    disabled={!!busy}
+                  >
+                    {busy === "ssh" ? (
+                      <Loader2 size={13} className="spin" />
+                    ) : (
+                      <KeyRound size={13} />
+                    )}
+                    Write / update SSH config
+                  </button>
+                  <button
+                    className="btn"
+                    onClick={() => {
+                      const path = sshInfo?.config_path;
+                      if (path) void api.openTarget(path).catch((e) => toast(String(e), "error"));
+                    }}
+                    disabled={!sshInfo}
+                    title="Open the SSH config folder"
+                  >
+                    Open config folder
+                  </button>
+                </div>
+                <div style={{ fontSize: 11.5, color: "var(--text-3)", marginTop: 6 }}>
+                  Config file: <code>{sshInfo?.config_path || "~/.ssh/config"}</code>
+                  {sshInfo && (
+                    <>
+                      {" "}- this machine's host alias:{" "}
+                      <code data-ssh-alias>
+                        {sshInfo.hosts.find((h) => h.vm_id === vm.id)?.alias || "(not found)"}
+                      </code>
+                    </>
+                  )}
+                </div>
+                {sshInfo && sshInfo.hosts.length > 0 && (
+                  <pre
+                    aria-label="AnyOS SSH config block"
+                    style={{
+                      maxHeight: 130,
+                      overflow: "auto",
+                      background: "var(--bg)",
+                      border: "1px solid var(--border)",
+                      borderRadius: 8,
+                      padding: 10,
+                      fontSize: 11.5,
+                      marginTop: 8,
+                      whiteSpace: "pre-wrap",
+                    }}
+                  >
+                    {sshInfo.block}
+                  </pre>
+                )}
               </div>
             </div>
           )}

@@ -564,6 +564,63 @@ if not exists:
 else:
     print("ANYOS_UCA_PRESENT")
 ANYOS_UCA_PY
+# Screenshot watcher (item 68): new PNG/JPG files under ~/Pictures are copied
+# into ~/AnyOS/Screenshots, which syncs to Windows and is auto-exported into
+# Pictures\AnyOS by the host.
+mkdir -p "$HOME/.local/bin" "$HOME/.config/autostart"
+cat > "$HOME/.local/bin/anyos-screenshot-sync" <<'ANYOS_SHOT_PY'
+#!/usr/bin/env python3
+import os, shutil, time
+HOME = os.path.expanduser("~")
+PICS = os.path.join(HOME, "Pictures")
+DEST = os.path.join(HOME, "AnyOS", "Screenshots")
+EXTS = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif")
+seen = {}
+os.makedirs(DEST, exist_ok=True)
+while True:
+    try:
+        for root, dirs, files in os.walk(PICS):
+            dirs[:] = [d for d in dirs if d not in ("AnyOS", ".cache", ".thumbnails")]
+            for name in files:
+                if not name.lower().endswith(EXTS):
+                    continue
+                src = os.path.join(root, name)
+                try:
+                    st = os.stat(src)
+                except OSError:
+                    continue
+                key = (st.st_size, int(st.st_mtime))
+                if seen.get(src) == key:
+                    continue
+                try:
+                    target = os.path.join(DEST, name)
+                    if os.path.exists(target):
+                        tst = os.stat(target)
+                        if tst.st_size == st.st_size and int(tst.st_mtime) == int(st.st_mtime):
+                            seen[src] = key
+                            continue
+                    os.makedirs(DEST, exist_ok=True)
+                    shutil.copy2(src, target)
+                    seen[src] = key
+                except OSError:
+                    pass
+    except Exception:
+        pass
+    time.sleep(2)
+ANYOS_SHOT_PY
+chmod 0755 "$HOME/.local/bin/anyos-screenshot-sync"
+cat > "$HOME/.config/autostart/anyos-screenshot-sync.desktop" <<'ANYOS_SHOT_DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=AnyOS screenshot sync
+Comment=Copy new screenshots from Pictures into ~/AnyOS/Screenshots for export to Windows
+Exec=/usr/bin/python3 %h/.local/bin/anyos-screenshot-sync
+Terminal=false
+X-GNOME-Autostart-enabled=true
+ANYOS_SHOT_DESKTOP
+if ! pgrep -f anyos-screenshot-sync >/dev/null 2>&1; then
+  nohup /usr/bin/python3 "$HOME/.local/bin/anyos-screenshot-sync" >/dev/null 2>&1 &
+fi
 echo ANYOS_EXTRAS_OK
 "#;
     for _ in 0..10 {

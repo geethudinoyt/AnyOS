@@ -330,9 +330,26 @@ CI run `52360409679` passed and Release workflow run `52360428401` succeeded (Wo
 
 Public bootstrap.json and latest.json report 0.6.0 with matching hashes/notes; all asset URLs return HTTP 200 with matching lengths. Release body updated with the v0.6.0 highlights.
 
+## v0.16.0 Scheduled care, screenshots, permission review, tutorial VM, editors and offline action planner
+
+Version 0.16.0 is the current source release on `main`. It ships seven Planned items: #7 resettable first-hour tutorial VM, #54 scheduled restore points + pre-action prompts, #68 auto-export guest screenshots into Pictures\AnyOS, #121 shared-folder read-only/two-way permission review, #129 VS Code/Cursor/Zed Remote-SSH helper, #138 scheduled project/config backups, and #143 offline natural-language action planner. Checklist: **117 done / 0 partial / 33 planned** of 150. See README "What is new in v0.16.0", `docs/PLAN.md`, `docs/HANDOFF.md`, `docs/ROADMAP.md` and `BUILD_LIST.md`.
+
+Local unsigned builds from this checkout (release profile, `createUpdaterArtifacts: false` config override; kept for local verification, not the published assets):
+
+| Artifact | Size | SHA-256 |
+|---|---:|---|
+| `AnyOS_0.16.0_x64-setup.exe` (local unsigned) | 13,922,693 bytes | `cd6d17c52dbb50f0def6125743e464f4379584d1767aa7f63a3c166246bcf8ce` |
+| `AnyOS_0.16.0_x64_en-US.msi` (local unsigned) | 15,417,344 bytes | `eb55d4f7ccf457f84f05c21ef7d7c0997d5b5939a39630bd171a93da26d3cfbf` |
+| `anyos-build.exe` | 2,150,912 bytes | `18deefaaedd739e5bf5ebbcbf277e159c2246e91019be8370f7bbdf528e57be6` |
+| `anyos.exe` | 16,397,312 bytes | `b427e3a5cc674fb8431612af5987a9fbf347918a439a793cc93b46dcc3b5f51c` |
+
+Local helper check: installed `%LOCALAPPDATA%\AnyOS\bin\anyos-build.exe` to 0.16.0 (previous 0.15.0 binary renamed `anyos-build-0.15.0.old.exe`), `doctor` ready (engine 11.2.0, WHPX, Workbench installed, Builder stopped), piped `build --project <temp node project> --json` returned exit 0 in 19.3 s (job `b-20270102-103726-8b5003`, 1 artifact `dist/out.txt` 30 B, SHA-256 `fc5839a109e313f7918df9b3fb69a9252b57b4b1313cfa0652230e9310f49adb`), builder stopped with `env stop --wait 60`.
+
+V016_PUBLISHED_SECTION
+
 ## v0.15.0 Machine tools, role presets, setup recipes, sharing safety and local automation
 
-Version 0.15.0 is the current source release on `main`. It ships nine Planned items: #3 role presets, #33 setup recipes save/restore, #43 VM rename/clone/export/import (portable archive and OVA), #65 shared-folder conflict resolver, #66 shared-folder trash and version history, #131 project templates, #134 shareable machine presets, #139 localhost-only token-protected automation API, and #148 recipe import from URL with preview. Checklist: **110 done / 0 partial / 40 planned** of 150. See README "What is new in v0.15.0", `docs/PLAN.md`, `docs/HANDOFF.md`, `docs/ROADMAP.md` and `BUILD_LIST.md`.
+Version 0.15.0 is **published** on GitHub (previous release; superseded by v0.16.0): <https://github.com/geethudinoyt/AnyOS/releases/tag/v0.15.0> (published 2027-01-01T21:00:41Z). It ships nine Planned items: #3 role presets, #33 setup recipes save/restore, #43 VM rename/clone/export/import (portable archive and OVA), #65 shared-folder conflict resolver, #66 shared-folder trash and version history, #131 project templates, #134 shareable machine presets, #139 localhost-only token-protected automation API, and #148 recipe import from URL with preview. Checklist: **110 done / 0 partial / 40 planned** of 150. See README "What is new in v0.15.0", `docs/PLAN.md`, `docs/HANDOFF.md`, `docs/ROADMAP.md` and `BUILD_LIST.md`.
 
 Local unsigned builds from this checkout (release profile, `createUpdaterArtifacts: false` config override; kept for local verification, not the published assets):
 

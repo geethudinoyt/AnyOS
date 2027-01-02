@@ -1330,6 +1330,8 @@ pub fn create_vm_inner(mut req: CreateVmRequest) -> Result<store::VmRecord, Stri
         mac_address: normalize_mac(&new_mac_address()).unwrap_or_default(),
         network_model: "virtio".into(),
         usb_enabled: true,
+        share_mode: "sync".into(),
+        tutorial: false,
     };
     store::save(&rec).map_err(|e| e.to_string())?;
     Ok(rec)
@@ -3511,6 +3513,106 @@ pub async fn set_vm_offline(
     rec.offline = offline;
     store::save(&rec).map_err(|e| e.to_string())?;
     Ok(view(rec, &state))
+}
+
+/// Change the shared-folder permission mode (item 121): two-way sync,
+/// Linux read-only (Windows -> Linux only) or Windows read-only
+/// (Linux -> Windows only).
+#[tauri::command]
+pub fn set_share_permissions(
+    state: State<'_, AppState>,
+    id: String,
+    mode: String,
+) -> Result<VmView, String> {
+    let mut rec = store::load(&id).map_err(|e| e.to_string())?;
+    let normalized = store::normalize_share_mode(&mode).to_string();
+    rec.share_mode = normalized.clone();
+    store::save(&rec).map_err(|e| e.to_string())?;
+    crate::audit::record(
+        "share.permissions",
+        &format!(
+            "Shared folder for {} set to {}",
+            rec.name,
+            match normalized.as_str() {
+                "readonly-linux" => "Linux read-only (Windows -> Linux)",
+                "readonly-windows" => "Windows read-only (Linux -> Windows)",
+                _ => "two-way sync",
+            }
+        ),
+    );
+    crate::agent::nudge_sync(&id);
+    Ok(view(rec, &state))
+}
+
+/// Create (or return) the built-in first-hour tutorial machine (item 7): a
+/// small Workbench desktop with the Student starter files that resets to a
+/// clean disk on every shutdown and can be reset on demand.
+#[tauri::command]
+pub fn create_tutorial_vm(state: State<'_, AppState>) -> Result<VmView, String> {
+    let rec = create_tutorial_vm_record()?;
+    Ok(view(rec, &state))
+}
+
+/// Shared by the Library command and the action planner: return the existing
+/// tutorial machine or create a fresh resettable one.
+pub(crate) fn create_tutorial_vm_record() -> Result<store::VmRecord, String> {
+    if let Some(existing) = store::list().into_iter().find(|r| r.tutorial && !r.builder) {
+        return Ok(existing);
+    }
+    let base = store::workbench_image();
+    if !base.is_file() {
+        return Err(
+            "AnyOS Workbench is not installed yet. Install it from the Library to start the tutorial."
+                .into(),
+        );
+    }
+    let name = unique_tutorial_name();
+    let req = CreateVmRequest {
+        name: name.clone(),
+        distro_id: "anyos-workbench".into(),
+        distro_name: "AnyOS Workbench (Tutorial)".into(),
+        memory_mb: 4096,
+        cpus: 4,
+        disk_gb: WORKBENCH_MIN_DISK_GB,
+        source_kind: "workbench".into(),
+        iso_path: None,
+        cloud_image: None,
+        profile: None,
+        firmware: None,
+    };
+    let mut rec = create_vm_inner(req)?;
+    rec.tutorial = true;
+    rec.ephemeral = true;
+    rec.auto_tuned = true;
+    store::save(&rec).map_err(|e| e.to_string())?;
+    let _ = crate::onboarding::apply_role_preset(rec.id.clone(), "student".into());
+    let rec = store::load(&rec.id).map_err(|e| e.to_string())?;
+    crate::audit::record(
+        "vm.tutorial",
+        &format!("Created tutorial machine {name} (resets on shutdown)"),
+    );
+    Ok(rec)
+}
+
+fn unique_tutorial_name() -> String {
+    let existing: Vec<String> = store::list()
+        .into_iter()
+        .map(|r| r.name.to_ascii_lowercase())
+        .collect();
+    if !existing.iter().any(|n| n == "try linux - tutorial") {
+        return "Try Linux - Tutorial".into();
+    }
+    let mut n = 2;
+    loop {
+        let candidate = format!("Try Linux - Tutorial {n}");
+        if !existing
+            .iter()
+            .any(|x| *x == candidate.to_ascii_lowercase())
+        {
+            return candidate;
+        }
+        n += 1;
+    }
 }
 
 /// Change shared-folder sync controls for a machine (item 63).

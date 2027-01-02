@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ask } from "@tauri-apps/plugin-dialog";
 import { useEscapeKey } from "../lib/useEscape";
 import { TermHelp } from "./TermHelp";
 import {
@@ -132,6 +133,37 @@ export function TuneModal({ vm, onClose }: { vm: Vm; onClose: () => void }) {
   const save = async () => {
     setSaving(true);
     try {
+      const riskyChange =
+        !running &&
+        (memChanged ||
+          cpuChanged ||
+          diskChanged ||
+          gpuChanged ||
+          perfChanged ||
+          hardwareChanged);
+      if (riskyChange) {
+        const wantRestorePoint = await ask(
+          "Save a restore point before applying these changes?\n\n" +
+            "A restore point is a quick disk snapshot you can return to from Backups if " +
+            "something goes wrong. It is kept on this machine's disk.",
+          { title: "Save a restore point first?", kind: "info" },
+        );
+        if (wantRestorePoint) {
+          try {
+            await api.createRestorePoint(vm.id, "before changes");
+            toast("Restore point saved - applying the changes now", "success");
+          } catch (e) {
+            const proceed = await ask(
+              `Could not save a restore point: ${String(e)}\n\nApply the changes anyway?`,
+              { title: "Restore point failed", kind: "warning" },
+            );
+            if (!proceed) {
+              setSaving(false);
+              return;
+            }
+          }
+        }
+      }
       await api.updateVmResources(
         vm.id,
         ramGb * 1024,

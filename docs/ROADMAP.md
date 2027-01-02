@@ -1,9 +1,10 @@
 # AnyOS roadmap: the 150 upgrades
 
-Status as of AnyOS **v0.15.0** (110 done, 0 partial, 40 planned of 150; every partial item remains complete). Every item from the 150-upgrade list is tracked here; items without a status in the table below are **Planned** (not implemented yet). A tickable working copy of all 150 items is in [BUILD_LIST.md](../BUILD_LIST.md).
+Status as of AnyOS **v0.16.0** (117 done, 0 partial, 33 planned of 150; every partial item remains complete). Every item from the 150-upgrade list is tracked here; items without a status in the table below are **Planned** (not implemented yet). A tickable working copy of all 150 items is in [BUILD_LIST.md](../BUILD_LIST.md).
 
 ## Legend
 
+- **Shipped v0.16.0** - scheduled care, screenshots and daily-use integrations: #7 resettable first-hour tutorial VM, #54 scheduled restore points + pre-action restore prompts, #68 auto-export guest screenshots to Pictures\\AnyOS, #121 shared-folder read-only/two-way permission review, #129 VS Code/Cursor/Zed Remote-SSH helper, #138 scheduled project/config backups, #143 offline natural-language action planner.
 - **Shipped v0.15.0** - VM tools, role presets, setup recipes, sharing safety and local automation: #3 role presets, #33 setup recipes save/apply, #43 clone/rename/export/import (archive and OVA), #65 conflict resolver with side-by-side compare, #66 shared-folder trash and version history, #131 six project templates, #134 shareable machine presets, #139 localhost token-protected automation API, and #148 recipe import from URL with preview.
 - **Shipped v0.14.0** - all five partial items completed (#12 desktop tour, #36 eight verified distros with Zorin OS, #44 hardware editor network/USB, #97 content update progress + rollback, #100 crash recovery) plus #41 image library manager and #107 pre-download storage alerts with one-click cleanup. No partial items remain.
 - **v0.13.0 progress (no new item ticked yet)** - item #36 moved from Planned to **Partial**: six more distros added to the catalog and live boot-tested (openSUSE Tumbleweed GNOME, Fedora Workstation 45, Pop!_OS 24.04, CachyOS, Bazzite, Kali 2026.4), joining Linux Mint 22 verified earlier; automatic UEFI (OVMF) boot added for UEFI-only installer media such as Bazzite; Gaming and Security distro filters plus clearer live/installer/UEFI boot hints. elementary OS remains open pending a stable direct download URL.
@@ -18,6 +19,18 @@ Status as of AnyOS **v0.15.0** (110 done, 0 partial, 40 planned of 150; every pa
 - **Shipped earlier** - already delivered in v0.3.x or v0.4.x.
 - **Partial** - a useful part is shipped; the remaining part is still planned.
 - **Planned** - not implemented yet; kept on the backlog.
+
+## v0.16.0 batch (7 shipped: scheduled care, screenshots, permissions, tutorial, editors and planner)
+
+| # | Upgrade | Status | What shipped |
+| --- | --- | --- | --- |
+| 7 | Built-in interactive first-hour tutorial VM that can be reset on demand. | **Shipped v0.16.0** | `vm::create_tutorial_vm` creates/reuses a 4 GB / 4 vCPU / 40 GB Workbench machine named Try Linux - Tutorial with `tutorial: true`, `ephemeral: true` and Student starter files; it resets on every shutdown and from the card Reset button. Library header Tutorial button opens/starts it; card shows the tutorial badge and reset action. Verified live: created, booted, agent healthy, stopped, reset toast "fresh 40 GB disk from workbench-0.8.0.qcow2", deleted. |
+| 54 | Scheduled snapshots and "save a restore point before this?" prompts. | **Shipped v0.16.0** | `scheduled.rs` background watcher (10 s tick) saves `anyos-<stamp>-scheduled` restore points on stopped machines when `snapshot_schedule_minutes` elapses (running machines skipped until stopped); Settings -> Care & schedules edits minutes, shows status and Run now. TuneModal asks save a restore point first before applying stopped-machine resource/hardware changes, creating `before changes` on Yes. Verified live: UI set 1-minute schedule -> scheduled restore point created automatically; Tune prompt Yes saved before changes and applied USB off, No applied USB on without another point. |
+| 68 | Auto-export guest screenshots into Windows `Pictures/AnyOS`. | **Shipped v0.16.0** | Guest extras install `~/.local/bin/anyos-screenshot-sync` (autostart, launched at boot) copying images from ~/Pictures to ~/AnyOS/Screenshots; sync loop calls `screenshots::export_from_share` to copy into Pictures\AnyOS; Settings toggle and folder button. Windows Controlled Folder Access on the test PC blocked direct writes, so a PowerShell OS-shell fallback copies, preserves mtime and explains how to allow AnyOS if both are blocked. Verified live: guest PNG -> ~/AnyOS/Screenshots -> host share -> Pictures\AnyOS (69 B), auto and manual; test files cleaned with PowerShell. |
+| 121 | Read-only vs read-write permission review for each shared folder. | **Shipped v0.16.0** | Per-machine `share_mode` (`sync`, `readonly-linux`, `readonly-windows`), `set_share_permissions`, audit `share.permissions`; sync loop enforces writer authority (reverting edits/deletes on read-only side, ignoring new files on read-only side, preserving history) and Sharing -> Permissions review gives radio descriptions, current access summary and Save. Verified live: Windows read-only reverted host edit/delete and accepted Linux edits/deletes; Linux read-only reverted guest edit/delete and accepted Windows edits/deletes; UI save switched modes and restored sync. |
+| 129 | VS Code / Cursor / Zed install shortcut with Remote-SSH config generator. | **Shipped v0.16.0** | `editors.rs`: detect installed VS Code/Cursor/Zed, generate idempotent managed block in `~/.ssh/config` with one-time backup, install `ms-vscode-remote.remote-ssh` via editor CLI, open home/AnyOS/Projects remotely; Machine tools -> Editors tab. Verified live with VS Code: detected installed CLI, wrote alias anyos-my-linux-pc port 54637 key path, installed Remote-SSH extension (list included remote-ssh, remote-ssh-edit, remote-explorer), Open in VS Code launched "AnyOS - Visual Studio Code" window; test config removed and VS Code processes closed. |
+| 138 | Scheduled backups of projects and VM configs. | **Shipped v0.16.0** | `scheduled.rs` zip backup in AnyOS\Backups\scheduled (`anyos-scheduled-<stamp>.zip`): manifest.json, sanitized config.json (blank guest_password, no tokens/keys), and projects/<machine>/ shared files (skip .git/node_modules/target/caches, files >100 MB, total 2 GB cap), retention `backup_keep`, Settings minutes/keep/status/Run now. Verified live: 1-minute UI schedule produced a 4.4 KB zip with 10 entries, manifest 1 machine/8 files, config blank password/no secrets; cleanup removed test zips/state. |
+| 143 | Natural-language action planner: "Set up a Python web-server machine" - proposed steps, user confirms. | **Shipped v0.16.0** | `planner.rs` deterministic offline parser + Library -> Plan modal (`PlannerModal.tsx`): proposes fixed validated steps (create_machine, apply_role, create_project, install_app, install_pack, backup_now, create_restore_point, tutorial), warnings for missing images/stopped machines, privacy note, Run plan confirmation. Verified live: Python web-server request proposed 3 steps and created Python Web Server 4 GB/4 vCPU/40 GB + Developer role + FastAPI project; Ubuntu 4 GB preview warned image not downloaded; Install Git and Meld on My Linux PC installed both and markers appeared; unknown request gave examples. |
 
 ## v0.15.0 batch (9 shipped: machine tools, onboarding, sharing safety and automation)
 
@@ -215,7 +228,7 @@ Status as of AnyOS **v0.15.0** (110 done, 0 partial, 40 planned of 150; every pa
 | 4 | Starter-project folders in `~/AnyOS` per preset (HTML page, Python script, Arduino sketch, spreadsheet, etc.). | Shipped v0.5.0 |
 | 5 | Plain-language “What does this mean?” panel for technical terms and errors, with a “Why this matters” sentence. | Shipped v0.12.0 |
 | 6 | Contextual `?` help buttons on every screen that open the matching Learn section. | Shipped v0.10.0 |
-| 7 | Built-in interactive first-hour tutorial VM that can be reset on demand. | Planned |
+| 7 | Built-in interactive first-hour tutorial VM that can be reset on demand. | Shipped v0.16.0 |
 | 8 | First-run hardware check wizard explaining RAM, CPU and disk, and recommending safe VM defaults. | Shipped v0.10.0 |
 | 9 | Automatic safe defaults for new VMs based on host capacity and free disk. | Shipped earlier |
 | 10 | Friendlier progress copy and “what’s happening now” explanations during setup and downloads. | Shipped earlier |
@@ -272,7 +285,7 @@ Status as of AnyOS **v0.15.0** (110 done, 0 partial, 40 planned of 150; every pa
 | 51 | Seamless/fullscreen toggle with remembered window size and position. | Shipped v0.7.0 | Window size and position remembered in localStorage (`anyos.window.bounds`) and restored at launch, clamped to the current monitor; Tauri window permissions added. Verified across restarts and off-screen bounds. |
 | 52 | Network mode picker: NAT, host-only, bridged, with plain-language warnings. | Planned |
 | 53 | Per-VM network kill switch for offline practice machines. | Shipped v0.8.0 | Tune → Practice & privacy → Offline practice machine (also set_vm_offline): in-guest nftables output-drop policy blocking internet/LAN while SSH, terminal, agent and sync keep working; live toggle and applied on every boot. Verified live. |
-| 54 | Scheduled snapshots and “save a restore point before this?” prompts. | Planned |
+| 54 | Scheduled snapshots and “save a restore point before this?” prompts. | Shipped v0.16.0 |
 | 55 | Restore-point browser with timestamps, notes, sizes and delete. | Shipped earlier |
 
 ### Terminal, files & sharing (56–75)
@@ -291,7 +304,7 @@ Status as of AnyOS **v0.15.0** (110 done, 0 partial, 40 planned of 150; every pa
 | 65 | Conflict resolver UI with side-by-side compare and “keep both”. | Shipped v0.15.0 |
 | 66 | Shared-folder trash/version history for accidental deletes and edits. | Shipped v0.15.0 |
 | 67 | “Send to PC” right-click action inside Xfce. | Shipped v0.8.0 | anyos-send-to-pc helper + Thunar uca.xml custom action installed at boot; copies selected files to ~/AnyOS/From Linux so folder sync carries them to Windows. Verified helper + XML + sync (right-click menu not clicked). |
-| 68 | Auto-export guest screenshots into Windows `Pictures/AnyOS`. | Planned |
+| 68 | Auto-export guest screenshots into Windows `Pictures/AnyOS`. | Shipped v0.16.0 |
 | 69 | Global clipboard sync toggle, including image support. | Planned |
 | 70 | Clipboard history with auto-clear for secrets. | Shipped v0.8.0 | Local clipboard-history.json (max 30) recorded by the clipboard bridge; Settings → Clipboard & privacy lists entries with age, copy-back and confirm-first clear. Verified live. |
 | 71 | Drag-and-drop from Windows Explorer into a running VM window. | Planned |
@@ -359,7 +372,7 @@ Status as of AnyOS **v0.15.0** (110 done, 0 partial, 40 planned of 150; every pa
 | 118 | Clipboard auto-clear timer and a “never sync passwords” rule. | Shipped v0.8.0 | Forget-copied-text-after timer (1-60 min or never, default 5; clipboard_clear_minutes) plus secret heuristic (markers, token prefixes, long mixed-class/hex keys) that is never written to history. Verified live and unit tests. |
 | 119 | Update-signing details panel showing the verified key fingerprint. | Shipped v0.10.0 |
 | 120 | Secure wipe/delete VM with irreversible shred option. | Shipped v0.8.0 | Delete confirmation checkbox; delete_vm(id, shred) overwrites .qcow2/.img files with pseudo-random bytes and flushes before removing the folder, audit-logs the wipe. Verified live (71 MB overlay in 2.7 s) and unit test. |
-| 121 | Read-only vs read-write permission review for each shared folder. | Planned |
+| 121 | Read-only vs read-write permission review for each shared folder. | Shipped v0.16.0 |
 | 122 | Allowlisted-destination network mode for beginners. | Planned |
 | 123 | Local privacy report proving no telemetry and showing what logs exist. | Shipped v0.5.1 |
 | 124 | One-click guest-agent token rotation. | Shipped v0.5.1 |
@@ -372,7 +385,7 @@ Status as of AnyOS **v0.15.0** (110 done, 0 partial, 40 planned of 150; every pa
 | 126 | ⭐ Global command palette (`Ctrl+K`) for every action and screen. (highlighted) | Shipped v0.5.0 |
 | 127 | CLI companion: `anyos vm start`, `anyos pack install`, `anyos doctor`. | Planned |
 | 128 | Windows Explorer right-click: “Open this folder in Linux terminal”. | Planned |
-| 129 | VS Code / Cursor / Zed install shortcut with Remote-SSH config generator. | Planned |
+| 129 | VS Code / Cursor / Zed install shortcut with Remote-SSH config generator. | Shipped v0.16.0 |
 | 130 | Dev-container stack pack (Podman/Docker, Compose, common runtimes). | Planned |
 | 131 | Project templates: React/Vite, Python/FastAPI, Rust, Go, Embedded, Data notebook. | Shipped v0.15.0 |
 | 132 | Guest port auto-preview: detect a dev server and offer to open it in the Windows browser. | Shipped v0.10.0 |
@@ -381,7 +394,7 @@ Status as of AnyOS **v0.15.0** (110 done, 0 partial, 40 planned of 150; every pa
 | 135 | Scoped Git credential sharing and SSH agent forwarding with explicit permission prompts. | Planned |
 | 136 | “Open in AnyOS” context-menu action for files/folders on Windows. | Planned |
 | 137 | Workspace folders that map a Windows project directory into a chosen VM path. | Planned |
-| 138 | Scheduled backups of projects and VM configs. | Planned |
+| 138 | Scheduled backups of projects and VM configs. | Shipped v0.16.0 |
 | 139 | Localhost-only, token-protected automation API for scripts. | Shipped v0.15.0 |
 | 140 | Plugin SDK / extension API for custom screens, actions and integrations. | Planned |
 
@@ -391,7 +404,7 @@ Status as of AnyOS **v0.15.0** (110 done, 0 partial, 40 planned of 150; every pa
 | --- | --- | --- |
 | 141 | ⭐ Offline “Linux coach” assistant that explains errors using local docs and suggests next steps. (highlighted) | Shipped v0.5.0 |
 | 142 | Optional user-consented AI helper (bring-your-own key or local model) with a clear privacy badge. | Planned |
-| 143 | Natural-language action planner: “Set up a Python web-server machine” → proposed steps, user confirms. | Planned |
+| 143 | Natural-language action planner: “Set up a Python web-server machine” → proposed steps, user confirms. | Shipped v0.16.0 |
 | 144 | Interactive lessons with checkable tasks and progress badges. | Shipped v0.10.0 |
 | 145 | “Explain this command/error” button on selected terminal text and toast errors. | Shipped v0.10.0 |
 | 146 | Curated project gallery with one-click template VMs and screenshots. | Planned |
@@ -402,6 +415,7 @@ Status as of AnyOS **v0.15.0** (110 done, 0 partial, 40 planned of 150; every pa
 
 ## Summary counts
 
+- Shipped v0.16.0: 7
 - Shipped v0.15.0: 9
 - Shipped v0.14.0: 7
 - Shipped v0.12.0: 5
@@ -414,7 +428,7 @@ Status as of AnyOS **v0.15.0** (110 done, 0 partial, 40 planned of 150; every pa
 - Shipped v0.5.0: 11
 - Shipped earlier: 5
 - Partial: 0
-- Planned: 40
+- Planned: 33
 - Total: 150
 
 ## Backlog principles

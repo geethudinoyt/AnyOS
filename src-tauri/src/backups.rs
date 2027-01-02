@@ -381,6 +381,8 @@ fn restore_inner(backup_id: &str) -> Result<String, String> {
             mac_address: String::new(),
             network_model: "virtio".into(),
             usb_enabled: true,
+            share_mode: "sync".into(),
+            tutorial: false,
         };
         store::save(&rec).map_err(|e| e.to_string())?;
         Ok(id.clone())

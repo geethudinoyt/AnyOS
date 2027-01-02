@@ -7,6 +7,21 @@ export interface ReleaseNote {
 
 export const APP_RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.16.0",
+    date: "2027-01-02",
+    title: "Scheduled care, screenshots, share permissions, tutorial VM, Remote-SSH and an offline action planner",
+    highlights: [
+      "Scheduled restore points and pre-action prompts (item #54): Settings -> Care & schedules can save a restore point labelled scheduled on stopped machines every N minutes, run a pass now, and show the scheduler status. Tune asks Save a restore point first? before applying changes to a stopped machine; Yes saves a restore point then applies, No applies without one. Verified live: 1-minute schedule created a scheduled restore point automatically; Tune prompt created before changes on Yes and skipped it on No while restoring USB.",
+      "Scheduled project and config backups (item #138): every N minutes (or Back up now) AnyOS writes a zip into AnyOS\\Backups\\scheduled with sanitized machine config plus shared-folder project files (heavy churn folders skipped, retention configurable). Verified live: 1-minute schedule produced a 4.4 KB zip with manifest, sanitized config (blank guest_password, no tokens or keys) and 8 project files.",
+      "Auto-export guest screenshots (item #68): a small guest watcher copies new images from ~/Pictures into ~/AnyOS/Screenshots; sync brings them to Windows and AnyOS copies them into Pictures\\AnyOS. Verified live end to end, including a Windows Controlled Folder Access fallback (the OS shell copied the image when direct writes were blocked).",
+      "Shared-folder permission review (item #121): Sharing -> Permissions review switches between two-way sync, Windows read-only (Linux writer) and Linux read-only (Windows writer), with live enforcement. Verified live: edits/deletes on the read-only side were reverted from the writer while writer changes and deletes synced normally.",
+      "Built-in resettable tutorial VM (item #7): Library -> Tutorial creates or opens a 4 GB Workbench machine with Student starter files that resets on every shutdown and from the card's Reset button. Verified live: created, booted with the guest agent healthy, stopped, reset to a clean disk and deleted.",
+      "VS Code / Cursor / Zed Remote-SSH (item #129): Machine tools -> Editors detects installed editors, writes a managed idempotent block in ~/.ssh/config, installs the Remote-SSH extension using the editor CLI, and opens the machine's home, AnyOS or Projects folder remotely. Verified live with VS Code: extension installed and an AnyOS Remote-SSH window opened.",
+      "Offline natural-language action planner (item #143): Library -> Plan turns plain-English requests into visible steps with warnings and runs only after confirmation, with no AI service or network. Verified live: Set up a Python web-server machine created the machine, Developer role and FastAPI project; Install Git and Meld on My Linux PC installed both; a missing Ubuntu image produced a clear download warning.",
+      "All v0.15.0 features remain: role presets, machine tools, setup recipes, conflict resolver, trash/version history, project templates and the local automation API.",
+    ],
+  },
+  {
     version: "0.15.0",
     date: "2027-01-02",
     title: "Machine tools, role presets, setup recipes, sharing safety and local automation",

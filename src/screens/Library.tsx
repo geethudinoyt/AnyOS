@@ -26,6 +26,9 @@ import {
   Wrench,
   FileJson,
   FolderInput,
+  Wand2,
+  GraduationCap,
+  RotateCcw,
 } from "lucide-react";
 import { useStore } from "../lib/store";
 import { api } from "../lib/api";
@@ -58,6 +61,9 @@ const ImportMachineModal = lazy(() =>
 const RecipesModal = lazy(() =>
   import("../components/RecipesModal").then((m) => ({ default: m.RecipesModal })),
 );
+const PlannerModal = lazy(() =>
+  import("../components/PlannerModal").then((m) => ({ default: m.PlannerModal })),
+);
 
 export function Library({ onBrowse }: { onBrowse: () => void }) {
   const vms = useStore((s) => s.vms);
@@ -65,6 +71,7 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
   const startVm = useStore((s) => s.startVm);
   const stopVm = useStore((s) => s.stopVm);
   const deleteVm = useStore((s) => s.deleteVm);
+  const refreshVms = useStore((s) => s.refreshVms);
   const openDisplay = useStore((s) => s.openDisplay);
   const openTerminal = useStore((s) => s.openTerminal);
   const busy = useStore((s) => s.busy);
@@ -78,6 +85,9 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
   const [toolsFor, setToolsFor] = useState<Vm | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [recipesOpen, setRecipesOpen] = useState(false);
+  const [plannerOpen, setPlannerOpen] = useState(false);
+  const [tutorialBusy, setTutorialBusy] = useState(false);
+  const [tutorialReset, setTutorialReset] = useState<string | null>(null);
   const [portsFor, setPortsFor] = useState<string | null>(null);
   const [backupsOpen, setBackupsOpen] = useState<{ vmId: string | null } | null>(null);
   const [insightFor, setInsightFor] = useState<{ vmId: string; tab: InsightTab } | null>(null);
@@ -157,6 +167,36 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
     api.provisionDesktop(id).catch((e) => toast(String(e), "error"));
   };
 
+  const startTutorial = async () => {
+    if (tutorialBusy) return;
+    setTutorialBusy(true);
+    try {
+      const created = await api.createTutorialVm();
+      await refreshVms();
+      if (created.running) openDisplay(created.id);
+      else await startVm(created.id);
+    } catch (e) {
+      toast(String(e), "error");
+    } finally {
+      setTutorialBusy(false);
+    }
+  };
+
+  const resetTutorial = async (vm: Vm) => {
+    if (tutorialReset) return;
+    setTutorialReset(vm.id);
+    try {
+      if (vm.running) await stopVm(vm.id);
+      const msg = await api.resetVmNow(vm.id);
+      await refreshVms();
+      toast(msg, "success");
+    } catch (e) {
+      toast(String(e), "error");
+    } finally {
+      setTutorialReset(null);
+    }
+  };
+
   // One-click GNOME provisioning currently uses apt and is only offered on
   // Debian/Ubuntu-family cloud images. Other distros stay honest: use the ISO
   // desktop editions or AnyOS Workbench.
@@ -186,6 +226,17 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
             </div>
           </div>
           <div style={{ display: "flex", gap: 8 }}>
+            <button
+              className="btn"
+              onClick={() => void startTutorial()}
+              disabled={tutorialBusy}
+              title="Create and start the built-in first-hour tutorial VM"
+            >
+              {tutorialBusy ? <Loader2 size={15} className="spin" /> : <GraduationCap size={15} />} Tutorial
+            </button>
+            <button className="btn" onClick={() => setPlannerOpen(true)} title="Plan it in words">
+              <Wand2 size={15} /> Plan
+            </button>
             <HelpButton topic="first-hour" />
             <button className="btn" onClick={onBrowse}>
               <Compass size={15} /> Browse all distros
@@ -216,6 +267,17 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
           )}
           <button className="btn" onClick={() => setBackupsOpen({ vmId: null })}>
             <Archive size={15} /> Backups
+          </button>
+          <button
+            className="btn"
+            onClick={() => void startTutorial()}
+            disabled={tutorialBusy}
+            title="Create or open the built-in first-hour tutorial VM (resets on demand)"
+          >
+            {tutorialBusy ? <Loader2 size={15} className="spin" /> : <GraduationCap size={15} />} Tutorial
+          </button>
+          <button className="btn" onClick={() => setPlannerOpen(true)} title="Describe what you want in plain English">
+            <Wand2 size={15} /> Plan
           </button>
           <button className="btn" onClick={() => setRecipesOpen(true)} title="Save or apply setup recipes (packs, apps and role)">
             <FileJson size={15} /> Recipes
@@ -253,7 +315,10 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                     >
                       {vm.name}
                     </div>
-                    <div className="vm-meta">{vm.distro_name}</div>
+                    <div className="vm-meta">
+                      {vm.distro_name}
+                      {vm.tutorial ? " ? Tutorial (resets on shutdown)" : ""}
+                    </div>
                   </div>
                   <span
                     className={`status-pill ${
@@ -622,6 +687,21 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
                     >
                       <FolderOpen size={14} />
                     </button>
+                    {vm.tutorial && (
+                      <button
+                        className="btn sm ghost"
+                        title="Reset tutorial to a clean disk"
+                        aria-label="Reset tutorial to a clean disk"
+                        onClick={() => void resetTutorial(vm)}
+                        disabled={tutorialReset === vm.id}
+                      >
+                        {tutorialReset === vm.id ? (
+                          <Loader2 size={13} className="spin" />
+                        ) : (
+                          <RotateCcw size={13} />
+                        )}
+                      </button>
+                    )}
                     <button
                       className="btn sm ghost"
                       title="Machine tools: rename, clone, export, role preset and starter projects"
@@ -675,6 +755,7 @@ export function Library({ onBrowse }: { onBrowse: () => void }) {
         {toolsFor && <MachineToolsModal vm={toolsFor} onClose={() => setToolsFor(null)} />}
         {importOpen && <ImportMachineModal onClose={() => setImportOpen(false)} />}
         {recipesOpen && <RecipesModal onClose={() => setRecipesOpen(false)} />}
+        {plannerOpen && <PlannerModal onClose={() => setPlannerOpen(false)} />}
       </Suspense>
     </div>
   );

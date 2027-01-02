@@ -87,6 +87,24 @@ pub struct Settings {
     /// default). The token is stored separately and never exported.
     #[serde(default)]
     pub automation_enabled: bool,
+    /// Automatic restore points for stopped machines every N minutes (0 off).
+    #[serde(default)]
+    pub snapshot_schedule_minutes: u32,
+    /// Scheduled zip backups of projects and machine configs every N minutes
+    /// (0 off, item 138).
+    #[serde(default)]
+    pub backup_schedule_minutes: u32,
+    /// How many scheduled backup zips to keep.
+    #[serde(default = "default_backup_keep")]
+    pub backup_keep: u32,
+    /// Copy guest screenshots placed in ~/AnyOS/Screenshots into Windows
+    /// Pictures\AnyOS automatically (item 68).
+    #[serde(default = "default_true")]
+    pub screenshots_auto_export: bool,
+}
+
+fn default_backup_keep() -> u32 {
+    5
 }
 
 fn default_clipboard_clear() -> u32 {
@@ -138,6 +156,10 @@ impl Default for Settings {
             restore_points_keep: 0,
             clipboard_clear_minutes: 5,
             automation_enabled: false,
+            snapshot_schedule_minutes: 0,
+            backup_schedule_minutes: 0,
+            backup_keep: 5,
+            screenshots_auto_export: true,
         }
     }
 }
@@ -267,6 +289,9 @@ pub fn save_settings(settings: Settings) -> Result<Settings, String> {
     clean.idle_suspend_minutes = clean.idle_suspend_minutes.clamp(1, 120);
     clean.restore_points_keep = clean.restore_points_keep.min(50);
     clean.clipboard_clear_minutes = clean.clipboard_clear_minutes.min(1440);
+    clean.snapshot_schedule_minutes = clean.snapshot_schedule_minutes.min(10_080);
+    clean.backup_schedule_minutes = clean.backup_schedule_minutes.min(10_080);
+    clean.backup_keep = clean.backup_keep.clamp(1, 100);
     clean.save().map_err(|e| e.to_string())?;
     Ok(clean)
 }

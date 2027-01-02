@@ -1320,10 +1320,44 @@ pub async fn sync_loop(
             let l = local_by.get(&path);
             let r = remote_by.get(&path);
             let baseline = state.files.get(&path);
+            let share_mode = store::normalize_share_mode(&rec.share_mode);
+            let readonly_linux = share_mode == "readonly-linux";
+            let readonly_windows = share_mode == "readonly-windows";
 
             match (l, r) {
                 (Some(l), Some(r)) => {
                     if same_file(l, r) {
+                        continue;
+                    }
+                    if readonly_linux {
+                        // Windows is the writer: Linux edits are replaced by
+                        // the Windows copy (the older Linux copy is history).
+                        if baseline.is_some() {
+                            let _ = snapshot_remote(
+                                &id, &http, &base, &token, r, &rel, "edit", "windows",
+                            )
+                            .await;
+                        }
+                        match push_local(&http, &base, &token, l, &rel, &host_dir).await {
+                            Ok(n) => {
+                                sent += 1;
+                                bytes_sent += n;
+                            }
+                            Err(_) => errors += 1,
+                        }
+                        continue;
+                    }
+                    if readonly_windows {
+                        // Linux is the writer: Windows edits are reverted to
+                        // the Linux copy, keeping the Windows version in history.
+                        let _ = snapshot_host_file(&id, &rel, "edit", "linux");
+                        match pull_remote(&http, &base, &token, r, &rel, &host_dir, false).await {
+                            Ok(n) => {
+                                received += 1;
+                                bytes_received += n;
+                            }
+                            Err(_) => errors += 1,
+                        }
                         continue;
                     }
                     let l_changed = baseline.map(|b| changed_since(l, b)).unwrap_or(false);
@@ -1391,6 +1425,18 @@ pub async fn sync_loop(
                     if let Some(b) = baseline {
                         if !changed_since(l, b) {
                             // Deleted in Linux while unchanged on Windows.
+                            if readonly_linux {
+                                // Linux is read-only: restore the file there
+                                // from the Windows copy instead of deleting it.
+                                match push_local(&http, &base, &token, l, &rel, &host_dir).await {
+                                    Ok(n) => {
+                                        sent += 1;
+                                        bytes_sent += n;
+                                    }
+                                    Err(_) => errors += 1,
+                                }
+                                continue;
+                            }
                             let _ = snapshot_host_file(&id, &rel, "delete", "linux");
                             let target = host_path(&host_dir, &rel);
                             if std::fs::remove_file(&target).is_ok() {
@@ -1399,6 +1445,20 @@ pub async fn sync_loop(
                             }
                             continue;
                         }
+                    }
+                    if readonly_windows {
+                        if baseline.is_some() {
+                            // Linux (the writer) deleted the file; it cannot
+                            // be resurrected from a Windows edit.
+                            let _ = snapshot_host_file(&id, &rel, "delete", "windows");
+                            let target = host_path(&host_dir, &rel);
+                            if std::fs::remove_file(&target).is_ok() {
+                                remove_empty_parents(&host_dir, target.parent());
+                                deleted += 1;
+                            }
+                        }
+                        // A new Windows-only file is not sent in read-only mode.
+                        continue;
                     }
                     // New or edited on Windows (possibly while deleted in Linux).
                     match push_local(&http, &base, &token, l, &rel, &host_dir).await {
@@ -1413,6 +1473,20 @@ pub async fn sync_loop(
                     if let Some(b) = baseline {
                         if !changed_since(r, b) {
                             // Deleted on Windows while unchanged in Linux.
+                            if readonly_windows {
+                                // Windows is read-only: bring the file back
+                                // from Linux instead of deleting it there.
+                                match pull_remote(&http, &base, &token, r, &rel, &host_dir, false)
+                                    .await
+                                {
+                                    Ok(n) => {
+                                        received += 1;
+                                        bytes_received += n;
+                                    }
+                                    Err(_) => errors += 1,
+                                }
+                                continue;
+                            }
                             // Save the Linux copy before removing it, so it
                             // can be restored from history.
                             let _ = snapshot_remote(
@@ -1434,6 +1508,31 @@ pub async fn sync_loop(
                             }
                             continue;
                         }
+                    }
+                    if readonly_linux {
+                        if baseline.is_some() {
+                            // Windows (the writer) deleted the file; a Linux
+                            // edit cannot bring it back.
+                            let _ = snapshot_remote(
+                                &id, &http, &base, &token, r, &rel, "delete", "windows",
+                            )
+                            .await;
+                            let ok = http
+                                .delete(format!("{base}/file"))
+                                .query(&[("p", &path)])
+                                .bearer_auth(&token)
+                                .send()
+                                .await
+                                .map(|resp| resp.status().is_success())
+                                .unwrap_or(false);
+                            if ok {
+                                deleted += 1;
+                            } else {
+                                errors += 1;
+                            }
+                        }
+                        // A new Linux-only file is not sent in read-only mode.
+                        continue;
                     }
                     // New or edited in Linux (possibly while deleted on Windows).
                     match pull_remote(&http, &base, &token, r, &rel, &host_dir, false).await {
@@ -1490,6 +1589,11 @@ pub async fn sync_loop(
             })
             .collect();
         save_state(&state_path, &state);
+
+        // Auto-export guest screenshots (item 68) from <share>/Screenshots
+        // into Windows Pictures\AnyOS. Checks the setting itself; errors here
+        // must never stop folder syncing.
+        let _ = crate::screenshots::export_from_share(&host_dir, false);
 
         if sent + received + deleted + conflicts + errors > 0 {
             append_activity(

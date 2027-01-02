@@ -11,6 +11,7 @@ mod clipboard;
 mod clock;
 mod display;
 mod doctor;
+mod editors;
 mod fileshare;
 mod gpu;
 mod health;
@@ -19,11 +20,14 @@ mod insight;
 mod keys;
 mod onboarding;
 mod packs;
+mod planner;
 mod power;
 mod profiles;
 mod qemu;
 mod recipes;
 mod safety;
+mod scheduled;
+mod screenshots;
 mod seed;
 mod selftest;
 mod settings;
@@ -110,6 +114,7 @@ pub fn run() {
             let _ = store::ensure_dirs();
             storage::spawn_watcher(app.handle().clone());
             power::spawn_watcher(app.handle().clone());
+            scheduled::spawn_watcher();
             automation::init(app.handle().clone());
             Ok(())
         })
@@ -170,6 +175,20 @@ pub fn run() {
             onboarding::apply_role_preset,
             onboarding::list_role_presets,
             onboarding::skip_welcome,
+            vm::create_tutorial_vm,
+            vm::set_share_permissions,
+            scheduled::maintenance_status,
+            scheduled::run_scheduled_snapshot_now,
+            scheduled::run_scheduled_backup_now,
+            screenshots::export_screenshots_now,
+            screenshots::screenshots_folder,
+            editors::editor_status,
+            editors::remote_ssh_info,
+            editors::write_remote_ssh_config,
+            editors::install_editor_remote_extension,
+            editors::open_in_editor,
+            planner::plan_request,
+            planner::execute_action_plan,
             gpu::gpu_status,
             gpu::gpu_app_guidance,
             gpu::gpu_install_runtime,

@@ -566,3 +566,17 @@ auto-detection when present.
   trash restore, automation HTTP 401/403/200/start/stop, rename/clone,
   2.4 GB archive/OVA export-import and boot, preset create). Roadmap
   checklist is now 110 done / 0 partial / 40 planned of 150.
+
+- **v0.16.0 daily-care batch (7 planned items):** #7 resettable tutorial VM
+  (`create_tutorial_vm`, tutorial/ephemeral flags, Student starters, Library
+  Tutorial button + card Reset); #54 scheduled restore points + Tune
+  pre-change "Save a restore point first?" prompt; #138 scheduled project and
+  sanitized-config zip backups with retention/status/Run now; #68 guest
+  screenshot watcher -> `~/AnyOS/Screenshots` -> `Pictures\AnyOS` with
+  Controlled Folder Access PowerShell fallback; #121 per-machine `share_mode`
+  permission review and sync enforcement; #129 VS Code/Cursor/Zed Remote-SSH
+  detection, idempotent `~/.ssh/config` block, extension install and remote
+  open; #143 offline deterministic action planner with numbered steps and
+  confirm/run. Also added unit tests for planner parsing, due math, SSH config
+  merge and screenshot export. Verified live on Workbench; roadmap checklist
+  is now 117 done / 0 partial / 33 planned of 150.

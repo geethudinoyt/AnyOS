@@ -252,6 +252,31 @@ pub struct VmRecord {
     /// for guests that need to run without USB; defaults to on for old records.
     #[serde(default = "default_usb_enabled")]
     pub usb_enabled: bool,
+    /// Shared-folder permission mode (item 121): "sync" = two-way,
+    /// "readonly-linux" = Windows -> Linux only, "readonly-windows" =
+    /// Linux -> Windows only.
+    #[serde(default = "default_share_mode")]
+    pub share_mode: String,
+    /// Built-in first-hour tutorial machine (item 7); resettable on demand.
+    #[serde(default)]
+    pub tutorial: bool,
+}
+
+fn default_share_mode() -> String {
+    "sync".into()
+}
+
+/// Canonical shared-folder permission mode for a machine record.
+pub fn normalize_share_mode(raw: &str) -> &'static str {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "readonly-linux" | "read-only-linux" | "linux-readonly" | "windows-to-linux" => {
+            "readonly-linux"
+        }
+        "readonly-windows" | "read-only-windows" | "windows-readonly" | "linux-to-windows" => {
+            "readonly-windows"
+        }
+        _ => "sync",
+    }
 }
 
 fn default_sync_interval() -> u32 {
