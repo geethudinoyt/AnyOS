@@ -345,7 +345,22 @@ Local unsigned builds from this checkout (release profile, `createUpdaterArtifac
 
 Local helper check: installed `%LOCALAPPDATA%\AnyOS\bin\anyos-build.exe` to 0.16.0 (previous 0.15.0 binary renamed `anyos-build-0.15.0.old.exe`), `doctor` ready (engine 11.2.0, WHPX, Workbench installed, Builder stopped), piped `build --project <temp node project> --json` returned exit 0 in 19.3 s (job `b-20270102-103726-8b5003`, 1 artifact `dist/out.txt` 30 B, SHA-256 `fc5839a109e313f7918df9b3fb69a9252b57b4b1313cfa0652230e9310f49adb`), builder stopped with `env stop --wait 60`.
 
-V016_PUBLISHED_SECTION
+### v0.16.0 published assets
+
+Release workflow run `53252888606` succeeded for tag `v0.16.0` (Workbench image job 7m22s, installer/content job 13m27s). The draft release had all 8 assets; `bootstrap.json` (1,190 B, SHA-256 `9f0d7e9fe56392c49144c06278d103dc2761f2285fa111c5730f85cc20e98731`) reports version 0.16.0 with engine SHA-256 `9f8a7f0b59ce82e737ffc0983944e85c947148cb27187c6bff2b3ceda9605905` (88,318,756 B) and workbench SHA-256 `3ec1a21e4becbd71377888a00ed2f2b8c2ed14a0e8fd0a24d8165d3712f96519` (1,974,356,480 B), matching the GitHub asset digests. `latest.json` (1,657 B, SHA-256 `906250c8f543fdf238b0ff77e8733e5888409f3a7526610eb3c865cf82d5fbe5`) reports 0.16.0 with both signed updater platforms and the v0.16.0 notes. The body was replaced with the v0.16.0 highlights and the release was published with `gh release edit v0.16.0 --draft=false` on **2027-01-02T05:40:01Z** at <https://github.com/geethudinoyt/AnyOS/releases/tag/v0.16.0>.
+
+| Asset | Size | SHA-256 |
+|---|---:|---|
+| `AnyOS_0.16.0_x64-setup.exe` | 15,362,664 bytes | `c6b17fb5bb85abcb36a69bce73c9e08f4c8a2b5b192f714fad6fd50e150bad66` |
+| `AnyOS_0.16.0_x64-setup.exe.sig` | 436 bytes | `c2d30181ba01e55c06e7c1fa30630fdd34b86e53f05aaf122e9aea1aa8fccdd7` |
+| `AnyOS_0.16.0_x64_en-US.msi` | 17,854,464 bytes | `b3f753b75fabad5ac5faf80a60931a4dd968881854290f8ad33f13fca5945518` |
+| `AnyOS_0.16.0_x64_en-US.msi.sig` | 436 bytes | `8e9c5abdb2161a8fb823a7a302b5eafb0c2b0a1e736eac4e8e8eabe49691d830` |
+| `anyos-engine-0.16.0.zip` | 88,318,756 bytes | `9f8a7f0b59ce82e737ffc0983944e85c947148cb27187c6bff2b3ceda9605905` |
+| `anyos-workbench-0.16.0.qcow2` | 1,974,356,480 bytes (1.84 GiB) | `3ec1a21e4becbd71377888a00ed2f2b8c2ed14a0e8fd0a24d8165d3712f96519` |
+| `bootstrap.json` | 1,190 bytes | `9f0d7e9fe56392c49144c06278d103dc2761f2285fa111c5730f85cc20e98731` |
+| `latest.json` | 1,657 bytes | `906250c8f543fdf238b0ff77e8733e5888409f3a7526610eb3c865cf82d5fbe5` |
+
+Post-publish checks: `/releases/latest/download/latest.json` and `/releases/latest/download/bootstrap.json` return HTTP 200 and report version 0.16.0; HEAD requests for all eight assets under `/releases/download/v0.16.0/` return HTTP 200 with matching `Content-Length`; the installers are signed by the production updater key used by the Release workflow. CI run `53252329561` passed on `main` at commit `4da2840` (Rust tests/lints, Web build, Catalog/agent/secret checks) before the tag was pushed. The Workbench 0.16.0 image was built and published by CI and verified through its manifest hash and public asset size; it was not booted locally in this session - the new features were verified live on the existing Workbench 0.8.0 overlay.
 
 ## v0.15.0 Machine tools, role presets, setup recipes, sharing safety and local automation
 

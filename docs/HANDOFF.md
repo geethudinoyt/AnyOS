@@ -8,10 +8,14 @@ Last updated: 2027-01-02 (v0.16.0: scheduled care, screenshots, permission revie
 
 ## Current state
 
-- **Current release:** v0.16.0 - code on `main` (commit and CI recorded below),
-  tag and GitHub Release in progress until the publishing section below is
-  filled. It ships seven Planned roadmap items and keeps every prior Partial
-  item complete.
+- **Current release:** v0.16.0 - code at commit `4da2840` on `main`; annotated
+  tag `v0.16.0` points at that commit and the GitHub Release is **published**
+  at <https://github.com/geethudinoyt/AnyOS/releases/tag/v0.16.0> (published
+  2027-01-02T05:40:01Z, Release workflow `53252888606`). It ships seven Planned
+  roadmap items and keeps every prior Partial item complete.
+- **CI:** code run `53252329561` passed all three jobs on `main` at `4da2840`
+  (Rust tests/lints, Web build, Catalog/agent/secret checks). The docs-only
+  release-record commit's CI run is recorded in the docs-follow-up section.
 - **Roadmap:** **117 done / 0 partial / 33 planned** of 150 (`BUILD_LIST.md`,
   `docs/ROADMAP.md`).
 - **Previous release:** v0.15.0 is published at
@@ -62,7 +66,31 @@ Last updated: 2027-01-02 (v0.16.0: scheduled care, screenshots, permission revie
 
 ## Release publishing status (v0.16.0)
 
-V016_RELEASE_PENDING
+- **v0.16.0 is published.** Release workflow run `53252888606` passed for tag
+  `v0.16.0` (Workbench image job 7m22s, installer/content job 13m27s).
+- The draft release had all 8 assets. `bootstrap.json` (1,190 B, SHA-256
+  `9f0d7e9fe56392c49144c06278d103dc2761f2285fa111c5730f85cc20e98731`) reported
+  version 0.16.0 with engine SHA-256 `9f8a7f0b59ce82e737ffc0983944e85c947148cb27187c6bff2b3ceda9605905`
+  (88,318,756 B) and workbench SHA-256 `3ec1a21e4becbd71377888a00ed2f2b8c2ed14a0e8fd0a24d8165d3712f96519`
+  (1,974,356,480 B), matching the GitHub asset digests. `latest.json` (1,657 B,
+  SHA-256 `906250c8f543fdf238b0ff77e8733e5888409f3a7526610eb3c865cf82d5fbe5`)
+  reported 0.16.0 with both signed updater platforms and the v0.16.0 notes.
+- The release body was replaced with the v0.16.0 highlights and published with
+  `gh release edit v0.16.0 --draft=false` on 2027-01-02T05:40:01Z. Published
+  assets: signed NSIS setup `AnyOS_0.16.0_x64-setup.exe` (15,362,664 B) + `.sig`
+  (436 B), MSI `AnyOS_0.16.0_x64_en-US.msi` (17,854,464 B) + `.sig` (436 B),
+  `anyos-engine-0.16.0.zip` (88,318,756 B), `anyos-workbench-0.16.0.qcow2`
+  (1,974,356,480 B), `bootstrap.json` and `latest.json`; hashes are in
+  `docs/release.md`.
+- Post-publish checks passed: `/releases/latest/download/latest.json` and
+  `bootstrap.json` return HTTP 200 and report 0.16.0; HEAD requests for all
+  eight assets under `/releases/download/v0.16.0/` return HTTP 200 with
+  matching `Content-Length`.
+- Honest note: the 0.16.0 Workbench image was built and published by CI and
+  verified by manifest hash + asset size; it was not booted locally. Features
+  were verified live on the existing 0.8.0 Workbench overlay.
+- **Next version rule:** per `AGENTS.md`, the next milestone bumps to v0.17.0
+  and must be tagged and published the same way.
 
 ## Previous release (v0.15.0)
 
