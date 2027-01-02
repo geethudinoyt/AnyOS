@@ -1,6 +1,6 @@
-# AnyOS roadmap: the 150 upgrades
+# AnyOS roadmap: 150 core + 18 extension upgrades (168 total)
 
-Status as of AnyOS **v0.16.0** (117 done, 0 partial, 33 planned of 150; every partial item remains complete). Every item from the 150-upgrade list is tracked here; items without a status in the table below are **Planned** (not implemented yet). A tickable working copy of all 150 items is in [BUILD_LIST.md](../BUILD_LIST.md).
+Status as of AnyOS **v0.16.0** (117 done, 0 partial, 51 planned of **168** total: 150 core + 18 extension; every partial item remains complete). Every item from the original 150-upgrade list and the 18 extension ideas added on 2027-01-02 is tracked here; items without a status in the table below are **Planned** (not implemented yet). A tickable working copy of all 168 items is in [BUILD_LIST.md](../BUILD_LIST.md).
 
 ## Legend
 
@@ -413,6 +413,32 @@ Status as of AnyOS **v0.16.0** (117 done, 0 partial, 33 planned of 150; every pa
 | 149 | Learning milestones: first VM, first terminal command, first shared file, first Pack installed. | Shipped v0.11.0 |
 | 150 | “What’s new” tour after each update highlighting only features relevant to that user. | Shipped v0.11.0 |
 
+
+## Extension: Windows integration & daily safety (151-168) - all Planned
+
+Added 2027-01-02 after confirming none duplicates items 1-150. These 18 ideas extend the roadmap to 168 items. All are **Planned** and none is implemented yet; no app code changed with this roadmap update. Effort tags and notes are planning guidance, not commitments.
+
+| # | Upgrade | Effort | Status / notes |
+| --- | --- | --- | --- |
+| 151 | Seamless Linux app windows: Linux apps open as normal windows on the Windows desktop, in the taskbar and Alt-Tab (Parallels Coherence / VMware Unity parity). | L | Planned - Long-term flagship; high Windows desktop-integration complexity. |
+| 152 | Linux home as a Windows drive letter: browse and edit Linux files live in Explorer like a network drive, changing files in place rather than sync copies. | M | Planned - Needs a security/credentials and stability design (SMB/WinFsp/network drive). |
+| 153 | Open a Linux file with a Windows app: right-click a Linux file and open it in the Windows app for that type (reverse of Send to PC). | S | Planned - Download temp copy, open with Windows default app, watch for changes and upload back with conflict handling. |
+| 154 | Print from Linux to the Windows printer or to a PDF in Windows Documents. | M | Planned - Recommended first slice: Print to PDF in Windows Documents; printer forwarding later. |
+| 155 | Open Linux from a phone or tablet: scan a one-time code on the same network and use the Linux desktop in a browser tab; off by default and each session needs approval. | M | Planned - Builds on noVNC; needs LAN HTTPS/token/approval/firewall security pass. |
+| 156 | Hibernate a machine to disk: free RAM when idle and resume the exact session in seconds, showing a clear "RAM freed" number. | M | Planned - Feasibility spike first: WHPX cannot save running RAM state today; likely guest-side Linux hibernate or QEMU savevm investigation. |
+| 157 | "Fix my Linux" first aid: one click checks for a full disk, broken apt, wrong time, bad fstab and similar guest problems; takes a restore point first, then repairs through the guest agent. | M | Planned - Restore points need a stopped machine, so flow is stop -> restore point -> start -> wait for agent -> diagnose/repair. Start with safe checks. |
+| 158 | Rescue boot for a machine that will not start: boot an embedded rescue image with the machine disk attached and run a guided repair (fsck, bootloader, chroot). | M | Planned - Useful precursor for #159 and offline guest repair. |
+| 159 | Restore one file from a snapshot: browse files inside a restore point and bring back selected files. | M | Planned - Windows cannot read ext4 in a qcow2 snapshot directly; needs rescue/helper VM (pairs with #158). |
+| 160 | Visual labs with several machines: build linked machines on a private network, start/stop/snapshot the lab as one unit, and export the lab. | L | Planned - Whole new orchestration domain; uses existing clone/export and networking work. |
+| 161 | Windows-to-Linux migration wizard: copy documents, pictures, bookmarks, fonts, SSH keys and dotfiles, then show which Windows apps have a Linux option. | M | Planned - Per-category consent and secret handling; extends #23 Linux alternative search and #33 recipes. |
+| 162 | Recipe drift check: tell the user "this machine no longer matches its recipe", list the differences, and repair in one click. | S | Planned - Builds directly on #33/#148 recipes. |
+| 163 | Accessibility pack: keyboard-only navigation, screen-reader labels, high-contrast and color-blind themes, larger text and a dyslexia-friendly font. | S/M | Planned - Split quick wins (themes/text) from the full screen-reader audit. |
+| 164 | More UI languages: translate the app UI and set guest keyboard and locale. | M | Planned - Long-term translation and maintenance commitment. |
+| 165 | Agent sandbox with a review gate: give an AI agent a throwaway machine, return changes as a reviewable diff, approve merge into the Windows folder with scoped access, action timeline, kill switch and one-click reset. | M/L | Planned - Security-sensitive; extends AnyOS Build beyond returning build outputs. |
+| 166 | Project environment profile: a `.anyos.toml` file in a project declares template, packs, ports and folder mapping; "Open project" sets it up in one click. | M | Planned - Builds on planned #137 workspace folder mapping. |
+| 167 | Clean `.test` sites for guest servers: each guest dev server gets a local hostname like `app.test` with a trusted certificate. | S | Planned - Check hosts-file/root-CA admin requirements before committing; adjacent to #132/#61. |
+| 168 | Local CI on every commit: run project tests in a clean VM on each commit with pass/fail and logs, and a one-click git hook install. | M | Planned - Extends AnyOS Build; depends on planned CLI companion #127 for convenience. |
+
 ## Summary counts
 
 - Shipped v0.16.0: 7
@@ -428,8 +454,10 @@ Status as of AnyOS **v0.16.0** (117 done, 0 partial, 33 planned of 150; every pa
 - Shipped v0.5.0: 11
 - Shipped earlier: 5
 - Partial: 0
-- Planned: 33
-- Total: 150
+- Planned (core 150): 33
+- Planned (extension 151-168): 18
+- Planned (total): 51
+- Total: 168 (150 core + 18 extension)
 
 ## Backlog principles
 

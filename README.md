@@ -18,7 +18,7 @@ A small Windows app that prepares itself: it downloads the engine and only the L
 
 ---
 
-> Contributing? Start with [CONTRIBUTING.md](CONTRIBUTING.md). Security issues go through [private reporting](SECURITY.md), never a public issue. The implementation plan lives in [docs/PLAN.md](docs/PLAN.md); the full 150-item working checklist is [BUILD_LIST.md](BUILD_LIST.md).
+> Contributing? Start with [CONTRIBUTING.md](CONTRIBUTING.md). Security issues go through [private reporting](SECURITY.md), never a public issue. The implementation plan lives in [docs/PLAN.md](docs/PLAN.md); the full 168-item working checklist (150 core + 18 extension) is [BUILD_LIST.md](BUILD_LIST.md).
 
 ## The idea
 
@@ -63,9 +63,20 @@ Shipped in v0.9.0 and verified end to end in this checkout:
 - **Hardening from the bug hunt:** fixed a Windows pipe-inheritance bug where QEMU started by a short-lived CLI kept the caller's stdout/stderr pipes open (agent harnesses capturing `--json` output could hang); the builder now launches with `bInheritHandles = FALSE`. YAML recipes reject unknown fields and wrong versions, atomic agent-config writes use `MoveFileExW` with unique backup names, rolling-image checksum fallback handles BSD lists, sidecars and versioned checksum files, and `zip` was upgraded to 9.9.0 (all three Dependabot alerts) alongside patched `serde_json`, `serde`, `zbus`, `zvariant` and `field-offset` locks; `cargo audit` reports 0 vulnerabilities.
 - **Docs:** [docs/AGENT_BUILD.md](docs/AGENT_BUILD.md) has CLI, agent connection paths, MCP tools, recipe schema, security model, honest limits and verification notes.
 
+## Roadmap: 168 features (150 core + 18 extension)
+
+The original 150-feature roadmap stands at **117 done / 0 partial / 33 planned** (AnyOS v0.16.0). On 2027-01-02, 18 additional ideas were adopted as extension items **151-168** after confirming none duplicates items 1-150. All 18 are **Planned** - none is implemented yet - so the full roadmap is **168 total: 117 done / 0 partial / 51 planned**. The 33 remaining core items stay on the main track.
+
+- **Make Linux feel like part of Windows:** #151 seamless Linux app windows, #152 Linux home as a Windows drive letter, #153 open a Linux file with a Windows app, #154 print from Linux to the Windows printer, #155 open Linux from a phone or tablet.
+- **Machine lifecycle:** #156 hibernate a machine to disk, #157 "Fix my Linux" first aid, #158 rescue boot, #159 restore one file from a snapshot, #160 visual labs with several machines.
+- **Migration & onboarding:** #161 Windows-to-Linux migration wizard, #162 recipe drift check, #163 accessibility pack, #164 more UI languages.
+- **Safe AI & developer extras:** #165 agent sandbox with a review gate, #166 `.anyos.toml` project environment profile, #167 clean `.test` sites with trusted certificates, #168 local CI on every commit.
+
+See [BUILD_LIST.md](BUILD_LIST.md) and [docs/ROADMAP.md](docs/ROADMAP.md) for all 168 items with effort tags, dependencies and honest feasibility notes (notably #156 needs a spike because WHPX cannot save running RAM today, and #159 pairs with #158 rescue boot).
+
 ## What is new in v0.16.0
 
-A daily-care and integration release: seven more Planned roadmap items are shipped and verified, leaving **117 done, 0 partial and 33 planned** of 150.
+A daily-care and integration release: seven more Planned roadmap items are shipped and verified, leaving **117 done, 0 partial and 33 planned** of the core 150 (168 total including the 18 extension items above).
 
 - **Built-in resettable tutorial VM (item #7).** **Library -> Tutorial** creates or opens *Try Linux - Tutorial*: a 4 GB / 4 vCPU / 40 GB AnyOS Workbench machine with Student starter files that is ephemeral (resets to a clean disk on every shutdown) and has a **Reset tutorial** button on its card. Verified live: created from the Library header, booted with the guest agent healthy, showed the Tutorial badge and reset button, reset to a fresh 40 GB disk, and was deleted. Evidence `docs/media/v016-library-tutorial.jpg`.
 - **Scheduled restore points and pre-action prompts (item #54).** **Settings -> Care & schedules** saves restore points labelled `scheduled` on stopped machines every N minutes (0 = off, 1 = try now), shows the last/next status and has **Run now** buttons. In Tune, applying resource or hardware changes to a stopped machine now asks **Save a restore point first?**; Yes creates a `before changes` snapshot before applying, No applies without one. Verified live: a 1-minute schedule automatically produced `anyos-...-scheduled`; the Tune prompt created `anyos-...-before-changes` on Yes while turning USB off and applied USB back on with No (no extra point).

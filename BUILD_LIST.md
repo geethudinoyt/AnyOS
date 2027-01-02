@@ -1,17 +1,17 @@
-# AnyOS build list: all 150 upgrades
+# AnyOS build list: 150 core + 18 extension upgrades (168 total)
 
-Status as of **AnyOS v0.16.0**. This is the working checklist of every upgrade in the original 150-item list, grouped by theme and in the original order.
+Status as of **AnyOS v0.16.0**. This is the working checklist of every upgrade in the original 150-item list plus the 18 extension ideas added on 2027-01-02, grouped by theme. Items 1-150 keep the original numbering; extension items are 151-168.
 
-- **Done and verified:** 117 of 150 -- checked boxes (`Shipped v0.16.0`, `Shipped v0.15.0`, `Shipped v0.14.0`, `Shipped v0.12.0`, `Shipped v0.11.0`, `Shipped v0.10.0`, `Shipped v0.8.0`, `Shipped v0.7.0`, `Shipped v0.6.0`, `Shipped v0.5.1`, `Shipped v0.5.0`, `Shipped earlier`)
+- **Done and verified:** 117 of 168 -- checked boxes (`Shipped v0.16.0`, `Shipped v0.15.0`, `Shipped v0.14.0`, `Shipped v0.12.0`, `Shipped v0.11.0`, `Shipped v0.10.0`, `Shipped v0.8.0`, `Shipped v0.7.0`, `Shipped v0.6.0`, `Shipped v0.5.1`, `Shipped v0.5.0`, `Shipped earlier`); all 117 are from the core 150
 - **Started / partial:** 0 -- no item is left Partial
-- **Not started yet:** 33 -- unchecked, labelled `Planned`
+- **Not started yet:** 51 -- 33 from the core 150 plus 18 extension items, unchecked and labelled `Planned`
 - **Details, notes and what shipped for each item:** [docs/ROADMAP.md](docs/ROADMAP.md)
 
 How to use this list:
 
 - Tick a box only when the item is implemented **and verified** in the real debug app (or the relevant real environment).
 - Partial items stay unchecked until the remaining scope is finished; their status label explains why.
-- Keep the numbering stable -- it matches the original 150-feature request and the tables in `docs/ROADMAP.md`.
+- Keep the numbering stable -- items 1-150 match the original 150-feature request and items 151-168 match the extension list; both also match the tables in `docs/ROADMAP.md`.
 - Update this file and `docs/ROADMAP.md` together in the same commit whenever an item ships.
 
 ## Build checklist
@@ -192,6 +192,29 @@ How to use this list:
 - [x] **148.** Shareable setup recipes (safe JSON, no credentials) imported from a URL with preview. *(Shipped v0.15.0)*
 - [x] **149.** Learning milestones: first VM, first terminal command, first shared file, first Pack installed. *(Shipped v0.11.0)*
 - [x] **150.** “What’s new” tour after each update highlighting only features relevant to that user. *(Shipped v0.11.0)*
+
+### Extension: Windows integration & daily safety (151-168) -- 0/18 done
+
+Added on 2027-01-02 after checking that none duplicates items 1-150. All 18 are **Planned** (not implemented yet). Effort tags: S = small, M = medium, L = large; dependencies and feasibility notes are in `docs/ROADMAP.md`.
+
+- [ ] **151.** Seamless Linux app windows: Linux apps open as normal windows on the Windows desktop, in the taskbar and Alt-Tab (Parallels Coherence / VMware Unity parity). *(Planned, L)*
+- [ ] **152.** Linux home as a Windows drive letter: browse and edit Linux files live in Explorer like a network drive, changing files in place rather than sync copies. *(Planned, M)*
+- [ ] **153.** Open a Linux file with a Windows app: right-click a Linux file and open it in the Windows app for that type (reverse of Send to PC). *(Planned, S)*
+- [ ] **154.** Print from Linux to the Windows printer or to a PDF in Windows Documents. *(Planned, M)*
+- [ ] **155.** Open Linux from a phone or tablet: scan a one-time code on the same network and use the Linux desktop in a browser tab; off by default and each session needs approval. *(Planned, M)*
+- [ ] **156.** Hibernate a machine to disk: free RAM when idle and resume the exact session in seconds, showing a clear "RAM freed" number. *(Planned, M)*
+- [ ] **157.** "Fix my Linux" first aid: one click checks for a full disk, broken apt, wrong time, bad fstab and similar guest problems; takes a restore point first, then repairs through the guest agent. *(Planned, M)*
+- [ ] **158.** Rescue boot for a machine that will not start: boot an embedded rescue image with the machine disk attached and run a guided repair (fsck, bootloader, chroot). *(Planned, M)*
+- [ ] **159.** Restore one file from a snapshot: browse files inside a restore point and bring back selected files. *(Planned, M)*
+- [ ] **160.** Visual labs with several machines: build linked machines on a private network, start/stop/snapshot the lab as one unit, and export the lab. *(Planned, L)*
+- [ ] **161.** Windows-to-Linux migration wizard: copy documents, pictures, bookmarks, fonts, SSH keys and dotfiles, then show which Windows apps have a Linux option. *(Planned, M)*
+- [ ] **162.** Recipe drift check: tell the user "this machine no longer matches its recipe", list the differences, and repair in one click. *(Planned, S)*
+- [ ] **163.** Accessibility pack: keyboard-only navigation, screen-reader labels, high-contrast and color-blind themes, larger text and a dyslexia-friendly font. *(Planned, S/M)*
+- [ ] **164.** More UI languages: translate the app UI and set guest keyboard and locale. *(Planned, M)*
+- [ ] **165.** Agent sandbox with a review gate: give an AI agent a throwaway machine, return changes as a reviewable diff, approve merge into the Windows folder with scoped access, action timeline, kill switch and one-click reset. *(Planned, M/L)*
+- [ ] **166.** Project environment profile: a `.anyos.toml` file in a project declares template, packs, ports and folder mapping; "Open project" sets it up in one click. *(Planned, M)*
+- [ ] **167.** Clean `.test` sites for guest servers: each guest dev server gets a local hostname like `app.test` with a trusted certificate. *(Planned, S)*
+- [ ] **168.** Local CI on every commit: run project tests in a clean VM on each commit with pass/fail and logs, and a one-click git hook install. *(Planned, M)*
 
 ## Definition of done
 

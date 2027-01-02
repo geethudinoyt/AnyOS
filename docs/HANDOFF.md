@@ -18,19 +18,27 @@ Last updated: 2027-01-02 (v0.16.0: scheduled care, screenshots, permission revie
   release-record commit `6d17646` also passed all three jobs in CI run
   `53255458169`. The final handoff-note commit on top only updates this file;
   confirm its latest CI on `main` with `gh run list --repo geethudinoyt/AnyOS`.
-- **Roadmap:** **117 done / 0 partial / 33 planned** of 150 (`BUILD_LIST.md`,
-  `docs/ROADMAP.md`).
+- **Roadmap:** **117 done / 0 partial / 51 planned** of **168** (`BUILD_LIST.md`,
+  `docs/ROADMAP.md`): the original 150 (117 done / 33 planned) plus 18
+  extension items **151-168** added on 2027-01-02 (all Planned, none
+  implemented yet). No app code or version changed for this roadmap update;
+  the latest published release is still v0.16.0.
 - **Previous release:** v0.15.0 is published at
   <https://github.com/geethudinoyt/AnyOS/releases/tag/v0.15.0> (tag `v0.15.0`
   on commit `a9b904f`, Release workflow `53196324813`, published
   2027-01-01T21:00:41Z). v0.14.0 and earlier remain published too.
-- **Next feature priorities (33 Planned):** strong candidates are #19 install
-  queue with combined progress/cancel, #24 more Packs, #28 per-package
-  progress/ETA/speed, #52 network mode picker, #47 USB passthrough, #84
-  fast-start snapshot, #127 CLI companion, #130 dev-container pack, #133
-  Windows Terminal profile, #135 Git credential/SSH agent permission prompts,
-  #136/#72/#128 Explorer context menus, #140 plugin SDK, #142 AI helper,
-  #146 curated project gallery.
+- **Next feature priorities (33 core Planned + 18 extension Planned):** core
+  candidates are #19 install queue with combined progress/cancel, #24 more
+  Packs, #28 per-package progress/ETA/speed, #52 network mode picker, #47 USB
+  passthrough, #84 fast-start snapshot, #127 CLI companion, #130 dev-container
+  pack, #133 Windows Terminal profile, #135 Git credential/SSH agent permission
+  prompts, #136/#72/#128 Explorer context menus, #140 plugin SDK, #142 AI
+  helper, #146 curated project gallery. Extension items 151-168: ready
+  small-to-medium candidates #153 open Linux file with Windows app, #157 Fix
+  my Linux first aid, #161 Windows-to-Linux migration wizard, #162 recipe drift
+  check, #163 accessibility pack; spike first for #156 hibernate (WHPX cannot
+  save running RAM today), #159 file restore (pairs with #158 rescue boot) and
+  #167 .test certificates (admin/cert constraints).
 
 ## What shipped in v0.16.0
 
@@ -99,6 +107,36 @@ Last updated: 2027-01-02 (v0.16.0: scheduled care, screenshots, permission revie
 - Published at <https://github.com/geethudinoyt/AnyOS/releases/tag/v0.15.0>
   on 2027-01-01T21:00:41Z; tag `v0.15.0` at commit `a9b904f`; Release workflow
   `53196324813`; 8 assets. Details in `docs/release.md`.
+
+## Roadmap extension: items 151-168 (added 2027-01-02)
+
+Docs-only roadmap update: 18 extension ideas were adopted as items 151-168 in
+`BUILD_LIST.md`, `docs/ROADMAP.md`, `README.md`, `docs/PLAN.md` and this file.
+None duplicates items 1-150. All 18 are **Planned**; none is implemented and no
+app code, version, tag or GitHub Release changed. Totals: **168 total = 117
+done / 0 partial / 51 planned** (33 core + 18 extension).
+
+1. **Make Linux feel like part of Windows:** #151 seamless Linux app windows
+   (L), #152 Linux home as a Windows drive letter (M), #153 open a Linux file
+   with a Windows app (S), #154 print from Linux to the Windows printer/PDF (M),
+   #155 open Linux from a phone or tablet (M).
+2. **Machine lifecycle:** #156 hibernate a machine to disk (M; spike first -
+   WHPX cannot save running RAM state today), #157 "Fix my Linux" first aid (M;
+   stop -> restore point -> start -> agent -> repair, safe checks first), #158
+   rescue boot (M), #159 restore one file from a snapshot (M; pairs with #158),
+   #160 visual labs with several machines (L).
+3. **Migration and onboarding:** #161 Windows-to-Linux migration wizard (M),
+   #162 recipe drift check (S; builds on #33/#148), #163 accessibility pack
+   (S/M), #164 more UI languages (M).
+4. **Safe AI agent work:** #165 agent sandbox with a review gate (M/L; extends
+   AnyOS Build).
+5. **Developer extras:** #166 `.anyos.toml` project environment profile (M;
+   builds on planned #137), #167 clean `.test` sites with trusted certificates
+   (S; check admin/cert constraints), #168 local CI on every commit (M; extends
+   AnyOS Build).
+
+Suggested first extension batch: #153, #157, #161, #162, #163 (with #156 and
+#159 spiked after #158 rescue boot rather than promised immediately).
 
 ## Verification recipes used this session
 
